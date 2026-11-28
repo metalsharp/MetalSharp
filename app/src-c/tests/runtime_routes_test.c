@@ -23,9 +23,9 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <signal.h>
+#include <sys/time.h>
 #include <sys/wait.h>
 #include <unistd.h>
-#include <sys/time.h>
 
 static void wait_for_test_child(pid_t child) {
     pid_t result;
@@ -3194,6 +3194,58 @@ int main(int argc, char** argv) {
         ms_json_free(library);
         free(library_json);
     }
+    /* The same game installed natively and in Wine keeps the native entry by default. */
+    {
+        const char* request = "{\"excludeNativeMacSteamGames\":false}";
+        int status = 0;
+        char* config_json = ms_config_set_json(home, (const unsigned char*)request, strlen(request), &status);
+        assert(status == 200 && config_json);
+        free(config_json);
+    }
+    fixture(home, "Library/Application Support/Steam/steamapps/appmanifest_3900000003.acf",
+            "\"AppState\"\n{\n\t\"appid\"\t\"3900000003\"\n\t\"name\"\t\"Dual Install Game\"\n"
+            "\t\"installdir\"\t\"Dual Install Game\"\n\t\"StateFlags\"\t\"4\"\n}\n");
+    fixture(home,
+            "Library/Application Support/Steam/steamapps/common/Dual Install Game/Dual Install "
+            "Game.app/Contents/Info.plist",
+            "native app bundle");
+    fixture(home, "prefix-steam/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_3900000003.acf",
+            "\"AppState\"\n{\n\t\"appid\"\t\"3900000003\"\n\t\"name\"\t\"Dual Install Game\"\n"
+            "\t\"installdir\"\t\"Dual Install Game\"\n\t\"StateFlags\"\t\"4\"\n}\n");
+    pe_fixture(home,
+               "prefix-steam/drive_c/Program Files (x86)/Steam/steamapps/common/Dual Install Game/DualInstallGame.exe",
+               0x8664);
+    {
+        char* library_json = ms_steam_library_json(home);
+        char error[96];
+        ms_json* library =
+            library_json ? ms_json_parse(library_json, strlen(library_json), error, sizeof(error)) : NULL;
+        const ms_json* games = library ? ms_json_object_get(library, "games") : NULL;
+        bool found_dual = false;
+        for (size_t i = 0; games && i < ms_json_array_length(games); i++) {
+            const ms_json* game = ms_json_array_get(games, i);
+            long long appid;
+            bool native_build = false;
+            char *launch_method = NULL, *native_app_path = NULL, *wine_game_path = NULL;
+            if (!ms_json_as_i64(ms_json_object_get(game, "appid"), &appid) || appid != 3900000003LL)
+                continue;
+            assert(ms_json_as_bool(ms_json_object_get(game, "has_native_build"), &native_build) && native_build);
+            assert(ms_json_as_string(ms_json_object_get(game, "launch_method"), &launch_method));
+            assert(!strcmp(launch_method, "mac_steam"));
+            assert(ms_json_as_string(ms_json_object_get(game, "native_app_path"), &native_app_path));
+            assert(strstr(native_app_path, "Dual Install Game.app"));
+            assert(!ms_json_as_string(ms_json_object_get(game, "wine_game_path"), &wine_game_path));
+            assert(wine_game_path == NULL);
+            found_dual = true;
+            free(launch_method);
+            free(native_app_path);
+            free(wine_game_path);
+        }
+        assert(found_dual);
+        ms_json_free(library);
+        free(library_json);
+    }
+    /* Excluding native hides native-only games, but switches dual installs to their Wine entry. */
     {
         const char* request = "{\"excludeNativeMacSteamGames\":true}";
         int status = 0;
@@ -3205,13 +3257,47 @@ int main(int argc, char** argv) {
         ms_json* library =
             library_json ? ms_json_parse(library_json, strlen(library_json), error, sizeof(error)) : NULL;
         const ms_json* games = library ? ms_json_object_get(library, "games") : NULL;
+        bool found_dual = false;
         for (size_t i = 0; games && i < ms_json_array_length(games); i++) {
             const ms_json* game = ms_json_array_get(games, i);
             long long appid;
-            assert(!ms_json_as_i64(ms_json_object_get(game, "appid"), &appid) || appid != 3900000002LL);
+            bool native_build = true;
+            char *launch_method = NULL, *native_app_path = NULL, *wine_game_path = NULL, *executable_path = NULL;
+            if (!ms_json_as_i64(ms_json_object_get(game, "appid"), &appid))
+                continue;
+            assert(appid != 3900000002LL);
+            if (appid != 3900000003LL)
+                continue;
+            assert(ms_json_as_bool(ms_json_object_get(game, "has_native_build"), &native_build) && !native_build);
+            assert(ms_json_as_string(ms_json_object_get(game, "launch_method"), &launch_method));
+            assert(strcmp(launch_method, "mac_steam") != 0);
+            assert(ms_json_as_string(ms_json_object_get(game, "native_app_path"), &native_app_path));
+            assert(strstr(native_app_path, "Dual Install Game.app"));
+            assert(ms_json_as_string(ms_json_object_get(game, "wine_game_path"), &wine_game_path));
+            assert(strstr(wine_game_path,
+                          "prefix-steam/drive_c/Program Files (x86)/Steam/steamapps/common/Dual Install Game"));
+            assert(ms_json_as_string(ms_json_object_get(game, "executable_path"), &executable_path));
+            assert(strstr(executable_path, "DualInstallGame.exe"));
+            found_dual = true;
+            free(launch_method);
+            free(native_app_path);
+            free(wine_game_path);
+            free(executable_path);
         }
+        assert(found_dual);
         ms_json_free(library);
         free(library_json);
+        char* game_dir = ms_steam_game_dir(home, 3900000003U);
+        assert(game_dir &&
+               strstr(game_dir, "prefix-steam/drive_c/Program Files (x86)/Steam/steamapps/common/Dual Install Game"));
+        free(game_dir);
+    }
+    {
+        const char* request = "{\"excludeNativeMacSteamGames\":false}";
+        int status = 0;
+        char* config_json = ms_config_set_json(home, (const unsigned char*)request, strlen(request), &status);
+        assert(status == 200 && config_json);
+        free(config_json);
     }
     {
         const char* request = "{\"windowMode\":\"windowed\",\"gameResolution\":\"2560x1440\",\"msync\":false}";
