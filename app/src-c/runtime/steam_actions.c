@@ -1241,9 +1241,17 @@ static void set_game_opengl_env(unsigned id, const char* pipeline) {
      * the Steam client, launchers and games alike (games started from the Steam
      * client inherit its environment). Dead Cells needs its 3.2 core contexts,
      * which Apple's OpenGL under Wine does not give it. */
-    (void)id;
     (void)pipeline;
     unsetenv("WINEMETALGL");
+    /* Age of Empires II: Definitive Edition takes Wine's own opengl32 (lib/wine-opengl, OPENGL_BACKEND=wine).
+     * It probes Direct3D 9 through wined3d at startup, and with WineMetalGL's opengl32.dll as the builtin
+     * (MetalSharp Wine 11.0) the process then ended a few seconds later, before its communications handler,
+     * with no exception or exit call of its own. Wine's opengl32 is what 10.5 loaded and it starts with it. The
+     * game draws through Mullion, so the OpenGL it loads is the probe's alone. Other games keep WineMetalGL's. */
+    if (id == 813780)
+        setenv("OPENGL_BACKEND", "wine", 1);
+    else
+        unsetenv("OPENGL_BACKEND");
 }
 
 void ms_steam_apply_graphics_route(const char* home, const char* pipeline) {
