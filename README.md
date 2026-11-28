@@ -17,7 +17,8 @@
 
 <div align="center">
 
-<img width="1415" height="954" alt="MetalSharp Library" src="https://github.com/user-attachments/assets/7aff8426-ff4f-498c-91a5-2495eb2e3361" />
+<img width="1583" height="1071" alt="MetalSharp Library" src="https://github.com/user-attachments/assets/617915d4-f193-4d28-b8f3-7ce2f2dc3594" />
+
 
 </div>
 
