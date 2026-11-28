@@ -774,8 +774,6 @@ pub struct MetalSharpApp {
     glass_transparency: u8,
     /// The window background last set (blurred for Liquid Glass)
     window_glass: Option<bool>,
-    /// The right edge of the header's launcher button, as last painted: the sidebar ends there
-    launcher_edge: std::rc::Rc<std::cell::Cell<f32>>,
     /// The library's layout, and the tab it opens on: Grid (Collection) or Steam Deck (Play).
     library_grid: bool,
     window_size: crate::window_layout::WindowSize,
@@ -854,7 +852,6 @@ impl MetalSharpApp {
             liquid_glass: true,
             glass_transparency: 0,
             window_glass: None,
-            launcher_edge: Default::default(),
             library_grid: false,
             window_size: crate::window_layout::WindowSize::default(),
             startup_video_seen: false,
@@ -1846,16 +1843,8 @@ impl MetalSharpApp {
         }
         let show_search = self.page != LibraryPage::Logs
             && matches!(self.active_tab, LibraryTab::Play | LibraryTab::Collection);
-        // It ends where the header's launcher button does (measured as that is painted), with Liquid Glass and
-        // without
-        let sidebar_full = {
-            let edge = self.launcher_edge.get();
-            if edge > 0.0 {
-                edge + layout.scaled(10.0)
-            } else {
-                layout.scaled(264.0)
-            }
-        };
+        // The sidebar has its own stable width; the header's launcher button is laid out independently.
+        let sidebar_full = layout.scaled(264.0);
         let sidebar_width = sidebar_full * self.sidebar_slide_fraction();
         // In a narrow window the sidebar slides over the page instead of
         // squeezing the hero and the dock's cards.
@@ -2091,13 +2080,9 @@ impl MetalSharpApp {
             .children(self.render_launcher_group(
                 layout,
                 steam_menu,
-                // under Liquid Glass the sidebar ends where this button does, so its label must not depend on the
-                // width the sidebar leaves the page
-                f32::from(if self.glass() {
-                    viewport.width
-                } else {
-                    content_viewport.width
-                }) >= 980.0,
+                // The button's label follows the window, not the sidebar width (which slides and used to
+                // feed back into this measurement).
+                f32::from(viewport.width) >= 980.0,
                 cx,
             ))
             .child(if show_search {
@@ -2726,18 +2711,6 @@ impl MetalSharpApp {
                             999.0,
                         ),
                     )
-                })
-                // where the group ends: the sidebar ends there too, with Liquid Glass and without
-                .child({
-                    let edge = self.launcher_edge.clone();
-                    gpui::canvas(
-                        |_, _, _| (),
-                        move |bounds, (), _, _| edge.set(f32::from(bounds.right())),
-                    )
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .size_full()
                 })
                 .child(
                     div()
