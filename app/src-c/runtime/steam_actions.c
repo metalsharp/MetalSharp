@@ -1243,15 +1243,16 @@ static void set_game_opengl_env(unsigned id, const char* pipeline) {
      * which Apple's OpenGL under Wine does not give it. */
     (void)pipeline;
     unsetenv("WINEMETALGL");
-    /* Age of Empires II: Definitive Edition takes Wine's own opengl32 (lib/wine-opengl, OPENGL_BACKEND=wine).
-     * It probes Direct3D 9 through wined3d at startup, and with WineMetalGL's opengl32.dll as the builtin
-     * (MetalSharp Wine 11.0) the process then ended a few seconds later, before its communications handler,
-     * with no exception or exit call of its own. Wine's opengl32 is what 10.5 loaded and it starts with it. The
-     * game draws through Mullion, so the OpenGL it loads is the probe's alone. Other games keep WineMetalGL's. */
+    /* Age of Empires II: Definitive Edition runs without WineMetalGL's display mode emulation
+     * (WINEMETALGL_EMULATE_MODES=0). It probes Direct3D 9 through wined3d at startup, which loads opengl32 and
+     * winemetalgl.dll, and the emulation, on by default, then points the user32 imports of the game's modules at
+     * its own functions. The game's protection takes that for tampering and ends the process a few seconds later,
+     * with no exception or exit call of its own (MetalSharp Wine 11.0, whose builtin opengl32 is WineMetalGL's).
+     * The game draws through Mullion and never changes the display mode through OpenGL. Other games keep it. */
     if (id == 813780)
-        setenv("OPENGL_BACKEND", "wine", 1);
+        setenv("WINEMETALGL_EMULATE_MODES", "0", 1);
     else
-        unsetenv("OPENGL_BACKEND");
+        unsetenv("WINEMETALGL_EMULATE_MODES");
 }
 
 void ms_steam_apply_graphics_route(const char* home, const char* pipeline) {
@@ -6868,7 +6869,7 @@ static bool launch_env_skipped(const char* name, size_t length) {
 static const char* const launch_env_route_names[] = {
     "GRAPHICS_BACKEND", "MULLION_CONFIG_FILE", "DXMT_CONFIG_FILE", "DXMT_CONFIG", "MULLION_CONFIG",
     "VKD3D_CONFIG_FILE", "DXVK_CONFIG_FILE", "DXVK_CONFIG",
-    "WINEDLLOVERRIDES", "OPENGL_BACKEND",
+    "WINEDLLOVERRIDES", "OPENGL_BACKEND", "WINEMETALGL_EMULATE_MODES",
     "DXVK_STATE_CACHE_PATH", "DXVK_LOG_PATH", "DXVK_LOG_LEVEL", "VKD3D_DEBUG", "VKD3D_CONFIG", "VKD3D_FRAME_RATE",
     "VKD3D_SHADER_CACHE_PATH", "MULLION_SHADER_CACHE_PATH", "MULLION_LOG_PATH", "MS_GSBASE_SWITCH",
     "METALSHARP_PIPELINE"};
