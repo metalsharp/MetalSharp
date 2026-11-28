@@ -1241,9 +1241,18 @@ static void set_game_opengl_env(unsigned id, const char* pipeline) {
      * the Steam client, launchers and games alike (games started from the Steam
      * client inherit its environment). Dead Cells needs its 3.2 core contexts,
      * which Apple's OpenGL under Wine does not give it. */
-    (void)id;
     (void)pipeline;
     unsetenv("WINEMETALGL");
+    /* Age of Empires II: Definitive Edition runs without WineMetalGL's display mode emulation
+     * (WINEMETALGL_EMULATE_MODES=0). It probes Direct3D 9 through wined3d at startup, which loads opengl32 and
+     * winemetalgl.dll, and the emulation, on by default, then points the user32 imports of the game's modules at
+     * its own functions. The game's protection takes that for tampering and ends the process a few seconds later,
+     * with no exception or exit call of its own (MetalSharp Wine 11.0, whose builtin opengl32 is WineMetalGL's).
+     * The game draws through Mullion and never changes the display mode through OpenGL. Other games keep it. */
+    if (id == 813780)
+        setenv("WINEMETALGL_EMULATE_MODES", "0", 1);
+    else
+        unsetenv("WINEMETALGL_EMULATE_MODES");
 }
 
 void ms_steam_apply_graphics_route(const char* home, const char* pipeline) {
@@ -6860,7 +6869,7 @@ static bool launch_env_skipped(const char* name, size_t length) {
 static const char* const launch_env_route_names[] = {
     "GRAPHICS_BACKEND", "MULLION_CONFIG_FILE", "DXMT_CONFIG_FILE", "DXMT_CONFIG", "MULLION_CONFIG",
     "VKD3D_CONFIG_FILE", "DXVK_CONFIG_FILE", "DXVK_CONFIG",
-    "WINEDLLOVERRIDES", "OPENGL_BACKEND",
+    "WINEDLLOVERRIDES", "OPENGL_BACKEND", "WINEMETALGL_EMULATE_MODES",
     "DXVK_STATE_CACHE_PATH", "DXVK_LOG_PATH", "DXVK_LOG_LEVEL", "VKD3D_DEBUG", "VKD3D_CONFIG", "VKD3D_FRAME_RATE",
     "VKD3D_SHADER_CACHE_PATH", "MULLION_SHADER_CACHE_PATH", "MULLION_LOG_PATH", "MS_GSBASE_SWITCH",
     "METALSHARP_PIPELINE"};

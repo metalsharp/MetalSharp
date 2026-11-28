@@ -1037,6 +1037,23 @@ static void test_cs2_d3dmetal_cursor(const char* home) {
     assert(!getenv("METALSHARP_CONFINE_CURSOR"));
 }
 
+/* Age of Empires II: Definitive Edition runs without WineMetalGL's display mode emulation
+ * (WINEMETALGL_EMULATE_MODES=0) on every lane and keeps WineMetalGL's opengl32; other games keep the emulation,
+ * and AoE2's setting does not carry into the next game the backend sets up. */
+static void test_aoe2_no_mode_emulation(const char* home) {
+    char prefix[PATH_MAX];
+    snprintf(prefix, sizeof(prefix), "%s/prefix-steam", home);
+    unsetenv("WINEMETALGL_EMULATE_MODES");
+    unsetenv("OPENGL_BACKEND");
+    set_direct_game_env(home, prefix, 813780, "dxmt", "dxmt", NULL);
+    assert(getenv("WINEMETALGL_EMULATE_MODES") && !strcmp(getenv("WINEMETALGL_EMULATE_MODES"), "0"));
+    assert(!getenv("OPENGL_BACKEND"));
+    set_direct_game_env(home, prefix, 813780, "d3dmetal", "d3dmetal", NULL);
+    assert(getenv("WINEMETALGL_EMULATE_MODES") && !strcmp(getenv("WINEMETALGL_EMULATE_MODES"), "0"));
+    set_direct_game_env(home, prefix, 570, "dxmt", "dxmt", NULL);
+    assert(!getenv("WINEMETALGL_EMULATE_MODES"));
+}
+
 /* A Windows version change in a bottle waits for its own child only: the backend keeps no process-wide SIGCHLD reaper
  * afterwards, which would take the children popen waits for. MetalSharp Wine's version is read that way, so with a
  * reaper the switch to FEX found no runtime to install ("this MetalSharp does not carry MetalSharp-Wine.app") though
@@ -1301,6 +1318,7 @@ int main(int argc, char** argv) {
     test_steamwebhelper_update(home);
     test_steam_shortcuts();
     test_cs2_d3dmetal_cursor(home);
+    test_aoe2_no_mode_emulation(home);
     test_wine_steam_logon_log(home);
     ms_steam_apply_graphics_route(home, "d3dmetal");
     assert(strstr(getenv("WINEDLLPATH"), "runtime/d3dmetal-gptk4-beta2/wine/x86_64-windows"));
