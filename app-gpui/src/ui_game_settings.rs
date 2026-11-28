@@ -911,9 +911,27 @@ impl MetalSharpApp {
         let Some(game) = self.games.get(self.selected_game) else {
             return;
         };
+        let mut folders: Vec<String> = Vec::new();
+        if let Some(dir) = game.game_dir.as_deref().filter(|dir| dir.starts_with('/')) {
+            folders.push(dir.to_owned());
+        }
+        if let Some(parent) = game
+            .executable_path
+            .as_deref()
+            .filter(|exe| exe.starts_with('/'))
+            .and_then(|exe| std::path::Path::new(exe).parent())
+        {
+            folders.push(parent.to_string_lossy().into_owned());
+        }
         let facts = crate::problem_report::GameFacts {
             name: game.name.clone(),
             appid: game.appid,
+            version: self
+                .live
+                .backend_version
+                .clone()
+                .unwrap_or_else(crate::problem_report::bundle_version),
+            folders,
             source: game.source.clone().unwrap_or_default(),
             pipeline: self.live.selected_pipeline.clone(),
             env: self.live.tuning.env.clone(),

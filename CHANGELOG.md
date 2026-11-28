@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Report a problem finds every game's launch and Mullion logs** (#834) — the zip only had the day logs and `system.txt` for Game Jolt, GOG and Epic games and Windows programs. The backend launches those under an id of its own (`399988997` for a Game Jolt game the library knows as `12244316440021285832`), and the report looked for the library's. A launch log now counts as the game's when its name has the game's app ID or when the executable its summary names is in the game's folder, and the game's Mullion logs are found under the id that log says it launched with.
+- **`system.txt` gives MetalSharp's real version** (#834) — it said 1.1.0, the frontend crate's version, instead of the release (the backend's version, as the status bar shows it, or the app bundle's).
+- **`system.txt` says which settings are the user's own** (#834) — its "Environment variables" and "DLL overrides" lines, `(none)` for most games, were read as what the game ran with. They are the game's Game Settings, and now say so; what the game ran with is in each launch log's summary.
+- **A game launched again soon after it ended keeps its exit code** (#834) — its last launch's log said "its exit code isn't known": the new launch took the game's entry, and its launched process, before the last one's log was closed. That log now closes first, with the exit code.
+- **Report a problem leaves out the Mac user's name** (#834) — `/Users/<name>` and Wine's `C:\users\<name>` read `USER` in every log the zip holds.
+
 ## v1.7.0 — 2026-11-28
 
 MetalSharp 1.7.0 runs on [MetalSharp Wine 11.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v11.0) on both runtimes: Overwatch and Age of Empires II: Definitive Edition run on the FEX runtime, Phantom Blade Zero on both, games no longer freeze when they start a program, and DLSS Frame Generation stops flickering and ghosting. Every game launch gets a log of its own, with the Mac, versions, Wine settings, Wine's errors and how it ended, and Report a problem includes them. Newer Steam games show their covers, and Game Jolt downloads get their own name and portrait art.

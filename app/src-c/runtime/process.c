@@ -457,12 +457,31 @@ static void release_game(running_game* g, bool stopped) {
     free(g);
 }
 
+/* As active(), recording the launched process's status in `g` when it is reaped (for its launch's log). */
+static bool game_active(running_game* g);
+
+/* The game's launch that `g` still holds ends before another takes its place: its log says how it ended (#834), with
+ * the launched process's status when MetalSharp can still read it, before that process is retired and its status
+ * lost. A launch soon after the last one's end (its entry kept for keep_until_ms) gave "exit code isn't known". */
+static void end_replaced_launch(running_game* g) {
+    if (!g->launch_log)
+        return;
+    (void)game_active(g);
+    ms_launch_log_end(g->launch_home, g->launch_log, g->appid, g->launch_route, g->leader_exited, g->leader_status,
+                      false, process_monotonic_millis() - g->launch_started_ms);
+    free(g->launch_log);
+    free(g->launch_home);
+    g->launch_log = NULL;
+    g->launch_home = NULL;
+}
+
 static void remember(unsigned appid, pid_t pid) {
     running_game* g;
     reap_retired_children();
     for (g = g_running; g; g = g->next)
         if (g->appid == appid) {
             if (g->pid != pid) {
+                end_replaced_launch(g);
                 retire_child_if_needed(g->pid);
                 g->leader_exited = false;
                 g->leader_status = 0;
@@ -529,11 +548,7 @@ void ms_process_set_launch_log(unsigned appid, const char* home, const char* pat
     for (running_game* g = g_running; g; g = g->next)
         if (g->appid == appid) {
             /* a launch the game's next one replaced before its end was seen */
-            if (g->launch_log)
-                ms_launch_log_end(g->launch_home, g->launch_log, g->appid, g->launch_route, false, 0, false,
-                                  process_monotonic_millis() - g->launch_started_ms);
-            free(g->launch_log);
-            free(g->launch_home);
+            end_replaced_launch(g);
             g->launch_log = strdup(path);
             g->launch_home = strdup(home);
             snprintf(g->launch_route, sizeof(g->launch_route), "%s", route ? route : "?");
@@ -578,9 +593,6 @@ static bool signal_game_process(pid_t pid, int signal_number) {
 static bool process_group_active(pid_t pid) {
     return kill(-pid, 0) == 0 || errno == EPERM;
 }
-
-/* As active(), recording the launched process's status in `g` when it is reaped (for its launch's log). */
-static bool game_active(running_game* g);
 
 static bool active(pid_t pid) {
     int status;

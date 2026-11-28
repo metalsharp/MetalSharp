@@ -1227,6 +1227,41 @@ static void test_launch_logs(const char* home) {
     }
 }
 
+/* A game launched again soon after its last launch ended (its entry still kept): the last launch's log still says how
+ * it ended, its exit code, instead of "exit code isn't known" (#834). */
+static void test_relaunch_keeps_exit_code(const char* home) {
+    char path[PATH_MAX];
+    char* text = NULL;
+    pid_t first, second;
+    assert(ms_launch_log_begin(home, 4115451, "dxmt", "fex", path, sizeof(path)));
+    first = fork();
+    assert(first >= 0);
+    if (first == 0)
+        _exit(3);
+    ms_process_register_pending_game(4115451, first, 30);
+    ms_process_set_launch_log(4115451, home, path, "dxmt");
+    usleep(200000); /* the first launch ends; its entry stays for the grace period */
+    second = fork();
+    assert(second >= 0);
+    if (second == 0) {
+        for (;;)
+            pause();
+    }
+    ms_process_register_game(4115451, second);
+    for (int i = 0; i < 200; i++) {
+        free(text);
+        text = slurp(path);
+        if (text && strstr(text, "Launch ended"))
+            break;
+        usleep(10000);
+    }
+    assert(text && strstr(text, "Launch ended: exit code 3 after "));
+    assert(!strstr(text, "isn't known"));
+    free(text);
+    (void)kill(second, SIGKILL);
+    assert(waitpid(second, NULL, 0) == second);
+}
+
 /* /art/library serves the Steam client's own library art, from either cache layout: flat files (older games) and
  * content-hashed folders (newer ones, which have nothing at the fixed CDN URLs). The newest file of a kind wins. */
 static void dated_fixture(const char* home, const char* relative, const char* bytes, time_t when) {
@@ -1304,6 +1339,7 @@ int main(int argc, char** argv) {
     assert(getenv("GRAPHICS_BACKEND") == NULL);
     assert(getenv("METALSHARP_TEST_SENTINEL") && !strcmp(getenv("METALSHARP_TEST_SENTINEL"), "9123"));
     test_launch_logs(home);
+    test_relaunch_keeps_exit_code(home);
     test_library_art(home);
     assert(valid_pipeline("d3dmetal"));
     assert(valid_pipeline("dxmt"));
