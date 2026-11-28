@@ -4401,6 +4401,15 @@ static char* spawn_wine_for_pipeline(const char* home, const char* pipeline, uns
         fourth = args[2];
         fifth = args[3];
     }
+    /* The Steam client's own launch log (#834), as appid 7 (Steam's), with its output and how it ended; Wine's
+     * channels stay as they are set below. */
+    char client_log[PATH_MAX] = "", client_stamp[64] = "";
+    const char* client_runtime = ms_wine_is_fex() ? "fex" : "regular";
+    if (id == 0 && is_steam_client_executable(first) &&
+        (!ms_log_stamp(client_stamp, sizeof(client_stamp)) ||
+         !ms_launch_log_begin_program(home, 7, "Steam client", pipeline, client_runtime, NULL, NULL, client_log,
+                                      sizeof(client_log))))
+        client_log[0] = '\0';
     child = fork();
     if (child < 0) {
         char* error_text = strdup(strerror(errno));
@@ -4436,6 +4445,11 @@ static char* spawn_wine_for_pipeline(const char* home, const char* pipeline, uns
             unsetenv("WINEDLLOVERRIDES");
         if (steam_dir)
             (void)chdir(steam_dir);
+        if (client_log[0]) {
+            char* client_argv[] = {wine, (char*)first, (char*)second, (char*)third, (char*)fourth, (char*)fifth, NULL};
+            ms_launch_log_child_output(client_log, client_stamp, client_runtime, 7, pipeline, first, steam_dir,
+                                       client_argv, false);
+        }
         if (helper) {
             char* wine_argv[] = {wine, (char*)first, (char*)second, (char*)third, (char*)fourth, (char*)fifth, NULL};
             exec_via_steam_helper(home, helper, steam_dir, wine_argv);
@@ -4443,6 +4457,8 @@ static char* spawn_wine_for_pipeline(const char* home, const char* pipeline, uns
         execl(wine, wine, first, second, third, fourth, fifth, (char*)NULL);
         _exit(127);
     }
+    if (client_log[0])
+        ms_launch_log_watch(home, client_log, 7, pipeline, child);
     free(helper);
     free(wine);
     free(prefix);
@@ -7127,69 +7143,6 @@ static void write_fex_launch_args(unsigned id, const char* pipeline, const char*
 /* tuning_provider/tuning_id: the game's Game Settings (game_tuning.h), applied in the child; NULL for none. */
 extern char** environ;
 
-/* Whether an environment variable says how the game runs (its route, Wine, Metal, Rosetta or FEX) and is safe to log:
- * nothing whose name looks like a credential's. */
-static bool launch_summary_variable(const char* entry) {
-    static const char* const prefixes[] = {"WINE",   "MS_",   "METALSHARP_", "DXMT_",       "MULLION_", "DXVK_",
-                                           "VKD3D_", "MTL_",  "MVK_",        "MOLTENVK_",   "D3DM_",    "ROSETTA_",
-                                           "FEX_",   "DYLD_", "SteamAppId=", "SteamGameId="};
-    static const char* const secrets[] = {"TOKEN", "SECRET", "PASSWORD",   "PASSWD",
-                                          "AUTH",  "COOKIE", "CREDENTIAL", "KEY"};
-    const char* equals = strchr(entry, '=');
-    size_t name_length;
-    bool wanted = false;
-    if (!equals)
-        return false;
-    name_length = (size_t)(equals - entry);
-    for (size_t i = 0; i < sizeof(prefixes) / sizeof(prefixes[0]) && !wanted; i++)
-        wanted = !strncmp(entry, prefixes[i], strlen(prefixes[i]));
-    for (size_t i = 0; wanted && i < sizeof(secrets) / sizeof(secrets[0]); i++) {
-        size_t length = strlen(secrets[i]);
-        for (size_t at = 0; wanted && at + length <= name_length; at++)
-            wanted = strncasecmp(entry + at, secrets[i], length) != 0;
-    }
-    return wanted;
-}
-
-/* A game launch's summary (#834): how it runs (runtime, route, executable, Wine's command line) and the environment
- * that picks its rendering, so a log says what a game ran with without Settings > Graphics runtime logs. Called in the
- * forked child just before exec, so it only formats into its stack and write(2)s. */
-static void write_launch_summary(int fd, const char* stamp, const char* runtime, unsigned id, const char* pipeline,
-                                 const char* env_pipeline, const char* executable, const char* cwd,
-                                 char* const argv[]) {
-    char line[1024];
-    int length;
-    if (fd < 0)
-        return;
-    length = snprintf(
-        line, sizeof(line), "[%s] Launch summary: appid=%u route=%s%s%s runtime=%s MetalSharp %s, MetalSharp Wine %s\n",
-        stamp, id, pipeline, strcmp(pipeline, env_pipeline) ? " environment=" : "",
-        strcmp(pipeline, env_pipeline) ? env_pipeline : "", runtime, MS_BACKEND_VERSION, ms_wine_release_version());
-    if (length > 0)
-        (void)!write(fd, line, (size_t)length < sizeof(line) ? (size_t)length : sizeof(line) - 1);
-    length = snprintf(line, sizeof(line), "  executable: %s\n  folder: %s\n  command:", executable, cwd ? cwd : "");
-    if (length > 0)
-        (void)!write(fd, line, (size_t)length < sizeof(line) ? (size_t)length : sizeof(line) - 1);
-    for (size_t i = 0; argv && argv[i]; i++) {
-        length = snprintf(line, sizeof(line), " %s", argv[i]);
-        if (length > 0)
-            (void)!write(fd, line, (size_t)length < sizeof(line) ? (size_t)length : sizeof(line) - 1);
-    }
-    (void)!write(fd, "\n", 1);
-    for (char** entry = environ; entry && *entry; entry++) {
-        if (!launch_summary_variable(*entry))
-            continue;
-        length = snprintf(line, sizeof(line), "  env: %s\n", *entry);
-        if (length > 0 && (size_t)length >= sizeof(line)) {
-            /* a long value is cut, its line kept */
-            line[sizeof(line) - 2] = '\n';
-            length = (int)sizeof(line) - 1;
-        }
-        if (length > 0)
-            (void)!write(fd, line, (size_t)length);
-    }
-}
-
 static char* spawn_direct_game(const char* home, const char* executable, unsigned id, const char* pipeline,
                                const char* tuning_provider, const char* tuning_id, pid_t* pid) {
     char* wine = join(home, "runtime/wine/bin/metalsharp-wine");
@@ -7388,18 +7341,18 @@ static char* spawn_direct_game(const char* home, const char* executable, unsigne
         argv[argc] = NULL;
         if (summary_log[0]) {
             int summary_fd = open(summary_log, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
-            write_launch_summary(summary_fd, summary_stamp, summary_runtime, id, pipeline, env_pipeline, executable,
-                                 cwd, argv);
+            ms_launch_log_write_summary(summary_fd, summary_stamp, summary_runtime, id, pipeline, env_pipeline,
+                                        executable, cwd, argv);
             if (summary_fd >= 0)
                 close(summary_fd);
         }
         if (runtime_log[0])
-            write_launch_summary(STDERR_FILENO, summary_stamp, summary_runtime, id, pipeline, env_pipeline, executable,
-                                 cwd, argv);
+            ms_launch_log_write_summary(STDERR_FILENO, summary_stamp, summary_runtime, id, pipeline, env_pipeline,
+                                        executable, cwd, argv);
         if (launch_log[0]) {
             int launch_fd = open(launch_log, O_WRONLY | O_APPEND | O_CLOEXEC);
-            write_launch_summary(launch_fd, summary_stamp, summary_runtime, id, pipeline, env_pipeline, executable, cwd,
-                                 argv);
+            ms_launch_log_write_summary(launch_fd, summary_stamp, summary_runtime, id, pipeline, env_pipeline,
+                                        executable, cwd, argv);
             if (launch_fd >= 0) {
                 (void)!write(launch_fd, "\n--- Wine ---\n", 14);
                 close(launch_fd);

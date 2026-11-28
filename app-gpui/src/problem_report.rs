@@ -7,10 +7,12 @@
 //! and `logs/fex-dxmt/<id>`, where the backend points `MULLION_LOG_PATH`), the three newest crash reports, and
 //! `system.txt`: the Mac, macOS, MetalSharp's version and build, and the game's route and its Game Settings.
 //!
-//! A launch log is the game's when its name has the game's app ID (Steam games) or when the executable its summary
-//! names is in one of the game's folders: the backend gives GOG, Epic, Game Jolt and Windows programs ids of its own,
-//! not the library's, and the launch log's first line says which, for the Mullion logs (#834). The Mac user's name is
-//! left out of every copied line.
+//! A launch log is the game's when its name has the game's app ID (Steam games) or when the executable or folder its
+//! summary names is in one of the game's folders: the backend gives GOG, Epic, Game Jolt and Windows programs ids of
+//! its own, not the library's, and the launch log's first line says which, for the Mullion logs (#834). With them go
+//! the newest launch log of the launcher the game runs in (the Steam client, Battle.net, the Rockstar Games Launcher,
+//! Ubisoft Connect), the store's own log a GOG or Epic game's output is in (`store-logs`), and a Windows program's
+//! bottle's logs (`bottles/<id>`). The Mac user's name is left out of every copied line.
 use crate::diagnostics::redact_line;
 use std::fs;
 use std::io::{self, BufRead, Write};
@@ -246,6 +248,67 @@ fn launch_log_head(file: &Path) -> String {
     String::from_utf8_lossy(&head).into_owned()
 }
 
+/// The length of a launch log name's time, `<date>_<time>`.
+const LAUNCH_STAMP_LENGTH: usize = "2026-11-28_11-20-30".len();
+
+/// What a launch that is not a game's is, from its first line's `appid <id> (<what>)`: "Steam client", "Battle.net".
+fn launch_program(file: &Path) -> Option<String> {
+    let head = launch_log_head(file);
+    let rest = head.lines().next()?.split("appid ").nth(1)?;
+    let inner = rest.split_once(" (")?.1;
+    let (program, _) = inner.split_once(')')?;
+    Some(program.to_owned())
+}
+
+/// The launcher a game of `source` runs in, whose own newest launch log goes in the report beside the game's.
+fn launcher_of(source: &str) -> Option<&'static str> {
+    match source {
+        "" | "steam" | "steam_shortcut" => Some("Steam client"),
+        "battlenet" => Some("Battle.net"),
+        "rockstar" => Some("Rockstar Games Launcher"),
+        "ubisoft" => Some("Ubisoft Connect"),
+        _ => None,
+    }
+}
+
+/// A launch log summary's `<name>: <value>` lines, as `value`s: `output` (where a GOG or Epic game's output is) or
+/// the header's `Bottle` (`Bottle: <id>, prefix <path>`).
+fn launch_values(file: &Path, name: &str) -> Vec<String> {
+    let prefix = format!("{name}: ");
+    launch_log_head(file)
+        .lines()
+        .filter_map(|line| line.trim_start().strip_prefix(prefix.as_str()))
+        .map(|value| value.trim().to_owned())
+        .collect()
+}
+
+/// The newest `count` files of a folder and its subfolders one level down (a bottle's logs: `logs/<component>/`).
+fn newest_files_nested(folder: &Path, count: usize) -> Vec<PathBuf> {
+    let mut files: Vec<(SystemTime, PathBuf)> = Vec::new();
+    let mut add = |dir: &Path| {
+        for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+            if let Some(meta) = entry.metadata().ok().filter(|meta| meta.is_file()) {
+                files.push((
+                    meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
+                    entry.path(),
+                ));
+            }
+        }
+    };
+    add(folder);
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            add(&entry.path());
+        }
+    }
+    files.sort_by(|a, b| b.0.cmp(&a.0));
+    files
+        .into_iter()
+        .take(count)
+        .map(|(_, path)| path)
+        .collect()
+}
+
 /// The id the backend launched under: the first line's `appid <id>`.
 fn launch_id(file: &Path) -> Option<String> {
     let head = launch_log_head(file);
@@ -263,7 +326,12 @@ fn is_game_launch(file: &Path, game: &GameFacts) -> bool {
     if !name.ends_with(".log") {
         return false;
     }
-    if game.appid != 0 && name.contains(&format!("-{}-", game.appid)) {
+    // the id comes after the 19-character time (`2026-11-28_11-20-30`), whose own fields could match a short id
+    if game.appid != 0
+        && name
+            .get(LAUNCH_STAMP_LENGTH..)
+            .is_some_and(|rest| rest.starts_with(&format!("-{}-", game.appid)))
+    {
         return true;
     }
     let folders: Vec<String> = game
@@ -275,8 +343,10 @@ fn is_game_launch(file: &Path, game: &GameFacts) -> bool {
         .collect();
     !folders.is_empty()
         && launch_log_head(file).lines().any(|line| {
-            line.trim_start()
-                .strip_prefix("executable: ")
+            let line = line.trim_start();
+            line.strip_prefix("executable: ")
+                .or_else(|| line.strip_prefix("folder: "))
+                .map(|path| format!("{}/", path.trim_end_matches('/')))
                 .is_some_and(|exe| {
                     folders
                         .iter()
@@ -321,21 +391,78 @@ pub fn build(home: &Path, desktop: &Path, game: &GameFacts) -> io::Result<PathBu
     if game.appid != 0 {
         ids.push(game.appid.to_string());
     }
-    let launches: Vec<PathBuf> = newest_files(&logs.join("launches"), 200)
-        .into_iter()
+    let recent = newest_files(&logs.join("launches"), 200);
+    let launches: Vec<PathBuf> = recent
+        .iter()
         .filter(|file| is_game_launch(file, game))
         .take(5)
+        .cloned()
         .collect();
-    if !launches.is_empty() {
+    // the newest launch of the launcher the game runs in (the Steam client, Battle.net...), for what it did then
+    let launcher: Option<PathBuf> = launcher_of(&game.source).and_then(|program| {
+        recent
+            .iter()
+            .find(|file| launch_program(file).as_deref() == Some(program))
+            .cloned()
+    });
+    if !launches.is_empty() || launcher.is_some() {
         fs::create_dir_all(folder.join("launches"))?;
-        for file in &launches {
-            if let Some(id) = launch_id(file).filter(|id| !ids.contains(id)) {
-                ids.push(id);
+    }
+    let home_folder = home.canonicalize().unwrap_or_else(|_| home.to_path_buf());
+    let mut copied_outputs: Vec<PathBuf> = Vec::new();
+    let mut bottles: Vec<String> = Vec::new();
+    for file in &launches {
+        if let Some(id) = launch_id(file).filter(|id| !ids.contains(id)) {
+            ids.push(id);
+        }
+        copy_redacted(
+            file,
+            &folder.join("launches").join(file.file_name().unwrap()),
+        )?;
+        // a GOG or Epic game's output, in its store's own log under MetalSharp's folder
+        for output in launch_values(file, "output") {
+            let Ok(output) = Path::new(&output).canonicalize() else {
+                continue;
+            };
+            if !output.starts_with(&home_folder)
+                || !output.is_file()
+                || copied_outputs.contains(&output)
+            {
+                continue;
             }
-            copy_redacted(
-                file,
-                &folder.join("launches").join(file.file_name().unwrap()),
-            )?;
+            let target = folder.join("store-logs");
+            fs::create_dir_all(&target)?;
+            copy_redacted(&output, &target.join(output.file_name().unwrap()))?;
+            copied_outputs.push(output);
+        }
+        for bottle in launch_values(file, "Bottle") {
+            let id = bottle.split(',').next().unwrap_or("").trim().to_owned();
+            if !id.is_empty()
+                && id
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+                && !bottles.contains(&id)
+            {
+                bottles.push(id);
+            }
+        }
+    }
+    if let Some(file) = &launcher {
+        let target = folder.join("launches").join(file.file_name().unwrap());
+        if !target.exists() {
+            copy_redacted(file, &target)?;
+        }
+    }
+    // a Windows program's bottle: its installers' and tools' logs
+    for bottle in &bottles {
+        let files = newest_files_nested(&home.join("bottles").join(bottle).join("logs"), 8);
+        if files.is_empty() {
+            continue;
+        }
+        let target = folder.join("bottles").join(bottle);
+        fs::create_dir_all(&target)?;
+        for file in files {
+            copy_redacted(&file, &target.join(file.file_name().unwrap()))?;
         }
     }
     for id in &ids {
@@ -472,6 +599,122 @@ mod tests {
 
     /// A Game Jolt game (#834): the library's id is not the backend's, so its launch logs are found by the
     /// executable's folder, and its Mullion logs by the id the launch log names.
+    #[test]
+    fn a_report_takes_the_launcher_store_and_bottle_logs() {
+        let root =
+            std::env::temp_dir().join(format!("metalsharp-report-more-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let home = root.join("home");
+        let desktop = root.join("desktop");
+        fs::create_dir_all(home.join("logs/launches")).unwrap();
+        fs::create_dir_all(home.join("logs/gog")).unwrap();
+        fs::create_dir_all(home.join("bottles/tools/logs/vcredist")).unwrap();
+        fs::create_dir_all(&desktop).unwrap();
+        let launches = home.join("logs/launches");
+        // a short app ID that the time's fields also have: not the game's
+        fs::write(
+            launches.join("2026-11-28_11-20-30-999-dxmt.log"),
+            "MetalSharp launch log: appid 999, route dxmt\n",
+        )
+        .unwrap();
+        fs::write(
+            launches.join("2026-11-28_11-20-31-20-dxmt.log"),
+            "MetalSharp launch log: appid 20, route dxmt\n",
+        )
+        .unwrap();
+        fs::write(
+            launches.join("2026-11-28_11-19-00-7-dxmt.log"),
+            "MetalSharp launch log: appid 7 (Steam client), route dxmt\n",
+        )
+        .unwrap();
+        let output = home.join("logs/gog/launch-1207-1.log");
+        fs::write(&output, "gogdl: started\n").unwrap();
+        fs::write(
+            launches.join("2026-11-28_11-21-00-2147483999-dxmt.log"),
+            format!(
+                "MetalSharp launch log: appid 2147483999, route dxmt\n\
+                 \x20 executable: /Games/GOG/Game/game.exe\n  folder: /Games/GOG/Game\n  output: {}\n",
+                output.display()
+            ),
+        )
+        .unwrap();
+        fs::write(
+            launches.join("2026-11-28_11-22-00-2147484000-dxmt.log"),
+            "MetalSharp launch log: appid 2147484000 (Windows program), route dxmt\n\
+             Bottle: tools, prefix /x\n  executable: /Games/Tool/tool.exe\n",
+        )
+        .unwrap();
+        fs::write(
+            home.join("bottles/tools/logs/vcredist/repair.log"),
+            "repair\n",
+        )
+        .unwrap();
+        let steam_game = GameFacts {
+            name: "Short".into(),
+            appid: 20,
+            version: "1.7.0".into(),
+            folders: vec![],
+            source: "steam".into(),
+            pipeline: "dxmt".into(),
+            env: String::new(),
+            dll_overrides: String::new(),
+        };
+        build(&home, &desktop, &steam_game).unwrap();
+        let report = |home: &Path| {
+            fs::read_dir(home.join("reports"))
+                .unwrap()
+                .next()
+                .unwrap()
+                .unwrap()
+                .path()
+        };
+        let folder = report(&home);
+        assert!(
+            folder
+                .join("launches/2026-11-28_11-20-31-20-dxmt.log")
+                .is_file()
+        );
+        assert!(
+            !folder
+                .join("launches/2026-11-28_11-20-30-999-dxmt.log")
+                .exists()
+        );
+        assert!(
+            folder
+                .join("launches/2026-11-28_11-19-00-7-dxmt.log")
+                .is_file()
+        );
+        let gog_game = GameFacts {
+            name: "GOG".into(),
+            appid: 1,
+            folders: vec!["/Games/GOG/Game".into()],
+            source: "gog".into(),
+            ..steam_game
+        };
+        build(&home, &desktop, &gog_game).unwrap();
+        let folder = report(&home);
+        assert!(
+            folder
+                .join("launches/2026-11-28_11-21-00-2147483999-dxmt.log")
+                .is_file()
+        );
+        assert!(folder.join("store-logs/launch-1207-1.log").is_file());
+        assert!(
+            !folder
+                .join("launches/2026-11-28_11-19-00-7-dxmt.log")
+                .exists()
+        );
+        let program = GameFacts {
+            name: "Tool".into(),
+            folders: vec!["/Games/Tool".into()],
+            source: "windows".into(),
+            ..gog_game
+        };
+        build(&home, &desktop, &program).unwrap();
+        assert!(report(&home).join("bottles/tools/repair.log").is_file());
+        let _ = fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn a_report_finds_an_external_games_logs_by_its_folder() {
         let root =

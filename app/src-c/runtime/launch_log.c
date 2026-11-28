@@ -5,7 +5,9 @@
 #include "metalsharp_backend/wine_runtime.h"
 
 #include <ctype.h>
+#include <dlfcn.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <pthread.h>
 #include <signal.h>
@@ -13,6 +15,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/event.h>
 #include <sys/stat.h>
 #include <sys/sysctl.h>
 #include <sys/wait.h>
@@ -149,8 +152,81 @@ static void append_text(const char* path, const char* text) {
     fclose(file);
 }
 
+/* The Mac's displays, from CoreGraphics (opened here, so the backend links no framework): each one's size in points,
+ * its scale and pixels, refresh rate, and which is built in and which is main. */
+static void write_displays(FILE* file) {
+    typedef uint32_t display_id;
+    void* graphics = dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", RTLD_LAZY | RTLD_LOCAL);
+    int32_t (*active_list)(uint32_t, display_id*, uint32_t*) = NULL;
+    display_id (*main_display)(void) = NULL;
+    int (*built_in)(display_id) = NULL;
+    void* (*copy_mode)(display_id) = NULL;
+    size_t (*mode_width)(void*) = NULL;
+    size_t (*mode_height)(void*) = NULL;
+    size_t (*pixel_width)(void*) = NULL;
+    size_t (*pixel_height)(void*) = NULL;
+    double (*refresh_rate)(void*) = NULL;
+    void (*release_mode)(void*) = NULL;
+/* dlsym's pointer as a function pointer, which ISO C does not convert to directly */
+#define LOAD_SYMBOL(variable, name)                                                                                    \
+    do {                                                                                                               \
+        void* symbol = graphics ? dlsym(graphics, name) : NULL;                                                        \
+        memcpy(&(variable), &symbol, sizeof(variable));                                                                \
+    } while (0)
+    LOAD_SYMBOL(active_list, "CGGetActiveDisplayList");
+    LOAD_SYMBOL(main_display, "CGMainDisplayID");
+    LOAD_SYMBOL(built_in, "CGDisplayIsBuiltin");
+    LOAD_SYMBOL(copy_mode, "CGDisplayCopyDisplayMode");
+    LOAD_SYMBOL(mode_width, "CGDisplayModeGetWidth");
+    LOAD_SYMBOL(mode_height, "CGDisplayModeGetHeight");
+    LOAD_SYMBOL(pixel_width, "CGDisplayModeGetPixelWidth");
+    LOAD_SYMBOL(pixel_height, "CGDisplayModeGetPixelHeight");
+    LOAD_SYMBOL(refresh_rate, "CGDisplayModeGetRefreshRate");
+    LOAD_SYMBOL(release_mode, "CGDisplayModeRelease");
+#undef LOAD_SYMBOL
+    display_id displays[8];
+    uint32_t count = 0;
+    if (!active_list || !main_display || !built_in || !copy_mode || !mode_width || !mode_height || !pixel_width ||
+        !pixel_height || !refresh_rate || !release_mode || active_list(8, displays, &count) != 0 || count == 0) {
+        fputs("Displays: not known\n", file);
+        return;
+    }
+    for (uint32_t i = 0; i < count; i++) {
+        void* mode = copy_mode(displays[i]);
+        size_t width, height, pixels_wide, pixels_high;
+        double hertz;
+        if (!mode)
+            continue;
+        width = mode_width(mode);
+        height = mode_height(mode);
+        pixels_wide = pixel_width(mode);
+        pixels_high = pixel_height(mode);
+        hertz = refresh_rate(mode);
+        release_mode(mode);
+        fprintf(file, "%s %zux%zu points at %gx (%zux%zu pixels)", i ? "         " : "Displays:", width, height,
+                width ? (double)pixels_wide / (double)width : 1.0, pixels_wide, pixels_high);
+        if (hertz > 0)
+            fprintf(file, ", %.0f Hz", hertz);
+        fprintf(file, "%s%s\n", built_in(displays[i]) ? ", built in" : "",
+                displays[i] == main_display() ? ", main" : "");
+    }
+}
+
+unsigned ms_launch_log_program_id(const char* name) {
+    uint64_t hash = 1469598103934665603ULL;
+    for (const unsigned char* at = (const unsigned char*)(name ? name : ""); *at; at++)
+        hash = (hash ^ *at) * 1099511628211ULL;
+    return (unsigned)hash | 0x80000000u;
+}
+
 bool ms_launch_log_begin(const char* home, unsigned appid, const char* route, const char* runtime, char* path,
                          size_t path_size) {
+    return ms_launch_log_begin_program(home, appid, NULL, route, runtime, NULL, NULL, path, path_size);
+}
+
+bool ms_launch_log_begin_program(const char* home, unsigned appid, const char* program, const char* route,
+                                 const char* runtime, const char* prefix_path, const char* bottle, char* path,
+                                 size_t path_size) {
     char directory[PATH_MAX], stamp[64], word[64], chip[256], os_version[64], os_build[64], text[8192];
     char windows[256], dpi[64], prefix[PATH_MAX], last_path[PATH_MAX], last[1024] = "";
     uint64_t memory = 0;
@@ -178,11 +254,12 @@ bool ms_launch_log_begin(const char* home, unsigned appid, const char* route, co
     if (sysctlbyname("hw.memsize", &memory, &memory_size, NULL, 0) != 0)
         memory = 0;
     (void)!strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S %Z", &local);
-    fprintf(file, "MetalSharp launch log: appid %u, route %s, %s runtime, %s\n", appid, route ? route : "?",
-            runtime ? runtime : "?", stamp);
+    fprintf(file, "MetalSharp launch log: appid %u%s%s%s, route %s, %s runtime, %s\n", appid, program ? " (" : "",
+            program ? program : "", program ? ")" : "", route ? route : "?", runtime ? runtime : "?", stamp);
     fprintf(file, "Mac: %s, macOS %s (%s), %llu GB memory\n", chip[0] ? chip : "unknown chip",
             os_version[0] ? os_version : "?", os_build[0] ? os_build : "?",
             (unsigned long long)(memory / (1024ULL * 1024ULL * 1024ULL)));
+    write_displays(file);
     fprintf(file, "MetalSharp %s, MetalSharp Wine %s\n", MS_BACKEND_VERSION, ms_wine_release_version());
     {
         static const char* const renderers[] = {"mullion",      "dxmt",        "dxvk",
@@ -195,7 +272,12 @@ bool ms_launch_log_begin(const char* home, unsigned appid, const char* route, co
                 fprintf(file, "  %s: %s\n", renderers[i], version);
         }
     }
-    snprintf(prefix, sizeof(prefix), "%s/prefix-steam", home);
+    if (prefix_path && prefix_path[0])
+        snprintf(prefix, sizeof(prefix), "%s", prefix_path);
+    else
+        snprintf(prefix, sizeof(prefix), "%s/prefix-steam", home);
+    if (bottle && bottle[0])
+        fprintf(file, "Bottle: %s, prefix %s\n", bottle, prefix);
     ms_launch_log_prefix_settings(prefix, windows, sizeof(windows), dpi, sizeof(dpi));
     fprintf(file, "Wine settings: Windows %s, DPI %s (sync, DLL overrides and the rest in the summary's env lines)\n",
             windows[0] ? windows : "not set", dpi[0] ? dpi : "96 (100 %, Wine's default)");
@@ -475,5 +557,177 @@ void ms_launch_log_end(const char* home, const char* path, unsigned appid, const
     (void)pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
     if (pthread_create(&thread, &attributes, launch_end_worker, end) != 0)
         launch_end_worker(end);
+    pthread_attr_destroy(&attributes);
+}
+
+bool ms_launch_log_summary_variable(const char* entry) {
+    static const char* const prefixes[] = {"WINE",   "MS_",   "METALSHARP_", "DXMT_",       "MULLION_", "DXVK_",
+                                           "VKD3D_", "MTL_",  "MVK_",        "MOLTENVK_",   "D3DM_",    "ROSETTA_",
+                                           "FEX_",   "DYLD_", "SteamAppId=", "SteamGameId="};
+    static const char* const secrets[] = {"TOKEN", "SECRET", "PASSWORD",   "PASSWD",
+                                          "AUTH",  "COOKIE", "CREDENTIAL", "KEY"};
+    const char* equals = strchr(entry, '=');
+    size_t name_length;
+    bool wanted = false;
+    if (!equals)
+        return false;
+    name_length = (size_t)(equals - entry);
+    for (size_t i = 0; i < sizeof(prefixes) / sizeof(prefixes[0]) && !wanted; i++)
+        wanted = !strncmp(entry, prefixes[i], strlen(prefixes[i]));
+    for (size_t i = 0; wanted && i < sizeof(secrets) / sizeof(secrets[0]); i++) {
+        size_t length = strlen(secrets[i]);
+        for (size_t at = 0; wanted && at + length <= name_length; at++)
+            wanted = strncasecmp(entry + at, secrets[i], length) != 0;
+    }
+    return wanted;
+}
+
+extern char** environ;
+
+void ms_launch_log_write_summary(int fd, const char* stamp, const char* runtime, unsigned id, const char* pipeline,
+                                 const char* env_pipeline, const char* executable, const char* cwd,
+                                 char* const argv[]) {
+    char line[1024];
+    int length;
+    if (fd < 0)
+        return;
+    if (!pipeline)
+        pipeline = "?";
+    if (!env_pipeline)
+        env_pipeline = pipeline;
+    length = snprintf(line, sizeof(line),
+                      "[%s] Launch summary: appid=%u route=%s%s%s runtime=%s MetalSharp %s, MetalSharp Wine %s\n",
+                      stamp ? stamp : "", id, pipeline, strcmp(pipeline, env_pipeline) ? " environment=" : "",
+                      strcmp(pipeline, env_pipeline) ? env_pipeline : "", runtime ? runtime : "?", MS_BACKEND_VERSION,
+                      ms_wine_release_version());
+    if (length > 0)
+        (void)!write(fd, line, (size_t)length < sizeof(line) ? (size_t)length : sizeof(line) - 1);
+    length = snprintf(line, sizeof(line), "  executable: %s\n  folder: %s\n  command:", executable ? executable : "",
+                      cwd ? cwd : "");
+    if (length > 0)
+        (void)!write(fd, line, (size_t)length < sizeof(line) ? (size_t)length : sizeof(line) - 1);
+    for (size_t i = 0; argv && argv[i]; i++) {
+        length = snprintf(line, sizeof(line), " %s", argv[i]);
+        if (length > 0)
+            (void)!write(fd, line, (size_t)length < sizeof(line) ? (size_t)length : sizeof(line) - 1);
+    }
+    (void)!write(fd, "\n", 1);
+    for (char** entry = environ; entry && *entry; entry++) {
+        if (!ms_launch_log_summary_variable(*entry))
+            continue;
+        length = snprintf(line, sizeof(line), "  env: %s\n", *entry);
+        if (length > 0 && (size_t)length >= sizeof(line)) {
+            /* a long value is cut, its line kept */
+            line[sizeof(line) - 2] = '\n';
+            length = (int)sizeof(line) - 1;
+        }
+        if (length > 0)
+            (void)!write(fd, line, (size_t)length);
+    }
+}
+
+void ms_launch_log_child_output(const char* path, const char* stamp, const char* runtime, unsigned id,
+                                const char* pipeline, const char* executable, const char* cwd, char* const argv[],
+                                bool wine_errors) {
+    int fd;
+    const char* debug;
+    if (!path || !path[0] || (fd = open(path, O_WRONLY | O_APPEND | O_CREAT, 0644)) < 0)
+        return;
+    debug = getenv("WINEDEBUG");
+    if (wine_errors && (!debug || !strcmp(debug, "-all")))
+        setenv("WINEDEBUG", "fixme-all,warn-all", 1);
+    ms_launch_log_write_summary(fd, stamp, runtime, id, pipeline, pipeline, executable, cwd, argv);
+    (void)!write(fd, "\n--- Wine ---\n", 14);
+    (void)dup2(fd, STDERR_FILENO);
+    (void)dup2(fd, STDOUT_FILENO);
+    close(fd);
+}
+
+void ms_launch_log_child_summary(const char* path, const char* stamp, const char* runtime, unsigned id,
+                                 const char* pipeline, const char* executable, const char* cwd, char* const argv[],
+                                 const char* output_log) {
+    char line[PATH_MAX + 32];
+    int fd, length;
+    if (!path || !path[0] || (fd = open(path, O_WRONLY | O_APPEND | O_CREAT, 0644)) < 0)
+        return;
+    ms_launch_log_write_summary(fd, stamp, runtime, id, pipeline, pipeline, executable, cwd, argv);
+    if (output_log && output_log[0]) {
+        length = snprintf(line, sizeof(line), "  output: %s\n", output_log);
+        if (length > 0)
+            (void)!write(fd, line, (size_t)length < sizeof(line) ? (size_t)length : sizeof(line) - 1);
+    }
+    close(fd);
+}
+
+typedef struct {
+    char home[PATH_MAX];
+    char path[PATH_MAX];
+    char route[128];
+    unsigned appid;
+    int queue;
+    struct timespec started;
+} launch_watch;
+
+static unsigned long long millis_since(const struct timespec* started) {
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+        return 0;
+    return (unsigned long long)(now.tv_sec - started->tv_sec) * 1000ULL +
+           (unsigned long long)((now.tv_nsec - started->tv_nsec) / 1000000L);
+}
+
+static void* launch_watch_worker(void* raw) {
+    launch_watch* watch = raw;
+    struct kevent event;
+    int received;
+    bool exited = false;
+    int status = 0;
+    do
+        received = kevent(watch->queue, NULL, 0, &event, 1, NULL);
+    while (received < 0 && errno == EINTR);
+    if (received == 1 && (event.fflags & NOTE_EXIT) && !(event.flags & EV_ERROR)) {
+        exited = (event.fflags & NOTE_EXITSTATUS) != 0;
+        status = (int)event.data;
+    }
+    close(watch->queue);
+    ms_launch_log_end(watch->home, watch->path, watch->appid, watch->route, exited, status, false,
+                      millis_since(&watch->started));
+    free(watch);
+    return NULL;
+}
+
+void ms_launch_log_watch(const char* home, const char* path, unsigned appid, const char* route, pid_t pid) {
+    launch_watch* watch;
+    struct kevent change;
+    pthread_t thread;
+    pthread_attr_t attributes;
+    if (!home || !path || !path[0] || !appid || pid <= 0 || !(watch = calloc(1, sizeof(*watch))))
+        return;
+    snprintf(watch->home, sizeof(watch->home), "%s", home);
+    snprintf(watch->path, sizeof(watch->path), "%s", path);
+    snprintf(watch->route, sizeof(watch->route), "%s", route ? route : "?");
+    watch->appid = appid;
+    (void)clock_gettime(CLOCK_MONOTONIC, &watch->started);
+    /* registered here, before the thread, so a program that exits at once is still seen */
+    watch->queue = kqueue();
+    EV_SET(&change, pid, EVFILT_PROC, EV_ADD | EV_ONESHOT, NOTE_EXIT | NOTE_EXITSTATUS, 0, NULL);
+    if (watch->queue < 0 || kevent(watch->queue, &change, 1, NULL, 0, NULL) != 0) {
+        /* already gone and reaped: how it ended isn't known */
+        if (watch->queue >= 0)
+            close(watch->queue);
+        ms_launch_log_end(home, path, appid, route, false, 0, false, 0);
+        free(watch);
+        return;
+    }
+    if (pthread_attr_init(&attributes) != 0) {
+        close(watch->queue);
+        free(watch);
+        return;
+    }
+    (void)pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
+    if (pthread_create(&thread, &attributes, launch_watch_worker, watch) != 0) {
+        close(watch->queue);
+        free(watch);
+    }
     pthread_attr_destroy(&attributes);
 }

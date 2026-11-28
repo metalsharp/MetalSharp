@@ -61,6 +61,14 @@ bool ms_store_download(const char* url, const char* destination);
  * otherwise starts it in its own process group and returns its pid in *pid. */
 bool ms_store_run_wine(const char* home, const char* prefix, const char* cwd, char* const argv[],
                        ms_store_apply_env apply_env, const void* env_context, bool wait, int* status, pid_t* pid);
+/* As ms_store_run_wine without waiting, with a launch log (launch_log.h, #834) of `appid` on `route`. `program` names a
+ * launcher ("Battle.net"): its log ends when it does, and Wine's channels stay as set. NULL is for a store game: Wine's
+ * errors are in its log, which ends with the game registry's entry, so the caller registers the game, then passes
+ * `log_path` to ms_process_set_launch_log. `log_path` receives the log's path, empty when there is none. */
+bool ms_store_start_wine_logged(const char* home, const char* prefix, const char* cwd, char* const argv[],
+                                ms_store_apply_env apply_env, const void* env_context, unsigned appid,
+                                const char* program, const char* route, pid_t* pid, char* log_path,
+                                size_t log_path_size);
 /* Prefix init as ubisoft.c's: MetalSharp Wine converts it (fex), wineboot -u builds it once (regular),
  * then launcher's library location (library_locations.h) gets its drive letter, or, with none
  * saved, a writable external volume becomes Y:. */

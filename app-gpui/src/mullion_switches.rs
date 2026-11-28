@@ -1,7 +1,8 @@
 //! Game Settings > Advanced > Mullion: switches for Mullion's features a player may want per game, kept as variables
 //! in the game's own environment variables (`/game-tuning`'s `env`), so the field shows what a switch did and a
 //! variable typed there turns its switch on. Mullion reads them where it starts (Direct3D 10 to 12 on the DXMT and
-//! Mullion routes); other routes ignore them.
+//! Mullion routes); other routes ignore them. The display log (#834) is a switch of the same kind, for Wine, on any
+//! route.
 
 /// One switch: its variable, the value that turns it on, and whether it is on without the variable.
 pub struct Switch {
@@ -42,6 +43,19 @@ pub const SWITCHES: &[Switch] = &[
         default_on: false,
     },
 ];
+
+/// Game Settings > Advanced > Display log (#834): Wine's Mac driver traces for this game's launch log, on any route:
+/// window frames and sizes, fullscreen, focus gained and lost, the app activated and deactivated, minimizing, and
+/// display mode changes (winemac.drv's `macdrv` and `display` channels). Fixmes stay off, as without it.
+pub const DISPLAY_LOG: Switch = Switch {
+    id: "game-display-log",
+    title: "Display log",
+    hint: "The game's launch log also notes its window's size and position, fullscreen, focus and display mode \
+           changes, for a problem report about the screen. It makes the log much longer.",
+    variable: "WINEDEBUG",
+    value: "fixme-all,+macdrv,+display",
+    default_on: false,
+};
 
 /// The variables the detailed log sets beside its own.
 const DETAILED_LOG_ALSO: &[&str] = &[
@@ -159,6 +173,18 @@ mod tests {
                 && on.contains("MULLION_TRACE_PRESENT=1")
         );
         assert_eq!(log.turned(&on, false), "-WINEDEBUG");
+    }
+
+    #[test]
+    fn the_display_log_sets_wine_debug_only() {
+        let text = "DXVK_HUD=fps";
+        assert!(!DISPLAY_LOG.is_on(text));
+        let on = DISPLAY_LOG.turned(text, true);
+        assert_eq!(on, "DXVK_HUD=fps WINEDEBUG=fixme-all,+macdrv,+display");
+        assert!(DISPLAY_LOG.is_on(&on));
+        // another WINEDEBUG typed in is not the display log's
+        assert!(!DISPLAY_LOG.is_on("WINEDEBUG=+seh"));
+        assert_eq!(DISPLAY_LOG.turned(&on, false), "DXVK_HUD=fps");
     }
 
     #[test]

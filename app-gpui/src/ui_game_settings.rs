@@ -871,6 +871,26 @@ impl MetalSharpApp {
                 narrow,
             ),
         );
+        let display_log = crate::mullion_switches::DISPLAY_LOG.is_on(&tuning.env);
+        rows.push(
+            p.setting_row(
+                crate::mullion_switches::DISPLAY_LOG.title,
+                crate::mullion_switches::DISPLAY_LOG.hint,
+                p.switch(crate::mullion_switches::DISPLAY_LOG.id, display_log)
+                    .debug_selector(|| crate::mullion_switches::DISPLAY_LOG.id.into())
+                    .opacity(if enabled { 1.0 } else { 0.5 })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let env = crate::mullion_switches::DISPLAY_LOG
+                            .turned(&this.live.tuning.env, !display_log);
+                        this.save_game_tuning(
+                            json!({"env": env}),
+                            Some("Display log saved (it applies at the game's next start)"),
+                            cx,
+                        )
+                    })),
+                narrow,
+            ),
+        );
         rows.push(p.setting_row(
             "Mullion",
             "For Direct3D 10, 11 and 12 on the Mullion route. Each switch is a variable in the environment variables \
