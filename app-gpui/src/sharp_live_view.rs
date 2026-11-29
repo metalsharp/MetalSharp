@@ -1066,7 +1066,7 @@ impl SharpPreview {
                                 s(&game, "pipeline"),
                                 super::sharp_live::STORE_AUTO_LANE,
                             ),
-                            engine_options(),
+                            super::sharp_live::epic_engine_options(live.epic_status.as_ref()),
                             move |this, value, cx| {
                                 this.update_epic_bottle(pipeline_app.clone(), "pipeline", value, cx)
                             },

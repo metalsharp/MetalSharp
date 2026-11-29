@@ -146,6 +146,11 @@ pub fn x86_64_options(
         .collect()
 }
 
+/// The Linux engine's lane: MetalSharp Wine's second runtime, a Wine built for x86-64 Linux run in native macOS
+/// processes, for games whose anti-cheat supports Linux (Easy Anti-Cheat in Rocket League). Epic games offer it on the
+/// FEX build while the backend reports the engine installed (`linuxEngine` in `/sharp-library/epic/status`).
+pub const LINUX_ENGINE_OPTION: (&str, &str) = ("linux_engine", "Linux engine (anti-cheat)");
+
 /// FEX keeps the Sharp tools' D3DMetal flow: Apple's Game Porting Toolkit in its own prefix,
 /// through Rosetta. These name it so.
 pub const FEX_GPTK_LABEL: &str = "GPTK (Rosetta)";

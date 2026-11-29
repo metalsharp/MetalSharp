@@ -39,6 +39,28 @@ pub(super) fn engine_lane(engine: &str, auto_lane: &str) -> String {
     }
 }
 
+/// An Epic game's engine choices: the runtime's lanes and, on the FEX build with the Linux engine installed (the
+/// backend's `linuxEngine`), the Linux engine's.
+pub(super) fn epic_engine_options(status: Option<&Value>) -> Vec<(String, String)> {
+    epic_engine_options_for(engine_options(), crate::variant::is_fex(), status)
+}
+
+fn epic_engine_options_for(
+    mut options: Vec<(String, String)>,
+    fex: bool,
+    status: Option<&Value>,
+) -> Vec<(String, String)> {
+    let installed = status
+        .and_then(|status| status.get("linuxEngine"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    if fex && installed {
+        let (id, label) = crate::variant::LINUX_ENGINE_OPTION;
+        options.push((id.to_owned(), label.to_owned()));
+    }
+    options
+}
+
 /// The lane a GOG or Epic game saved as "auto" runs on: the backend's launch.env takes it as Mullion.
 pub(super) const STORE_AUTO_LANE: &str = "dxmt";
 
@@ -2290,7 +2312,45 @@ impl SharpPreview {
 
 #[cfg(test)]
 mod engine_lane_tests {
-    use super::{STORE_AUTO_LANE, engine_lane, engine_options};
+    use super::{STORE_AUTO_LANE, engine_lane, engine_options, epic_engine_options_for};
+    use serde_json::json;
+
+    fn fex_lanes() -> Vec<(String, String)> {
+        crate::variant::FEX_PIPELINE_OPTIONS
+            .iter()
+            .filter(|(id, _)| *id != "metalvr")
+            .map(|(id, label)| ((*id).to_owned(), (*label).to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn epic_offers_the_linux_engine_on_fex_when_it_is_installed() {
+        let installed = json!({"ok": true, "linuxEngine": true});
+        let ids = |options: Vec<(String, String)>| -> Vec<String> {
+            options.into_iter().map(|(id, _)| id).collect()
+        };
+        let offered = epic_engine_options_for(fex_lanes(), true, Some(&installed));
+        assert_eq!(
+            ids(offered.clone()),
+            ["dxmt", "vkd3d", "wine_bare", "linux_engine"]
+        );
+        assert_eq!(
+            offered.last().map(|(_, label)| label.as_str()),
+            Some("Linux engine (anti-cheat)")
+        );
+        // not installed, an older backend that doesn't say, or the x86_64 runtime: the runtime's lanes alone
+        for (fex, status) in [
+            (true, Some(json!({"ok": true, "linuxEngine": false}))),
+            (true, Some(json!({"ok": true}))),
+            (true, None),
+            (false, Some(installed.clone())),
+        ] {
+            let options = epic_engine_options_for(fex_lanes(), fex, status.as_ref());
+            assert!(options.iter().all(|(id, _)| id != "linux_engine"));
+        }
+        // a saved Linux engine lane reads as itself in the pickers
+        assert_eq!(engine_lane("linux_engine", STORE_AUTO_LANE), "linux_engine");
+    }
 
     #[test]
     fn x86_64_pages_offer_the_runtime_lanes_and_map_saved_routes_onto_them() {
