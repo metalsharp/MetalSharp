@@ -133,6 +133,15 @@ static bool format_path(char* out, size_t out_size, const char* format, const ch
     return written >= 0 && (size_t)written < out_size;
 }
 
+bool ms_linux_engine_path(const char* home, char* out, size_t out_size) {
+    return home && out && format_path(out, out_size, "%s/%s", home, "linux-engine/runtime/bin/metalsharp-linux-engine");
+}
+
+bool ms_linux_engine_available(const char* home) {
+    char path[PATH_MAX];
+    return ms_wine_is_fex() && ms_linux_engine_path(home, path, sizeof(path)) && access(path, X_OK) == 0;
+}
+
 bool ms_wine_app_path(const char* home, char* out, size_t out_size) {
     return home && out && format_path(out, out_size, "%s/runtime/%s", home, "MetalSharp-Wine.app");
 }

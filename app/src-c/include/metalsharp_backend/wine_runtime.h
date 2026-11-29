@@ -173,6 +173,12 @@ bool ms_wine_routes_lane(const char* pipeline);
  * take their lane from launch.env, launcher clients keep theirs, and a game is tracked by its process group, which
  * outlives the store tool (gogdl, legendary) that started it. */
 bool ms_wine_metalsharp_launch_model(void);
+/* The Linux engine: MetalSharp Wine's second runtime, a Wine built for x86-64 Linux that voile-lkd runs in native
+ * macOS processes, for games whose anti-cheat supports Linux. It installs as <home>/linux-engine/runtime, whose
+ * bin/metalsharp-linux-engine stands where a Wine would on a command line (WINEPREFIX names its own prefix, a folder
+ * called "prefix"). Its lane (linux_engine) is the FEX build's, offered while that program is executable. */
+bool ms_linux_engine_path(const char* home, char* out, size_t out_size);
+bool ms_linux_engine_available(const char* home);
 void ms_wine_reload_active_runtime(void);
 /* The backend (main) follows config/active-runtime; other programs (the tests) keep the build's runtime */
 void ms_wine_use_active_runtime_setting(void);

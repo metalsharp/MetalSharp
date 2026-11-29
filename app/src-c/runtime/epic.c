@@ -207,11 +207,22 @@ static char* request_string(const unsigned char* body, size_t body_length, const
     return value;
 }
 
+/* The Linux engine's lane (ms_linux_engine_available): legendary starts the game with metalsharp-linux-engine as its
+ * Wine and the bottle's own Linux prefix, and none of MetalSharp Wine's launch steps run. */
+#define EPIC_LINUX_ENGINE_LANE "linux_engine"
+
+static bool is_linux_engine_lane(const char* pipeline) {
+    return pipeline && !strcmp(pipeline, EPIC_LINUX_ENGINE_LANE);
+}
+
 static bool valid_pipeline(const char* pipeline) {
     static const char* const allowed[] = {"auto",   "d3dmetal", "vkd3d",  "dxmt", "dxmt_32", "m11",
                                           "m11_32", "m10",      "m10_32", "m9",   "d3d9",    "fna_arm64"};
     if (!pipeline)
         return false;
+    /* the FEX build's Linux engine lane, kept while the engine is away (a launch then says it is missing) */
+    if (is_linux_engine_lane(pipeline))
+        return ms_wine_is_fex();
     /* the OpenGL lane (both runtimes) and MetalSharp Wine's DXVK lane */
     if (!strcmp(pipeline, "wine_bare") || (ms_wine_routes_lane("dxvk") && !strcmp(pipeline, "dxvk")))
         return true;
@@ -496,6 +507,9 @@ static char* epic_status(const char* home, bool ok, const char* error_message) {
     ms_json_writer_string(&writer, config ? config : "");
     ms_json_writer_key(&writer, "gameRoot");
     ms_json_writer_string(&writer, root ? root : "");
+    /* whether the Linux engine lane is offered (the FEX build, with the engine installed) */
+    ms_json_writer_key(&writer, "linuxEngine");
+    ms_json_writer_bool(&writer, ms_linux_engine_available(home));
     if (error_message) {
         ms_json_writer_key(&writer, "error");
         ms_json_writer_string(&writer, error_message);
@@ -1246,6 +1260,15 @@ static char* epic_prefix_path(const char* home, const char* app_name) {
     return prefix;
 }
 
+/* The Linux engine's prefix for the game: a Linux Wine's own, which can't be the bottle's MetalSharp Wine prefix. The
+ * engine wants a folder called "prefix" and makes its parent the guest's home. */
+static char* epic_linux_engine_prefix_path(const char* home, const char* app_name) {
+    char* bottle = epic_bottle_path(home, app_name);
+    char* prefix = bottle ? epic_join(bottle, "linux-engine/prefix") : NULL;
+    free(bottle);
+    return prefix;
+}
+
 static char* epic_bottle_field(const char* home, const char* app_name, const char* key) {
     char* bottle = epic_bottle_path(home, app_name);
     char* manifest = bottle ? epic_join(bottle, "bottle.json") : NULL;
@@ -1270,8 +1293,10 @@ static bool epic_bottle_initialized(const char* home, const char* app_name) {
     struct stat metadata;
     char* pipeline = epic_bottle_field(home, app_name, "preferred_pipeline");
     char* mouse_mode = epic_bottle_field(home, app_name, "mouse_mode");
-    bool initialized = system_reg && stat(system_reg, &metadata) == 0 && S_ISREG(metadata.st_mode) &&
-                       valid_pipeline(pipeline) && valid_mouse_mode(mouse_mode);
+    /* A Linux engine bottle has no MetalSharp Wine prefix: the engine makes its own on the first launch. */
+    bool prefix_ready =
+        is_linux_engine_lane(pipeline) || (system_reg && stat(system_reg, &metadata) == 0 && S_ISREG(metadata.st_mode));
+    bool initialized = prefix_ready && valid_pipeline(pipeline) && valid_mouse_mode(mouse_mode);
     free(prefix);
     free(system_reg);
     free(pipeline);
@@ -1890,14 +1915,30 @@ char* ms_epic_initialize_json(const char* home, const unsigned char* body, size_
         result = epic_failure("valid Epic app, pipeline, and mouse mode are required");
         goto done;
     }
-    prefix = epic_prefix_path(home, app_name);
-    if (!prefix || initialize_epic_prefix(home, prefix) != 0 || configure_epic_mouse(home, prefix, mouse_mode) != 0 ||
-        !write_epic_bottle_manifest(home, app_name, pipeline, mouse_mode)) {
-        result = epic_failure("could not initialize the isolated Epic game bottle");
-        goto done;
+    if (is_linux_engine_lane(pipeline)) {
+        /* The Linux engine's bottle: its prefix folder, which the engine fills on the first launch, and the manifest.
+         * MetalSharp Wine's prefix, mouse setting and route are left as they are. */
+        if (!ms_linux_engine_available(home)) {
+            result = epic_failure("the Linux engine is not installed");
+            goto done;
+        }
+        prefix = epic_linux_engine_prefix_path(home, app_name);
+        if (!prefix || !epic_mkdir_p(prefix) || chmod(prefix, 0700) != 0 ||
+            !write_epic_bottle_manifest(home, app_name, pipeline, mouse_mode)) {
+            result = epic_failure("could not initialize the isolated Epic game bottle");
+            goto done;
+        }
+    } else {
+        prefix = epic_prefix_path(home, app_name);
+        if (!prefix || initialize_epic_prefix(home, prefix) != 0 ||
+            configure_epic_mouse(home, prefix, mouse_mode) != 0 ||
+            !write_epic_bottle_manifest(home, app_name, pipeline, mouse_mode)) {
+            result = epic_failure("could not initialize the isolated Epic game bottle");
+            goto done;
+        }
+        /* Saving the bottle applies its route to the installed game right away. */
+        (void)epic_stage_route(home, app_name, pipeline, NULL, false);
     }
-    /* Saving the bottle applies its route to the installed game right away. */
-    (void)epic_stage_route(home, app_name, pipeline, NULL, false);
     ms_json_writer writer;
     ms_json_writer_init(&writer);
     ms_json_writer_object_begin(&writer);
@@ -2068,6 +2109,206 @@ static char* epic_launcher_parent_wrapper_path(const char* home) {
     return path;
 }
 
+/* Records a launch's supervisor (launch.pid) and, under MetalSharp Wine's launch model, its process group
+ * (launch.pgid, which outlives the supervisor while the game runs). */
+static void epic_record_launch(const char* home, const char* app_name, pid_t pid, const char* launch_pid_path) {
+    char pid_text[32];
+    snprintf(pid_text, sizeof(pid_text), "%ld\n", (long)pid);
+    if (ms_wine_metalsharp_launch_model()) {
+        pid_t group = getpgid(pid);
+        char* group_path = epic_process_path(home, app_name, "launch.pgid");
+        char group_text[32];
+        snprintf(group_text, sizeof(group_text), "%ld\n", (long)group);
+        if (group > 1 && group_path)
+            (void)epic_write_text_atomic(group_path, group_text, 0600);
+        free(group_path);
+    }
+    if (launch_pid_path) {
+        (void)epic_write_text_atomic(launch_pid_path, pid_text, 0600);
+        if (!process_running(pid)) {
+            char* recorded_pid = epic_read_text(launch_pid_path, 64);
+            if (recorded_pid && strtol(recorded_pid, NULL, 10) == (long)pid)
+                unlink(launch_pid_path);
+            free(recorded_pid);
+        }
+    }
+}
+
+static char* epic_launch_response(const char* app_name, pid_t pid, const char* prefix, const char* log_path) {
+    ms_json_writer writer;
+    ms_json_writer_init(&writer);
+    ms_json_writer_object_begin(&writer);
+    ms_json_writer_key(&writer, "ok");
+    ms_json_writer_bool(&writer, true);
+    ms_json_writer_key(&writer, "appName");
+    ms_json_writer_string(&writer, app_name);
+    ms_json_writer_key(&writer, "pid");
+    ms_json_writer_u64(&writer, (unsigned long long)pid);
+    ms_json_writer_key(&writer, "prefixPath");
+    ms_json_writer_string(&writer, prefix);
+    ms_json_writer_key(&writer, "logPath");
+    ms_json_writer_string(&writer, log_path);
+    ms_json_writer_object_end(&writer);
+    return ms_json_writer_take(&writer);
+}
+
+/* <app>.launch.linux-engine: the running launch is the Linux engine's, which its Stop ends by process group (the
+ * bottle's lane can change while it runs). */
+#define EPIC_LINUX_ENGINE_MARKER "launch.linux-engine"
+
+/* The game's title, for the Linux engine's menu bar and Dock name: legendary's install record, else the library's. */
+static char* epic_game_title(const char* home, const char* app_name) {
+    char* paths[2] = {epic_legendary_installed_path(home), epic_library_cache_path(home)};
+    static const char* const keys[2] = {"title", "app_title"};
+    char* title = NULL;
+    for (size_t index = 0; index < 2; index++) {
+        char* raw = !title && paths[index] ? epic_read_text(paths[index], LEGENDARY_MAX_OUTPUT) : NULL;
+        char error[160];
+        ms_json* json = raw ? ms_json_parse(raw, strlen(raw), error, sizeof(error)) : NULL;
+        if (json)
+            title = json_string_field(installed_for_app(json, app_name), keys[index]);
+        if (title && !title[0]) {
+            free(title);
+            title = NULL;
+        }
+        ms_json_free(json);
+        free(raw);
+        free(paths[index]);
+    }
+    return title;
+}
+
+/* The Linux engine's supervisor: legendary with metalsharp-linux-engine as its Wine and the game's Linux prefix, and
+ * METALSHARP_APP_NAME for the engine. No wineserver follows (the engine's Wine is its own); the launch is tracked by
+ * its process group, as MetalSharp Wine's are. $1 legendary, $2 app, $3 engine, $4 prefix, $5 executable or "",
+ * $6 title, $7 launch.pid. */
+static const char epic_linux_engine_supervisor[] =
+    "pid_marker=$7; supervisor_pid=$$; "
+    "cleanup_pid_marker() { if [ -r \"$pid_marker\" ]; then IFS= read -r stored_pid < \"$pid_marker\"; "
+    "if [ \"$stored_pid\" = \"$supervisor_pid\" ]; then IFS= read -r confirmed_pid < \"$pid_marker\"; "
+    "if [ \"$confirmed_pid\" = \"$supervisor_pid\" ]; then /bin/rm -f \"$pid_marker\"; fi; fi; fi; }; "
+    "trap cleanup_pid_marker EXIT; "
+    "METALSHARP_APP_NAME=$6; export METALSHARP_APP_NAME; "
+    "if [ -n \"$5\" ]; then \"$1\" launch \"$2\" --skip-version-check --wine \"$3\" --wine-prefix \"$4\" "
+    "--override-exe \"$5\"; else \"$1\" launch \"$2\" --skip-version-check --wine \"$3\" "
+    "--wine-prefix \"$4\"; fi";
+
+/* Starts the supervisor above (its own session and process group, WINEPREFIX the Linux prefix, no graphics route or
+ * Game Settings, which are MetalSharp Wine's) logging to log_path, and records the launch. The pid, or 0. */
+static pid_t epic_spawn_linux_engine(const char* home, const char* app_name, const char* tool, const char* engine,
+                                     const char* prefix, const char* override_exe, const char* title,
+                                     const char* log_path, const char* launch_pid_path) {
+    char* marker = epic_process_path(home, app_name, EPIC_LINUX_ENGINE_MARKER);
+    char* const argv[] = {"/bin/sh",
+                          "-c",
+                          (char*)epic_linux_engine_supervisor,
+                          "metalsharp-epic-supervisor",
+                          (char*)tool,
+                          (char*)app_name,
+                          (char*)engine,
+                          (char*)prefix,
+                          override_exe ? (char*)override_exe : (char*)"",
+                          (char*)(title && title[0] ? title : app_name),
+                          (char*)launch_pid_path,
+                          NULL};
+    pid_t pid = marker && epic_write_text_atomic(marker, EPIC_LINUX_ENGINE_LANE "\n", 0600)
+                    ? spawn_detached(home, argv, prefix, NULL, NULL, log_path, NULL)
+                    : 0;
+    if (pid > 1)
+        epic_record_launch(home, app_name, pid, launch_pid_path);
+    else if (marker)
+        (void)unlink(marker);
+    free(marker);
+    return pid;
+}
+
+/* An Epic game on the Linux engine lane: legendary --wine metalsharp-linux-engine --wine-prefix
+ * <bottle>/linux-engine/prefix. None of MetalSharp Wine's steps run (route staging, the prefix's mouse setting, the
+ * EpicGamesLauncher.exe parent, the input shims, wineserver -w). tool: legendary, checked by the caller. */
+static char* epic_launch_linux_engine(const char* home, const char* app_name, const char* tool) {
+    char engine[PATH_MAX];
+    char* prefix = epic_linux_engine_prefix_path(home, app_name);
+    char* logs = epic_logs_path(home);
+    char* log_path = epic_process_path(home, app_name, "launch.log");
+    char* launch_pid_path = epic_process_path(home, app_name, "launch.pid");
+    char *install_path = NULL, *override_exe = NULL, *title = NULL, *result = NULL;
+    pid_t pid;
+    if (!ms_linux_engine_available(home) || !ms_linux_engine_path(home, engine, sizeof(engine))) {
+        result = epic_failure("the Linux engine is not installed");
+        goto done;
+    }
+    if (!tool || !prefix || !logs || !log_path || !launch_pid_path || !epic_mkdir_p(logs) || !epic_mkdir_p(prefix)) {
+        result = epic_failure("could not initialize the isolated Epic game bottle");
+        goto done;
+    }
+    if (epic_game_running(home, app_name)) {
+        result = epic_failure("this Epic game is already running");
+        goto done;
+    }
+    if (!epic_bottle_initialized(home, app_name)) {
+        result = epic_failure("initialize this Epic game bottle before launching");
+        goto done;
+    }
+    install_path = epic_installed_game_path(home, app_name);
+    if (install_path) {
+        int saved_executable_status =
+            ms_game_executable_override_load(home, "epic", app_name, install_path, &override_exe);
+        if (saved_executable_status < 0) {
+            result = epic_failure("the saved game executable is no longer valid; choose it again");
+            goto done;
+        }
+        if (saved_executable_status == 0)
+            override_exe = ms_witcher3_game_executable(install_path);
+    }
+    title = epic_game_title(home, app_name);
+    pid = epic_spawn_linux_engine(home, app_name, tool, engine, prefix, override_exe, title, log_path, launch_pid_path);
+    result =
+        pid > 1 ? epic_launch_response(app_name, pid, prefix, log_path) : epic_failure("could not launch Epic game");
+done:
+    free(prefix);
+    free(logs);
+    free(log_path);
+    free(launch_pid_path);
+    free(install_path);
+    free(override_exe);
+    free(title);
+    return result;
+}
+
+static void epic_sleep_ms(long milliseconds) {
+    struct timespec delay = {milliseconds / 1000, (milliseconds % 1000) * 1000000L};
+    while (nanosleep(&delay, &delay) != 0 && errno == EINTR)
+        ;
+}
+
+/* Ends a Linux engine launch: SIGTERM to its process group (legendary, the engine and the game: the engine's
+ * launch.sh ends the game and its helpers on it), SIGKILL to what is left after three seconds. */
+static void epic_stop_linux_engine(const char* home, const char* app_name) {
+    pid_t group = read_process_pid_suffix(home, app_name, "launch.pgid");
+    char* paths[3] = {epic_process_path(home, app_name, "launch.pid"), epic_process_path(home, app_name, "launch.pgid"),
+                      epic_process_path(home, app_name, EPIC_LINUX_ENGINE_MARKER)};
+    if (group > 1 && group != getpgrp() && kill(-group, SIGTERM) == 0) {
+        for (int step = 0; step < 30 && kill(-group, 0) == 0; step++)
+            epic_sleep_ms(100);
+        if (kill(-group, 0) == 0)
+            (void)kill(-group, SIGKILL);
+    }
+    for (size_t index = 0; index < 3; index++) {
+        if (paths[index])
+            (void)unlink(paths[index]);
+        free(paths[index]);
+    }
+}
+
+static bool epic_launched_on_linux_engine(const char* home, const char* app_name) {
+    char* marker = epic_process_path(home, app_name, EPIC_LINUX_ENGINE_MARKER);
+    char* lane = epic_bottle_field(home, app_name, "preferred_pipeline");
+    bool linux_engine = (marker && access(marker, F_OK) == 0) || is_linux_engine_lane(lane);
+    free(marker);
+    free(lane);
+    return linux_engine;
+}
+
 char* ms_epic_launch_json(const char* home, const unsigned char* body, size_t body_length) {
     char* app_name = request_app_name(body, body_length);
     char *tool = NULL, *wine = NULL, *real_wine = NULL, *wineserver = NULL, *prefix = NULL, *logs = NULL,
@@ -2077,6 +2318,19 @@ char* ms_epic_launch_json(const char* home, const unsigned char* body, size_t bo
     char* result = NULL;
     if (!app_name)
         return epic_failure("invalid Epic app name");
+    pipeline = epic_bottle_field(home, app_name, "preferred_pipeline");
+    if (is_linux_engine_lane(pipeline)) {
+        tool = epic_tool_path(home);
+        if (!ms_linux_engine_available(home))
+            result = epic_failure("the Linux engine is not installed");
+        else if (!tool || !legendary_available(home))
+            result = epic_failure("could not initialize the isolated Epic game bottle");
+        else
+            result = epic_launch_linux_engine(home, app_name, tool);
+        goto done;
+    }
+    free(pipeline);
+    pipeline = NULL;
     tool = epic_tool_path(home);
     real_wine = epic_join(home, "runtime/wine/bin/metalsharp-wine");
     wine = ms_steam_wine_launch_wrapper_path(home);
@@ -2151,46 +2405,18 @@ char* ms_epic_launch_json(const char* home, const unsigned char* body, size_t bo
                           wineserver,
                           launch_pid_path,
                           NULL};
+    /* this launch is MetalSharp Wine's: a Linux engine launch's marker left from before goes */
+    char* linux_engine_marker = epic_process_path(home, app_name, EPIC_LINUX_ENGINE_MARKER);
+    if (linux_engine_marker)
+        (void)unlink(linux_engine_marker);
+    free(linux_engine_marker);
     pid_t pid = spawn_detached(home, argv, prefix, pipeline, NULL, log_path, app_name);
     if (pid <= 1) {
         result = epic_failure("could not launch Epic game");
         goto done;
     }
-    char pid_text[32];
-    snprintf(pid_text, sizeof(pid_text), "%ld\n", (long)pid);
-    if (ms_wine_metalsharp_launch_model()) {
-        pid_t group = getpgid(pid);
-        char* group_path = epic_process_path(home, app_name, "launch.pgid");
-        char group_text[32];
-        snprintf(group_text, sizeof(group_text), "%ld\n", (long)group);
-        if (group > 1 && group_path)
-            (void)epic_write_text_atomic(group_path, group_text, 0600);
-        free(group_path);
-    }
-    if (launch_pid_path) {
-        (void)epic_write_text_atomic(launch_pid_path, pid_text, 0600);
-        if (!process_running(pid)) {
-            char* recorded_pid = epic_read_text(launch_pid_path, 64);
-            if (recorded_pid && strtol(recorded_pid, NULL, 10) == (long)pid)
-                unlink(launch_pid_path);
-            free(recorded_pid);
-        }
-    }
-    ms_json_writer writer;
-    ms_json_writer_init(&writer);
-    ms_json_writer_object_begin(&writer);
-    ms_json_writer_key(&writer, "ok");
-    ms_json_writer_bool(&writer, true);
-    ms_json_writer_key(&writer, "appName");
-    ms_json_writer_string(&writer, app_name);
-    ms_json_writer_key(&writer, "pid");
-    ms_json_writer_u64(&writer, (unsigned long long)pid);
-    ms_json_writer_key(&writer, "prefixPath");
-    ms_json_writer_string(&writer, prefix);
-    ms_json_writer_key(&writer, "logPath");
-    ms_json_writer_string(&writer, log_path);
-    ms_json_writer_object_end(&writer);
-    result = ms_json_writer_take(&writer);
+    epic_record_launch(home, app_name, pid, launch_pid_path);
+    result = epic_launch_response(app_name, pid, prefix, log_path);
 done:
     free(app_name);
     free(tool);
@@ -2212,6 +2438,11 @@ char* ms_epic_stop_json(const char* home, const unsigned char* body, size_t body
     char* app_name = request_app_name(body, body_length);
     if (!app_name)
         return epic_failure("invalid Epic app name");
+    if (epic_launched_on_linux_engine(home, app_name)) {
+        epic_stop_linux_engine(home, app_name);
+        free(app_name);
+        return strdup("{\"ok\":true}");
+    }
     char *wineserver = epic_join(home, "runtime/wine/bin/wineserver"), *prefix = epic_prefix_path(home, app_name);
     if (!wineserver || !prefix || access(wineserver, X_OK) != 0) {
         free(app_name);
@@ -2262,6 +2493,25 @@ char* ms_epic_stop_all_json(const char* home) {
                 free(response);
             }
             free(request);
+            free(app_name);
+        }
+        closedir(directory);
+    }
+    /* A Linux engine launch's supervisor ends with legendary while the game runs on: those go by their marker. */
+    directory = processes ? opendir(processes) : NULL;
+    if (directory) {
+        struct dirent* entry;
+        static const char marker_suffix[] = "." EPIC_LINUX_ENGINE_MARKER;
+        while ((entry = readdir(directory)) != NULL) {
+            size_t length = strlen(entry->d_name);
+            if (length <= sizeof(marker_suffix) - 1 ||
+                strcmp(entry->d_name + length - (sizeof(marker_suffix) - 1), marker_suffix))
+                continue;
+            char* app_name = strndup(entry->d_name, length - (sizeof(marker_suffix) - 1));
+            if (valid_app_name(app_name) && epic_game_running(home, app_name)) {
+                epic_stop_linux_engine(home, app_name);
+                stopped++;
+            }
             free(app_name);
         }
         closedir(directory);
