@@ -106,13 +106,16 @@ static char* make_json(const char* version, const char* home, bool dev_mode) {
     char* quoted_home = ms_json_quote(home == NULL ? "" : home);
     char* body;
     int needed;
+    /* LinuxHost (the runtime toggle's third place) */
+    bool linuxhost = ms_wine_linuxhost_on(home), linuxhost_available = ms_wine_linuxhost_available(home);
     if (quoted_version == NULL || quoted_home == NULL) {
         free(quoted_version);
         free(quoted_home);
         return NULL;
     }
-    needed = snprintf(NULL, 0, "{\"ok\":true,\"version\":%s,\"variant\":\"%s\",\"app_variant\":\"%s\",\"pid\":%ld,\"dev_mode\":%s,\"metalsharp_home\":%s}",
-                      quoted_version, ms_wine_variant(), ms_wine_app_variant(), (long)getpid(), dev_mode ? "true" : "false", quoted_home);
+    needed = snprintf(NULL, 0, "{\"ok\":true,\"version\":%s,\"variant\":\"%s\",\"app_variant\":\"%s\",\"linuxhost\":%s,\"linuxhost_available\":%s,\"pid\":%ld,\"dev_mode\":%s,\"metalsharp_home\":%s}",
+                      quoted_version, ms_wine_variant(), ms_wine_app_variant(), linuxhost ? "true" : "false",
+                      linuxhost_available ? "true" : "false", (long)getpid(), dev_mode ? "true" : "false", quoted_home);
     if (needed < 0) {
         free(quoted_version);
         free(quoted_home);
@@ -121,8 +124,9 @@ static char* make_json(const char* version, const char* home, bool dev_mode) {
     body = (char*)malloc((size_t)needed + 1);
     if (body != NULL) {
         (void)snprintf(body, (size_t)needed + 1,
-                       "{\"ok\":true,\"version\":%s,\"variant\":\"%s\",\"app_variant\":\"%s\",\"pid\":%ld,\"dev_mode\":%s,\"metalsharp_home\":%s}",
-                       quoted_version, ms_wine_variant(), ms_wine_app_variant(), (long)getpid(), dev_mode ? "true" : "false", quoted_home);
+                       "{\"ok\":true,\"version\":%s,\"variant\":\"%s\",\"app_variant\":\"%s\",\"linuxhost\":%s,\"linuxhost_available\":%s,\"pid\":%ld,\"dev_mode\":%s,\"metalsharp_home\":%s}",
+                       quoted_version, ms_wine_variant(), ms_wine_app_variant(), linuxhost ? "true" : "false",
+                      linuxhost_available ? "true" : "false", (long)getpid(), dev_mode ? "true" : "false", quoted_home);
     }
     free(quoted_version);
     free(quoted_home);
@@ -503,6 +507,14 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
      * the frontend restarts the backend on the other one */
     if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/runtime/state") == 0) {
         body = ms_wine_runtimes_json(context->metalsharp_home);
+        if (body == NULL)
+            return false;
+        set_json_response(response, 200, body);
+        return true;
+    }
+    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/runtime/linuxhost") == 0) {
+        ms_log_event(context->metalsharp_home, "LinuxHost change requested");
+        body = ms_wine_linuxhost_json(context->metalsharp_home, (const char*)request->body, request->body_length);
         if (body == NULL)
             return false;
         set_json_response(response, 200, body);

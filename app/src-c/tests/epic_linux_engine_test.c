@@ -247,10 +247,24 @@ static void test_hybrid_engine(void) {
     assert(ms_linux_engine_path(home, path, sizeof(path)) && !strcmp(path, at(ENGINE)));
     write_file(HYBRID_FRONT, fake_engine, 0755);
     assert(ms_linux_engine_path(home, path, sizeof(path)) && !strcmp(path, at(ENGINE)));
+    char error[256] = "";
+    use_runtime("fex");
+    /* LinuxHost needs the engine in MetalSharp Wine */
+    assert(!ms_wine_linuxhost_available(home) && !ms_wine_set_linuxhost(home, true, error, sizeof(error)));
+    assert(strstr(error, "no Linux engine") && !ms_wine_linuxhost_on(home));
     write_file(HYBRID_WINE, fake_engine, 0755);
     assert(ms_linux_engine_path(home, path, sizeof(path)) && !strcmp(path, at(HYBRID_WINE)));
-    use_runtime("fex");
     assert(status_offers_engine());
+    assert(ms_wine_linuxhost_available(home) && ms_wine_set_linuxhost(home, true, error, sizeof(error)));
+    assert(ms_wine_linuxhost_on(home) && exists("config/linuxhost"));
+    char* reply = ms_wine_linuxhost_json(home, "{\"on\":false}", strlen("{\"on\":false}"));
+    assert(reply && strstr(reply, "\"ok\":true") && strstr(reply, "\"linuxhost\":false"));
+    free(reply);
+    assert(!ms_wine_linuxhost_on(home) && !exists("config/linuxhost"));
+    /* x86_64 has no LinuxHost */
+    use_runtime("regular");
+    assert(!ms_wine_set_linuxhost(home, true, error, sizeof(error)) && strstr(error, "switch to FEX"));
+    use_runtime("fex");
     assert(unlink(at(HYBRID_WINE)) == 0 && unlink(at(HYBRID_FRONT)) == 0);
     assert(ms_linux_engine_path(home, path, sizeof(path)) && !strcmp(path, at(ENGINE)));
 }

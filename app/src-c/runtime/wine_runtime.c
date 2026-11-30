@@ -32,7 +32,7 @@
 #define FACADE_MARKER  ".metalsharp-fex-facade"
 /* The regular build's x86_64 runtime as one signed app (tools/package/build-wine-x86_64-app.sh) */
 #define WINE_X86_64_APP "MetalSharp-Wine-x86_64.app"
-#define FACADE_VERSION "3"
+#define FACADE_VERSION "4"
 
 const char* ms_wine_variant(void) {
     return ms_wine_is_fex() ? "fex" : "regular";
@@ -151,6 +151,78 @@ bool ms_linux_engine_path(const char* home, char* out, size_t out_size) {
 bool ms_linux_engine_available(const char* home) {
     char path[PATH_MAX];
     return ms_wine_is_fex() && ms_linux_engine_path(home, path, sizeof(path)) && access(path, X_OK) == 0;
+}
+
+/* LinuxHost (the toggle's third place): every launch of the FEX runtime goes to MetalSharp Wine's Linux engine. The
+ * facade (runtime/wine/bin/wine) reads <home>/config/linuxhost at each launch and execs Contents/MacOS/wine-linuxhost,
+ * with a Linux engine twin of each prefix (<prefix>-linuxhost) for prefixes the arm64 side made. */
+static bool ensure_dir(const char* path);
+
+static bool linuxhost_file(const char* home, char* out, size_t out_size) {
+    return home && format_path(out, out_size, "%s/%s", home, "config/linuxhost");
+}
+
+bool ms_wine_linuxhost_available(const char* home) {
+    char front[PATH_MAX], wine[PATH_MAX];
+    return home &&
+           format_path(front, sizeof(front), "%s/%s", home,
+                       "runtime/MetalSharp-Wine.app/Contents/lib/linuxhost/bin/linuxhost") &&
+           format_path(wine, sizeof(wine), "%s/%s", home, "runtime/MetalSharp-Wine.app/Contents/MacOS/wine-linuxhost") &&
+           access(front, X_OK) == 0 && access(wine, X_OK) == 0;
+}
+
+bool ms_wine_linuxhost_on(const char* home) {
+    char path[PATH_MAX];
+    return ms_wine_is_fex() && linuxhost_file(home, path, sizeof(path)) && access(path, F_OK) == 0 &&
+           ms_wine_linuxhost_available(home);
+}
+
+bool ms_wine_set_linuxhost(const char* home, bool on, char* error, size_t error_size) {
+    char path[PATH_MAX], config[PATH_MAX];
+    FILE* file;
+    if (!linuxhost_file(home, path, sizeof(path)) || !format_path(config, sizeof(config), "%s/%s", home, "config"))
+        return false;
+    if (!on)
+        return unlink(path) == 0 || errno == ENOENT;
+    if (!ms_wine_is_fex()) {
+        snprintf(error, error_size, "LinuxHost runs on the FEX runtime: switch to FEX first");
+        return false;
+    }
+    if (!ms_wine_linuxhost_available(home)) {
+        snprintf(error, error_size, "This MetalSharp Wine has no Linux engine (Contents/lib/linuxhost)");
+        return false;
+    }
+    if (!ensure_dir(config) || !(file = fopen(path, "w")) || fputs("on\n", file) < 0 || fclose(file) != 0) {
+        snprintf(error, error_size, "could not write %s", path);
+        return false;
+    }
+    return true;
+}
+
+char* ms_wine_linuxhost_json(const char* home, const char* body, size_t body_length) {
+    char error[PATH_MAX + 128] = "";
+    ms_json* request = body && body_length ? ms_json_parse(body, body_length, NULL, 0) : NULL;
+    const ms_json* on_value = request ? ms_json_object_get(request, "on") : NULL;
+    bool on = false, ok;
+    ms_json_writer writer;
+    ok = on_value && ms_json_as_bool(on_value, &on);
+    if (!ok)
+        snprintf(error, sizeof(error), "expected {\"on\": true|false}");
+    else
+        ok = ms_wine_set_linuxhost(home, on, error, sizeof(error));
+    ms_json_writer_init(&writer);
+    ms_json_writer_object_begin(&writer);
+    ms_json_writer_key(&writer, "ok");
+    ms_json_writer_bool(&writer, ok);
+    ms_json_writer_key(&writer, "linuxhost");
+    ms_json_writer_bool(&writer, ms_wine_linuxhost_on(home));
+    if (!ok) {
+        ms_json_writer_key(&writer, "error");
+        ms_json_writer_string(&writer, error[0] ? error : "could not change LinuxHost");
+    }
+    ms_json_writer_object_end(&writer);
+    ms_json_free(request);
+    return ms_json_writer_take(&writer);
 }
 
 bool ms_wine_app_path(const char* home, char* out, size_t out_size) {
@@ -329,7 +401,21 @@ static const char facade_prologue[] =
     "  dxmt|dxvk|vkd3d|wine) ;;\n"
     "  '') unset GRAPHICS_BACKEND ;;\n"
     "  *) export GRAPHICS_BACKEND=dxmt ;;\n"
-    "esac\n";
+    "esac\n"
+    "# LinuxHost (the runtime toggle's third place, $MS_HOME/config/linuxhost): every launch goes to MetalSharp Wine's\n"
+    "# Linux engine (wine -linuxhost). A prefix the arm64 side made gets a Linux engine twin beside it\n"
+    "# (<prefix>-linuxhost), and the lanes are the engine's: Mullion through Neptune, DXVK, VKD3D-Proton.\n"
+    "# MS_LINUXHOST=1 or 0 overrides the setting.\n"
+    "if [ \"${MS_LINUXHOST:-}\" != 0 ] && [ -x \"$MS_APP/MacOS/wine-linuxhost\" ] &&\n"
+    "   { [ \"${MS_LINUXHOST:-}\" = 1 ] || [ -f \"$MS_HOME/config/linuxhost\" ]; }; then\n"
+    "  MS_WINE=\"$MS_APP/MacOS/wine-linuxhost\"\n"
+    "  export LINUXHOST_TWIN_PREFIX=1\n"
+    "  unset WINESERVER\n"
+    "  case \"${GRAPHICS_BACKEND:-}\" in\n"
+    "    dxvk|vkd3d) ;;\n"
+    "    *) export GRAPHICS_BACKEND=neptune ;;\n"
+    "  esac\n"
+    "fi\n";
 
 static const char facade_metalsharp_wine[] =
     "case \"${1:-}\" in\n"
@@ -444,8 +530,14 @@ bool ms_wine_fex_write_facade(const char* home, char* error, size_t error_size) 
         ok = write_facade_script(bin, facade_programs[i], prologue, body) && ok;
     }
     for (size_t i = 0; i < sizeof(facade_tools) / sizeof(facade_tools[0]); i++) {
-        char body[128];
-        snprintf(body, sizeof(body), "exec \"$MS_APP/MacOS/%s\" \"$@\"\n", facade_tools[i]);
+        char body[256];
+        /* under LinuxHost the prefix's wineserver is the Linux engine's */
+        if (!strcmp(facade_tools[i], "wineserver"))
+            snprintf(body, sizeof(body),
+                     "[ \"$MS_WINE\" = \"$MS_APP/MacOS/wine\" ] || exec \"$MS_WINE\" wineserver \"$@\"\n"
+                     "exec \"$MS_APP/MacOS/wineserver\" \"$@\"\n");
+        else
+            snprintf(body, sizeof(body), "exec \"$MS_APP/MacOS/%s\" \"$@\"\n", facade_tools[i]);
         ok = write_facade_script(bin, facade_tools[i], prologue, body) && ok;
     }
     free(prologue);
@@ -1665,6 +1757,10 @@ char* ms_wine_runtimes_json(const char* home) {
     ms_json_writer_string(&writer, ms_wine_app_variant());
     write_runtime_state(&writer, home, "fex");
     write_runtime_state(&writer, home, "regular");
+    ms_json_writer_key(&writer, "linuxhost");
+    ms_json_writer_bool(&writer, ms_wine_linuxhost_on(home));
+    ms_json_writer_key(&writer, "linuxhost_available");
+    ms_json_writer_bool(&writer, ms_wine_linuxhost_available(home));
     ms_json_writer_object_end(&writer);
     return ms_json_writer_take(&writer);
 }
@@ -1800,6 +1896,9 @@ bool ms_wine_switch_runtime(const char* home, const char* target, char* error, s
     if (ok) {
         record_runtime_variant(home, target);
         active_fex = !strcmp(target, "fex");
+        /* LinuxHost is the FEX runtime's: a switch to x86_64 ends it, and FEX comes back without it */
+        if (!active_fex)
+            (void)ms_wine_set_linuxhost(home, false, NULL, 0);
         /* the prefixes' VC++ runtime for the runtime they now start with; the app then calls
          * POST /runtime/vcrun/repair for any prefix still without Microsoft's (an install can outlast this request) */
         (void)ms_wine_fit_prefix_vcrun(home, !active_fex);

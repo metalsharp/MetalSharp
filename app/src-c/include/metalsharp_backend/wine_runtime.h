@@ -181,6 +181,13 @@ bool ms_wine_metalsharp_launch_model(void);
  * executable. */
 bool ms_linux_engine_path(const char* home, char* out, size_t out_size);
 bool ms_linux_engine_available(const char* home);
+/* LinuxHost, the runtime toggle's third place: on the FEX runtime, every launch goes to MetalSharp Wine's Linux engine
+ * (wine-linuxhost), through the facade, which reads <home>/config/linuxhost. Available when the installed MetalSharp
+ * Wine carries the engine; on only while FEX is the active runtime. POST /runtime/linuxhost {"on": bool}. */
+bool ms_wine_linuxhost_available(const char* home);
+bool ms_wine_linuxhost_on(const char* home);
+bool ms_wine_set_linuxhost(const char* home, bool on, char* error, size_t error_size);
+char* ms_wine_linuxhost_json(const char* home, const char* body, size_t body_length);
 void ms_wine_reload_active_runtime(void);
 /* The backend (main) follows config/active-runtime; other programs (the tests) keep the build's runtime */
 void ms_wine_use_active_runtime_setting(void);

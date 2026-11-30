@@ -754,6 +754,8 @@ pub struct MetalSharpApp {
     game_uninstall_prompt: Option<LibGame>,
     /// The FEX | x86_64 switch waiting on its prompt, download or restart.
     runtime_switch: Option<runtime_impl::RuntimeSwitch>,
+    /// LinuxHost was chosen on x86_64: it turns on once the switch to FEX is done.
+    linuxhost_after_switch: bool,
     uninstall_prompt: Option<drive_impl::UninstallPrompt>,
     hovered_card: Option<usize>,
     /// Keyboard focus of the Play view: arrows or WASD move between cards, Enter plays.
@@ -837,6 +839,7 @@ impl MetalSharpApp {
             drive_prompt: None,
             game_uninstall_prompt: None,
             runtime_switch: None,
+            linuxhost_after_switch: false,
             uninstall_prompt: None,
             hovered_card: None,
             play_focus: None,
