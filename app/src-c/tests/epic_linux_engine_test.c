@@ -238,6 +238,23 @@ static void test_other_lanes_unchanged(void) {
     assert(!exists("out/legendary-args"));
 }
 
+/* MetalSharp Wine's own engine (lib/linuxhost) wins over the runtime installed on its own, once both of its parts are
+ * there: the front end and the wine-linuxhost launcher */
+#define HYBRID_FRONT "runtime/MetalSharp-Wine.app/Contents/lib/linuxhost/bin/linuxhost"
+#define HYBRID_WINE  "runtime/MetalSharp-Wine.app/Contents/MacOS/wine-linuxhost"
+static void test_hybrid_engine(void) {
+    char path[PATH_MAX];
+    assert(ms_linux_engine_path(home, path, sizeof(path)) && !strcmp(path, at(ENGINE)));
+    write_file(HYBRID_FRONT, fake_engine, 0755);
+    assert(ms_linux_engine_path(home, path, sizeof(path)) && !strcmp(path, at(ENGINE)));
+    write_file(HYBRID_WINE, fake_engine, 0755);
+    assert(ms_linux_engine_path(home, path, sizeof(path)) && !strcmp(path, at(HYBRID_WINE)));
+    use_runtime("fex");
+    assert(status_offers_engine());
+    assert(unlink(at(HYBRID_WINE)) == 0 && unlink(at(HYBRID_FRONT)) == 0);
+    assert(ms_linux_engine_path(home, path, sizeof(path)) && !strcmp(path, at(ENGINE)));
+}
+
 int main(int argc, char** argv) {
     char out[PATH_MAX + 8];
     assert(argc == 2 && realpath(argv[1], home));
@@ -255,6 +272,7 @@ int main(int argc, char** argv) {
     test_stop_all();
     unlink(at("out/legendary-args"));
     test_other_lanes_unchanged();
+    test_hybrid_engine();
     printf("epic linux engine test passed (%s build)\n", MS_BACKEND_VARIANT);
     return 0;
 }

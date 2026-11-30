@@ -133,8 +133,19 @@ static bool format_path(char* out, size_t out_size, const char* format, const ch
     return written >= 0 && (size_t)written < out_size;
 }
 
+/* MetalSharp Wine's own Linux engine (lib/linuxhost, behind wine -linuxhost), as Contents/MacOS/wine-linuxhost: a
+ * Wine path the engine's front end answers. The runtime installed on its own (<home>/linux-engine/runtime) is the
+ * fallback while the installed MetalSharp Wine has no engine. */
 bool ms_linux_engine_path(const char* home, char* out, size_t out_size) {
-    return home && out && format_path(out, out_size, "%s/%s", home, "linux-engine/runtime/bin/metalsharp-linux-engine");
+    char front[PATH_MAX];
+    if (!home || !out) return false;
+    if (format_path(front, sizeof(front), "%s/%s", home,
+                    "runtime/MetalSharp-Wine.app/Contents/lib/linuxhost/bin/linuxhost") &&
+        access(front, X_OK) == 0 &&
+        format_path(out, out_size, "%s/%s", home, "runtime/MetalSharp-Wine.app/Contents/MacOS/wine-linuxhost") &&
+        access(out, X_OK) == 0)
+        return true;
+    return format_path(out, out_size, "%s/%s", home, "linux-engine/runtime/bin/metalsharp-linux-engine");
 }
 
 bool ms_linux_engine_available(const char* home) {
