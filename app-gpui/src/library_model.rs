@@ -524,10 +524,8 @@ pub fn playtime_label(minutes: u64) -> Option<String> {
 pub const PIPELINE_OPTIONS: [(&str, &str); 5] = crate::variant::X86_64_PIPELINE_OPTIONS;
 
 pub fn pipeline_label(id: &str) -> String {
-    let (linux_engine, linux_engine_label) = crate::variant::LINUX_ENGINE_OPTION;
-    if id == linux_engine {
-        return linux_engine_label.to_owned();
-    }
+    // the Linux engine lane is LinuxHost's now: a game saved on it reads as Mullion, what it runs under LinuxHost
+    let id = if id == crate::variant::LINUX_ENGINE_OPTION.0 { "dxmt" } else { id };
     if crate::variant::is_fex() {
         return crate::variant::fex_pipeline_label(id)
             .unwrap_or("Auto")
@@ -1145,6 +1143,7 @@ mod tests {
                 .any(|(id, label)| id == "linux_engine" && label == "Linux engine (anti-cheat)")
         );
         assert_eq!(effective_pipeline_for(&epic, true), "linux_engine");
-        assert_eq!(pipeline_label("linux_engine"), "Linux engine (anti-cheat)");
+        // LinuxHost runs every lane on the engine: a game saved on the old lane reads as Mullion
+        assert_eq!(pipeline_label("linux_engine"), pipeline_label("dxmt"));
     }
 }

@@ -32,7 +32,7 @@
 #define FACADE_MARKER  ".metalsharp-fex-facade"
 /* The regular build's x86_64 runtime as one signed app (tools/package/build-wine-x86_64-app.sh) */
 #define WINE_X86_64_APP "MetalSharp-Wine-x86_64.app"
-#define FACADE_VERSION "4"
+#define FACADE_VERSION "5"
 
 const char* ms_wine_variant(void) {
     return ms_wine_is_fex() ? "fex" : "regular";
@@ -404,17 +404,14 @@ static const char facade_prologue[] =
     "esac\n"
     "# LinuxHost (the runtime toggle's third place, $MS_HOME/config/linuxhost): every launch goes to MetalSharp Wine's\n"
     "# Linux engine (wine -linuxhost). A prefix the arm64 side made gets a Linux engine twin beside it\n"
-    "# (<prefix>-linuxhost), and the lanes are the engine's: Mullion through Neptune, DXVK, VKD3D-Proton.\n"
+    "# (<prefix>-linuxhost), with the programs installed in it; the engine takes the game's lane from its launch.env\n"
+    "# (Mullion through Neptune, VKD3D / DXVK, OpenGL on WineMetalGL).\n"
     "# MS_LINUXHOST=1 or 0 overrides the setting.\n"
     "if [ \"${MS_LINUXHOST:-}\" != 0 ] && [ -x \"$MS_APP/MacOS/wine-linuxhost\" ] &&\n"
     "   { [ \"${MS_LINUXHOST:-}\" = 1 ] || [ -f \"$MS_HOME/config/linuxhost\" ]; }; then\n"
     "  MS_WINE=\"$MS_APP/MacOS/wine-linuxhost\"\n"
     "  export LINUXHOST_TWIN_PREFIX=1\n"
     "  unset WINESERVER\n"
-    "  case \"${GRAPHICS_BACKEND:-}\" in\n"
-    "    dxvk|vkd3d) ;;\n"
-    "    *) export GRAPHICS_BACKEND=neptune ;;\n"
-    "  esac\n"
     "fi\n";
 
 static const char facade_metalsharp_wine[] =

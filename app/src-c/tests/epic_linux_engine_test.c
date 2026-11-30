@@ -75,7 +75,8 @@ static bool status_offers_engine(void) {
 static const char fake_legendary[] = "#!/bin/sh\n"
                                      "out=\"$TEST_OUT\"\n"
                                      "printf '%s\\n' \"$@\" > \"$out/legendary-args.tmp\"\n"
-                                     "printf 'APP=%s\\nPREFIX=%s\\n' \"$METALSHARP_APP_NAME\" \"$WINEPREFIX\" "
+                                     "printf 'APP=%s\\nPREFIX=%s\\nLANE=%s\\n' \"$METALSHARP_APP_NAME\" \"$WINEPREFIX\" "
+                                     "\"$LINUXHOST_GRAPHICS_BACKEND\" "
                                      "> \"$out/legendary-env\"\n"
                                      "mv \"$out/legendary-args.tmp\" \"$out/legendary-args\"\n"
                                      "while [ $# -gt 0 ]; do [ \"$1\" = --wine ] && wine=$2; shift; done\n"
@@ -132,14 +133,15 @@ static void test_initialize(void) {
     assert(!exists("out/legendary-args") && !exists(PROCESSES "/Sugar.launch.pid"));
 }
 
-static void assert_launch_command(void) {
+static void assert_launch_command(const char* expected_lane) {
     char* args = read_file("out/legendary-args");
     char* env = read_file("out/legendary-env");
     char expected[PATH_MAX * 3];
     snprintf(expected, sizeof(expected), "launch\nSugar\n--skip-version-check\n--wine\n%s\n--wine-prefix\n%s\n",
              at(ENGINE), at(BOTTLE "/linux-engine/prefix"));
     assert(args && !strcmp(args, expected));
-    snprintf(expected, sizeof(expected), "APP=Sugar Rush Deluxe\nPREFIX=%s\n", at(BOTTLE "/linux-engine/prefix"));
+    snprintf(expected, sizeof(expected), "APP=Sugar Rush Deluxe\nPREFIX=%s\nLANE=%s\n", at(BOTTLE "/linux-engine/prefix"),
+             expected_lane);
     assert(env && !strcmp(env, expected));
     free(args);
     free(env);
@@ -167,10 +169,10 @@ static pid_t launched_group(void) {
     return group;
 }
 
-static void launch(void) {
+static void launch(const char* lane) {
     unlink(at("out/legendary-args"));
     unlink(at("out/engine-args"));
-    char* response = epic_launch_linux_engine(home, "Sugar", at("out/legendary"));
+    char* response = epic_launch_linux_engine(home, "Sugar", at("out/legendary"), lane);
     assert(response && strstr(response, "\"ok\":true"));
     assert(strstr(response, "/" BOTTLE "/linux-engine/prefix\""));
     assert(strstr(response, "/" PROCESSES "/Sugar.launch.log\""));
@@ -188,14 +190,14 @@ static void test_launch_and_stop(void) {
                "{\"Sugar\":{\"app_name\":\"Sugar\",\"title\":\"Sugar Rush Deluxe\",\"install_path\":\"/nonexistent\","
                "\"executable\":\"Sugar.exe\"}}",
                0600);
-    launch();
-    assert_launch_command();
+    launch(NULL);
+    assert_launch_command("");
     group = launched_group();
     assert(epic_game_running(home, "Sugar") && running_lists_sugar());
     log = read_file(PROCESSES "/Sugar.launch.log");
     assert(log && strstr(log, "legendary: launching"));
     free(log);
-    response = epic_launch_linux_engine(home, "Sugar", at("out/legendary"));
+    response = epic_launch_linux_engine(home, "Sugar", at("out/legendary"), "vkd3d");
     assert(response && strstr(response, "already running"));
     free(response);
     /* legendary has gone; the game runs on in the launch's process group */
@@ -212,7 +214,9 @@ static void test_launch_and_stop(void) {
 static void test_stop_all(void) {
     char* response;
     pid_t group;
-    launch();
+    /* a lane reaches the engine (LinuxHost: the game's lane, which the engine takes as its own) */
+    launch("vkd3d");
+    assert_launch_command("vkd3d");
     group = launched_group();
     assert(wait_for(PROCESSES "/Sugar.launch.pid", false));
     response = ms_epic_stop_all_json(home);

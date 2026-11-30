@@ -32,6 +32,11 @@ pub(super) fn engine_lane(engine: &str, auto_lane: &str) -> String {
     if engine.is_empty() || engine == "auto" {
         return auto_lane.to_owned();
     }
+    // the Linux engine lane is LinuxHost's now (the runtime toggle): a game saved on it reads as Mullion, which is
+    // what it runs under LinuxHost
+    if engine == crate::variant::LINUX_ENGINE_OPTION.0 {
+        return "dxmt".to_owned();
+    }
     if crate::variant::is_fex() {
         crate::variant::fex_pipeline(engine).to_owned()
     } else {
@@ -39,25 +44,17 @@ pub(super) fn engine_lane(engine: &str, auto_lane: &str) -> String {
     }
 }
 
-/// An Epic game's engine choices: the runtime's lanes and, on the FEX build with the Linux engine installed (the
-/// backend's `linuxEngine`), the Linux engine's.
+/// An Epic game's engine choices: the runtime's lanes. The Linux engine is no lane of its own: LinuxHost, the runtime
+/// toggle's third place, runs every lane on it.
 pub(super) fn epic_engine_options(status: Option<&Value>) -> Vec<(String, String)> {
     epic_engine_options_for(engine_options(), crate::variant::is_fex(), status)
 }
 
 fn epic_engine_options_for(
-    mut options: Vec<(String, String)>,
-    fex: bool,
-    status: Option<&Value>,
+    options: Vec<(String, String)>,
+    _fex: bool,
+    _status: Option<&Value>,
 ) -> Vec<(String, String)> {
-    let installed = status
-        .and_then(|status| status.get("linuxEngine"))
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    if fex && installed {
-        let (id, label) = crate::variant::LINUX_ENGINE_OPTION;
-        options.push((id.to_owned(), label.to_owned()));
-    }
     options
 }
 
@@ -2324,22 +2321,11 @@ mod engine_lane_tests {
     }
 
     #[test]
-    fn epic_offers_the_linux_engine_on_fex_when_it_is_installed() {
+    fn epic_offers_the_runtime_lanes_alone_and_linuxhost_runs_them() {
         let installed = json!({"ok": true, "linuxEngine": true});
-        let ids = |options: Vec<(String, String)>| -> Vec<String> {
-            options.into_iter().map(|(id, _)| id).collect()
-        };
-        let offered = epic_engine_options_for(fex_lanes(), true, Some(&installed));
-        assert_eq!(
-            ids(offered.clone()),
-            ["dxmt", "vkd3d", "wine_bare", "linux_engine"]
-        );
-        assert_eq!(
-            offered.last().map(|(_, label)| label.as_str()),
-            Some("Linux engine (anti-cheat)")
-        );
-        // not installed, an older backend that doesn't say, or the x86_64 runtime: the runtime's lanes alone
+        // the Linux engine is LinuxHost's (the runtime toggle), not a lane: never offered
         for (fex, status) in [
+            (true, Some(installed.clone())),
             (true, Some(json!({"ok": true, "linuxEngine": false}))),
             (true, Some(json!({"ok": true}))),
             (true, None),
@@ -2348,8 +2334,8 @@ mod engine_lane_tests {
             let options = epic_engine_options_for(fex_lanes(), fex, status.as_ref());
             assert!(options.iter().all(|(id, _)| id != "linux_engine"));
         }
-        // a saved Linux engine lane reads as itself in the pickers
-        assert_eq!(engine_lane("linux_engine", STORE_AUTO_LANE), "linux_engine");
+        // a saved Linux engine lane reads as Mullion, what it runs under LinuxHost
+        assert_eq!(engine_lane("linux_engine", STORE_AUTO_LANE), "dxmt");
     }
 
     #[test]

@@ -2189,6 +2189,7 @@ static const char epic_linux_engine_supervisor[] =
     "if [ \"$confirmed_pid\" = \"$supervisor_pid\" ]; then /bin/rm -f \"$pid_marker\"; fi; fi; fi; }; "
     "trap cleanup_pid_marker EXIT; "
     "METALSHARP_APP_NAME=$6; export METALSHARP_APP_NAME; "
+    "if [ -n \"$8\" ]; then LINUXHOST_GRAPHICS_BACKEND=$8; export LINUXHOST_GRAPHICS_BACKEND; fi; "
     "if [ -n \"$5\" ]; then \"$1\" launch \"$2\" --skip-version-check --wine \"$3\" --wine-prefix \"$4\" "
     "--override-exe \"$5\"; else \"$1\" launch \"$2\" --skip-version-check --wine \"$3\" "
     "--wine-prefix \"$4\"; fi";
@@ -2197,7 +2198,7 @@ static const char epic_linux_engine_supervisor[] =
  * Game Settings, which are MetalSharp Wine's) logging to log_path, and records the launch. The pid, or 0. */
 static pid_t epic_spawn_linux_engine(const char* home, const char* app_name, const char* tool, const char* engine,
                                      const char* prefix, const char* override_exe, const char* title,
-                                     const char* log_path, const char* launch_pid_path) {
+                                     const char* log_path, const char* launch_pid_path, const char* lane) {
     char* marker = epic_process_path(home, app_name, EPIC_LINUX_ENGINE_MARKER);
     char* const argv[] = {"/bin/sh",
                           "-c",
@@ -2210,6 +2211,7 @@ static pid_t epic_spawn_linux_engine(const char* home, const char* app_name, con
                           override_exe ? (char*)override_exe : (char*)"",
                           (char*)(title && title[0] ? title : app_name),
                           (char*)launch_pid_path,
+                          (char*)(lane ? lane : ""),
                           NULL};
     pid_t pid = marker && epic_write_text_atomic(marker, EPIC_LINUX_ENGINE_LANE "\n", 0600)
                     ? spawn_detached(home, argv, prefix, NULL, NULL, log_path, NULL)
@@ -2225,7 +2227,7 @@ static pid_t epic_spawn_linux_engine(const char* home, const char* app_name, con
 /* An Epic game on the Linux engine lane: legendary --wine metalsharp-linux-engine --wine-prefix
  * <bottle>/linux-engine/prefix. None of MetalSharp Wine's steps run (route staging, the prefix's mouse setting, the
  * EpicGamesLauncher.exe parent, the input shims, wineserver -w). tool: legendary, checked by the caller. */
-static char* epic_launch_linux_engine(const char* home, const char* app_name, const char* tool) {
+static char* epic_launch_linux_engine(const char* home, const char* app_name, const char* tool, const char* lane) {
     char engine[PATH_MAX];
     char* prefix = epic_linux_engine_prefix_path(home, app_name);
     char* logs = epic_logs_path(home);
@@ -2261,7 +2263,8 @@ static char* epic_launch_linux_engine(const char* home, const char* app_name, co
             override_exe = ms_witcher3_game_executable(install_path);
     }
     title = epic_game_title(home, app_name);
-    pid = epic_spawn_linux_engine(home, app_name, tool, engine, prefix, override_exe, title, log_path, launch_pid_path);
+    pid = epic_spawn_linux_engine(home, app_name, tool, engine, prefix, override_exe, title, log_path, launch_pid_path,
+                                  lane);
     result =
         pid > 1 ? epic_launch_response(app_name, pid, prefix, log_path) : epic_failure("could not launch Epic game");
 done:
@@ -2319,14 +2322,17 @@ char* ms_epic_launch_json(const char* home, const unsigned char* body, size_t bo
     if (!app_name)
         return epic_failure("invalid Epic app name");
     pipeline = epic_bottle_field(home, app_name, "preferred_pipeline");
-    if (is_linux_engine_lane(pipeline)) {
+    /* the Linux engine lane, or any lane under LinuxHost (the runtime toggle's), which the engine takes as its own:
+     * Mullion through Neptune, VKD3D / DXVK, OpenGL. The game keeps the bottle's Linux prefix either way. */
+    if (is_linux_engine_lane(pipeline) || ms_wine_linuxhost_on(home)) {
+        const char* lane = pipeline && !is_linux_engine_lane(pipeline) && strcmp(pipeline, "auto") ? pipeline : NULL;
         tool = epic_tool_path(home);
         if (!ms_linux_engine_available(home))
             result = epic_failure("the Linux engine is not installed");
         else if (!tool || !legendary_available(home))
             result = epic_failure("could not initialize the isolated Epic game bottle");
         else
-            result = epic_launch_linux_engine(home, app_name, tool);
+            result = epic_launch_linux_engine(home, app_name, tool, lane);
         goto done;
     }
     free(pipeline);
