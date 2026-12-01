@@ -8,6 +8,7 @@
 #include "metalsharp_backend/game_tuning.h"
 #include "metalsharp_backend/json.h"
 #include "metalsharp_backend/json_writer.h"
+#include "metalsharp_backend/launch_log.h"
 #include "metalsharp_backend/library_locations.h"
 #include "metalsharp_backend/process.h"
 #include "metalsharp_backend/steam.h"
@@ -573,8 +574,10 @@ static pid_t spawn_launcher_direct(const char* home, const char* wine, const cha
     pid_t pid = 0;
     if (slash)
         *slash = '\0';
-    if (!dir ||
-        !ms_store_run_wine(home, prefix, slash ? dir : NULL, argv, connect_apply_env, pipeline, false, NULL, &pid))
+    char log[PATH_MAX];
+    if (!dir || !ms_store_start_wine_logged(home, prefix, slash ? dir : NULL, argv, connect_apply_env, pipeline,
+                                            ms_launch_log_program_id("Ubisoft Connect"), "Ubisoft Connect", pipeline,
+                                            &pid, log, sizeof(log)))
         pid = -1;
     free(dir);
     return pid;

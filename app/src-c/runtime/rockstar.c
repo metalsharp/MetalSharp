@@ -3,6 +3,7 @@
  * installs. Steam copies of Rockstar titles keep their own path (steam_actions.c). */
 #include "metalsharp_backend/rockstar.h"
 #include "metalsharp_backend/game_tuning.h"
+#include "metalsharp_backend/launch_log.h"
 #include "metalsharp_backend/library_locations.h"
 #include "metalsharp_backend/process.h"
 #include "metalsharp_backend/steam_actions.h"
@@ -351,7 +352,10 @@ static bool rockstar_start_launcher(const char* home, const char* pipeline, cons
         char* argv[] = {wine, launcher, NULL};
         *strrchr(dir, '/') = '\0';
         rockstar_lane_key(pipeline, client, lane, sizeof(lane));
-        ok = ms_store_run_wine(home, prefix, dir, argv, rockstar_apply_env, &env, false, NULL, &pid);
+        char log[PATH_MAX];
+        ok = ms_store_start_wine_logged(home, prefix, dir, argv, rockstar_apply_env, &env,
+                                        ms_launch_log_program_id("Rockstar Games Launcher"), "Rockstar Games Launcher",
+                                        pipeline, &pid, log, sizeof(log));
         if (ok)
             rockstar_write_lane(home, lane);
     }
@@ -533,6 +537,7 @@ char* ms_rockstar_launch_game_json(const char* home, const char* body, size_t bo
     char *requested = NULL, *pipeline = NULL, *launcher = NULL, *executable = NULL, *client = NULL, *wine = NULL,
          *prefix = NULL, *cwd = NULL, *running_lane = NULL;
     char failure[512] = "Could not launch the installed Rockstar game";
+    char launch_log[PATH_MAX] = "";
     int code = 400;
     pid_t pid = 0;
     unsigned appid = 0;
@@ -619,7 +624,8 @@ char* ms_rockstar_launch_game_json(const char* home, const char* body, size_t bo
     {
         char* argv[] = {wine, executable, NULL};
         rockstar_env env = {pipeline, client, game->id};
-        if (!ms_store_run_wine(home, prefix, cwd, argv, rockstar_apply_env, &env, false, NULL, &pid)) {
+        if (!ms_store_start_wine_logged(home, prefix, cwd, argv, rockstar_apply_env, &env, appid, NULL, pipeline, &pid,
+                                        launch_log, sizeof(launch_log))) {
             snprintf(failure, sizeof(failure), "Could not start the MetalSharp Wine process for %s", game->name);
             goto done;
         }
@@ -627,6 +633,7 @@ char* ms_rockstar_launch_game_json(const char* home, const char* body, size_t bo
     /* Play*.exe hands the game to the launcher and exits: the game is its client while that runs. */
     ms_process_register_game_executable(appid, pid, client);
     ms_process_register_pending_game(appid, pid, 120);
+    ms_process_set_launch_log(appid, home, launch_log, pipeline);
     {
         char response[96];
         snprintf(response, sizeof(response), "{\"ok\":true,\"pid\":%ld,\"appid\":%u}", (long)pid, appid);

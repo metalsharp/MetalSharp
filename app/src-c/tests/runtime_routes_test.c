@@ -14,6 +14,7 @@
 #include "metalsharp_backend/ubisoft.h"
 #include "metalsharp_backend/bottle_actions.h"
 #include "metalsharp_backend/launch_log.h"
+#include "metalsharp_backend/logs.h"
 // clang-format on
 #define main metalsharp_backend_main_for_test
 #include "../runtime/main.c"
@@ -436,26 +437,26 @@ static void launch_summary_test(const char* root) {
     char* path = join(root, "launch-summary.log");
     char* text;
     int fd;
-    assert(launch_summary_variable("WINEDLLOVERRIDES=d3d11,dxgi=n,b"));
-    assert(launch_summary_variable("MULLION_LOSSY_TEXTURES=1"));
-    assert(launch_summary_variable("SteamAppId=730"));
-    assert(launch_summary_variable("DXVK_HUD=fps"));
-    assert(!launch_summary_variable("MS_STEAM_API_KEY=abc"));
-    assert(!launch_summary_variable("METALSHARP_BACKEND_TOKEN=abc"));
-    assert(!launch_summary_variable("MS_UPLAY_Password=abc"));
-    assert(!launch_summary_variable("HOME=/Users/someone"));
-    assert(!launch_summary_variable("WINEPREFIX"));
+    assert(ms_launch_log_summary_variable("WINEDLLOVERRIDES=d3d11,dxgi=n,b"));
+    assert(ms_launch_log_summary_variable("MULLION_LOSSY_TEXTURES=1"));
+    assert(ms_launch_log_summary_variable("SteamAppId=730"));
+    assert(ms_launch_log_summary_variable("DXVK_HUD=fps"));
+    assert(!ms_launch_log_summary_variable("MS_STEAM_API_KEY=abc"));
+    assert(!ms_launch_log_summary_variable("METALSHARP_BACKEND_TOKEN=abc"));
+    assert(!ms_launch_log_summary_variable("MS_UPLAY_Password=abc"));
+    assert(!ms_launch_log_summary_variable("HOME=/Users/someone"));
+    assert(!ms_launch_log_summary_variable("WINEPREFIX"));
     /* a value may say TOKEN: only the name is judged */
-    assert(launch_summary_variable("WINEDEBUG=+token"));
+    assert(ms_launch_log_summary_variable("WINEDEBUG=+token"));
     assert(path);
     assert(setenv("MULLION_SUMMARY_TEST", "1", 1) == 0);
     assert(setenv("MS_SUMMARY_TEST_SECRET", "hidden-value", 1) == 0);
     fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     assert(fd >= 0);
-    write_launch_summary(fd, "2026-11-24 06:35:00 MST", "regular", 730, "dxmt", "dxmt", "/games/cs2/Game.exe",
-                         "/games/cs2", argv);
-    write_launch_summary(fd, "2026-11-24 06:36:00 MST", "fex", 271590, "vkd3d", "d3dmetal", "/games/gta/Launcher.exe",
-                         NULL, argv);
+    ms_launch_log_write_summary(fd, "2026-11-24 06:35:00 MST", "regular", 730, "dxmt", "dxmt", "/games/cs2/Game.exe",
+                                "/games/cs2", argv);
+    ms_launch_log_write_summary(fd, "2026-11-24 06:36:00 MST", "fex", 271590, "vkd3d", "d3dmetal",
+                                "/games/gta/Launcher.exe", NULL, argv);
     close(fd);
     text = read_text(path, 1 << 20);
     assert(text);
@@ -1227,6 +1228,97 @@ static void test_launch_logs(const char* home) {
     }
 }
 
+/* A game launched again soon after its last launch ended (its entry still kept): the last launch's log still says how
+ * it ended, its exit code, instead of "exit code isn't known" (#834). */
+static void test_relaunch_keeps_exit_code(const char* home) {
+    char path[PATH_MAX];
+    char* text = NULL;
+    pid_t first, second;
+    assert(ms_launch_log_begin(home, 4115451, "dxmt", "fex", path, sizeof(path)));
+    first = fork();
+    assert(first >= 0);
+    if (first == 0)
+        _exit(3);
+    ms_process_register_pending_game(4115451, first, 30);
+    ms_process_set_launch_log(4115451, home, path, "dxmt");
+    usleep(200000); /* the first launch ends; its entry stays for the grace period */
+    second = fork();
+    assert(second >= 0);
+    if (second == 0) {
+        for (;;)
+            pause();
+    }
+    ms_process_register_game(4115451, second);
+    for (int i = 0; i < 200; i++) {
+        free(text);
+        text = slurp(path);
+        if (text && strstr(text, "Launch ended"))
+            break;
+        usleep(10000);
+    }
+    assert(text && strstr(text, "Launch ended: exit code 3 after "));
+    assert(!strstr(text, "isn't known"));
+    free(text);
+    (void)kill(second, SIGKILL);
+    assert(waitpid(second, NULL, 0) == second);
+}
+
+/* A Windows program's launch log (#834): it says what it is and which bottle, its summary and output follow, and the
+ * watcher ends it with the program's exit code although another thread reaps the process. */
+static void test_program_launch_log(const char* home) {
+    char path[PATH_MAX], stamp[64];
+    char* text = NULL;
+    unsigned id = ms_launch_log_program_id("windows:/Games/Tool/tool.exe");
+    char* argv[] = {"wine", "tool.exe", "-x", NULL};
+    pid_t child;
+    int status;
+    assert(id & 0x80000000u);
+    assert(id == ms_launch_log_program_id("windows:/Games/Tool/tool.exe"));
+    assert(ms_log_stamp(stamp, sizeof(stamp)));
+    assert(ms_launch_log_begin_program(home, id, "Windows program", "dxmt", "fex", NULL, "tools", path, sizeof(path)));
+    child = fork();
+    assert(child >= 0);
+    if (child == 0) {
+        unsetenv("WINEDEBUG");
+        ms_launch_log_child_output(path, stamp, "fex", id, "dxmt", "/Games/Tool/tool.exe", "/Games/Tool", argv, true);
+        fputs("program output\n", stderr);
+        usleep(100000);
+        _exit(5);
+    }
+    ms_launch_log_watch(home, path, id, "dxmt", child);
+    assert(waitpid(child, &status, 0) == child); /* reaped here, as sharp.c's poll may */
+    for (int i = 0; i < 300; i++) {
+        free(text);
+        text = slurp(path);
+        if (text && strstr(text, "Launch ended"))
+            break;
+        usleep(10000);
+    }
+    assert(text && strstr(text, "(Windows program), route dxmt"));
+    assert(strstr(text, "\nBottle: tools, prefix "));
+    assert(strstr(text, "\nDisplays: "));
+    assert(strstr(text, "  executable: /Games/Tool/tool.exe\n"));
+    assert(strstr(text, "  env: WINEDEBUG=fixme-all,warn-all\n"));
+    assert(strstr(text, "--- Wine ---\nprogram output\n"));
+    assert(strstr(text, "Launch ended: exit code 5 after "));
+    free(text);
+}
+
+/* A GOG or Epic game's launch log names the store's own log, where the game's output is. */
+static void test_store_output_launch_log(const char* home) {
+    char path[PATH_MAX];
+    char* text;
+    char* argv[] = {"gogdl", "launch", NULL};
+    unsigned id = ms_launch_log_program_id("gog:1207658924");
+    assert(ms_launch_log_begin(home, id, "dxmt", "fex", path, sizeof(path)));
+    ms_launch_log_child_summary(path, "stamp", "fex", id, "dxmt", "/Games/GOG/Game/game.exe", "/Games/GOG/Game", argv,
+                                "/logs/gog/launch-1207658924-1.log");
+    text = slurp(path);
+    assert(text && strstr(text, "  folder: /Games/GOG/Game\n"));
+    assert(strstr(text, "  output: /logs/gog/launch-1207658924-1.log\n"));
+    free(text);
+}
+
 /* /art/library serves the Steam client's own library art, from either cache layout: flat files (older games) and
  * content-hashed folders (newer ones, which have nothing at the fixed CDN URLs). The newest file of a kind wins. */
 static void dated_fixture(const char* home, const char* relative, const char* bytes, time_t when) {
@@ -1304,6 +1396,9 @@ int main(int argc, char** argv) {
     assert(getenv("GRAPHICS_BACKEND") == NULL);
     assert(getenv("METALSHARP_TEST_SENTINEL") && !strcmp(getenv("METALSHARP_TEST_SENTINEL"), "9123"));
     test_launch_logs(home);
+    test_relaunch_keeps_exit_code(home);
+    test_program_launch_log(home);
+    test_store_output_launch_log(home);
     test_library_art(home);
     assert(valid_pipeline("d3dmetal"));
     assert(valid_pipeline("dxmt"));
@@ -1509,7 +1604,8 @@ int main(int argc, char** argv) {
                 }
                 _exit(detached < 0 ? 1 : 0);
             }
-            assert(setpgid(leader, leader) == 0 || errno == EACCES);
+            /* the leader puts itself in its own group too, and may have exited by now (ESRCH) */
+            assert(setpgid(leader, leader) == 0 || errno == EACCES || errno == ESRCH);
             assert(waitpid(leader, NULL, 0) == leader);
             struct timespec detached_startup_delay = {0, 100000000L};
             (void)nanosleep(&detached_startup_delay, NULL);
@@ -1539,7 +1635,8 @@ int main(int argc, char** argv) {
                 }
                 _exit(member < 0 ? 1 : 0);
             }
-            assert(setpgid(leader, leader) == 0 || errno == EACCES);
+            /* the leader puts itself in its own group too, and may have exited by now (ESRCH) */
+            assert(setpgid(leader, leader) == 0 || errno == EACCES || errno == ESRCH);
             ms_process_register_game(987654322U, leader);
             assert(waitpid(leader, NULL, 0) == leader);
             response = ms_process_running_json(home);

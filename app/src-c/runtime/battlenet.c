@@ -3,6 +3,7 @@
 #include "metalsharp_backend/battlenet.h"
 #include "metalsharp_backend/game_tuning.h"
 #include "metalsharp_backend/json.h"
+#include "metalsharp_backend/launch_log.h"
 #include "metalsharp_backend/process.h"
 #include "metalsharp_backend/steam_actions.h"
 #include "metalsharp_backend/store_launcher.h"
@@ -453,7 +454,10 @@ static bool battlenet_start_client(const char* home, const char* pipeline) {
             argv[argc++] = (char*)BATTLENET_CEF_ARGS[i];
         argv[argc] = NULL;
         *strrchr(dir, '/') = '\0';
-        ok = ms_store_run_wine(home, prefix, dir, argv, battlenet_apply_env, pipeline, false, NULL, &pid);
+        char log[PATH_MAX];
+        ok = ms_store_start_wine_logged(home, prefix, dir, argv, battlenet_apply_env, pipeline,
+                                        ms_launch_log_program_id("Battle.net"), "Battle.net", pipeline, &pid, log,
+                                        sizeof(log));
         if (ok) {
             snprintf(text, sizeof(text), "%ld", (long)pid);
             battlenet_write_cache(home, "client.pid", text);
@@ -635,6 +639,7 @@ char* ms_battlenet_launch_game_json(const char* home, const char* body, size_t b
     char *requested = NULL, *pipeline = NULL, *launcher = NULL, *executable = NULL, *wine = NULL, *prefix = NULL,
          *cwd = NULL, *running_lane = NULL;
     char failure[512] = "Could not launch the installed Battle.net game";
+    char launch_log[PATH_MAX] = "";
     int code = 400;
     pid_t pid = 0;
     unsigned appid;
@@ -724,14 +729,16 @@ char* ms_battlenet_launch_game_json(const char* home, const char* body, size_t b
     if (game->uid[0]) {
         char* argv[] = {wine, executable, "-uid", (char*)game->uid, NULL};
         battlenet_game_env env = {pipeline, game->id};
-        if (!ms_store_run_wine(home, prefix, cwd, argv, battlenet_apply_game_env, &env, false, NULL, &pid)) {
+        if (!ms_store_start_wine_logged(home, prefix, cwd, argv, battlenet_apply_game_env, &env, appid, NULL, pipeline,
+                                        &pid, launch_log, sizeof(launch_log))) {
             snprintf(failure, sizeof(failure), "Could not start the MetalSharp Wine process for %s", game->name);
             goto done;
         }
     } else {
         char* argv[] = {wine, executable, NULL};
         battlenet_game_env env = {pipeline, game->id};
-        if (!ms_store_run_wine(home, prefix, cwd, argv, battlenet_apply_game_env, &env, false, NULL, &pid)) {
+        if (!ms_store_start_wine_logged(home, prefix, cwd, argv, battlenet_apply_game_env, &env, appid, NULL, pipeline,
+                                        &pid, launch_log, sizeof(launch_log))) {
             snprintf(failure, sizeof(failure), "Could not start the MetalSharp Wine process for %s", game->name);
             goto done;
         }
@@ -739,6 +746,7 @@ char* ms_battlenet_launch_game_json(const char* home, const char* body, size_t b
     /* The game may restart itself once (updates, anti-cheat): it is its executable while that runs. */
     ms_process_register_game_executable(appid, pid, executable);
     ms_process_register_pending_game(appid, pid, 180);
+    ms_process_set_launch_log(appid, home, launch_log, pipeline);
     {
         char response[96];
         snprintf(response, sizeof(response), "{\"ok\":true,\"pid\":%ld,\"appid\":%u}", (long)pid, appid);

@@ -3,9 +3,16 @@
 //! `diagnostics::redact_line` first, so a credential-bearing line is replaced, as it is on the Logs page.
 //!
 //! The zip holds MetalSharp's logs of today and yesterday, the game's five newest launch logs (`logs/launches`: the
-//! Mac, versions, Wine settings, Wine's errors and how each launch ended), the game's Mullion logs (`logs/dxmt/<appid>`
-//! and `logs/fex-dxmt/<appid>`, where the backend points `MULLION_LOG_PATH`), the three newest crash reports, and
-//! `system.txt`: the Mac, macOS, MetalSharp's version and build, and the game's route and settings.
+//! Mac, versions, Wine settings, Wine's errors and how each launch ended), the game's Mullion logs (`logs/dxmt/<id>`
+//! and `logs/fex-dxmt/<id>`, where the backend points `MULLION_LOG_PATH`), the three newest crash reports, and
+//! `system.txt`: the Mac, macOS, MetalSharp's version and build, and the game's route and its Game Settings.
+//!
+//! A launch log is the game's when its name has the game's app ID (Steam games) or when the executable or folder its
+//! summary names is in one of the game's folders: the backend gives GOG, Epic, Game Jolt and Windows programs ids of
+//! its own, not the library's, and the launch log's first line says which, for the Mullion logs (#834). With them go
+//! the newest launch log of the launcher the game runs in (the Steam client, Battle.net, the Rockstar Games Launcher,
+//! Ubisoft Connect), the store's own log a GOG or Epic game's output is in (`store-logs`), and a Windows program's
+//! bottle's logs (`bottles/<id>`). The Mac user's name is left out of every copied line.
 use crate::diagnostics::redact_line;
 use std::fs;
 use std::io::{self, BufRead, Write};
@@ -17,6 +24,10 @@ use std::time::{Duration, SystemTime};
 pub struct GameFacts {
     pub name: String,
     pub appid: u64,
+    /// MetalSharp's release version (the backend's, as the status bar shows it).
+    pub version: String,
+    /// Where the game is on the Mac: its folder and its executable's, for launch logs under another id.
+    pub folders: Vec<String>,
     pub source: String,
     pub pipeline: String,
     pub env: String,
@@ -44,8 +55,59 @@ pub fn slug(name: &str) -> String {
     }
 }
 
-/// The lines of `from`'s last MOST_BYTES, redacted, into `to`.
+/// The Mac user's name, to leave out of the report: `$USER`, else the home folder's name.
+fn user_name() -> Option<String> {
+    std::env::var("USER")
+        .ok()
+        .filter(|user| !user.is_empty())
+        .or_else(|| {
+            std::env::var_os("HOME").and_then(|home| {
+                Path::new(&home)
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+            })
+        })
+        .filter(|user| user.len() > 1)
+}
+
+/// `line` with the user's name in `/Users/<name>` and Wine's `\users\<name>` (any case, either slash) as `USER`.
+fn without_user(line: &str, user: Option<&str>) -> String {
+    let Some(user) = user else {
+        return line.to_owned();
+    };
+    let lower = line.to_ascii_lowercase();
+    let needle = user.to_ascii_lowercase();
+    let mut out = String::with_capacity(line.len());
+    let mut at = 0;
+    while let Some(found) = lower[at..].find("users") {
+        let start = at + found;
+        let name_at = start + "users".len() + 1;
+        let separated = matches!(line.as_bytes().get(start + 5), Some(b'/' | b'\\'));
+        let before_ok = start == 0 || matches!(line.as_bytes()[start - 1], b'/' | b'\\');
+        let ends = name_at + needle.len();
+        if separated
+            && before_ok
+            && lower.get(name_at..ends) == Some(needle.as_str())
+            && line
+                .as_bytes()
+                .get(ends)
+                .is_none_or(|c| matches!(c, b'/' | b'\\' | b'"' | b'\'' | b' ' | b':' | b';'))
+        {
+            out.push_str(&line[at..name_at]);
+            out.push_str("USER");
+            at = ends;
+        } else {
+            out.push_str(&line[at..start + 5]);
+            at = start + 5;
+        }
+    }
+    out.push_str(&line[at..]);
+    out
+}
+
+/// The lines of `from`'s last MOST_BYTES, redacted and without the user's name, into `to`.
 fn copy_redacted(from: &Path, to: &Path) -> io::Result<()> {
+    let user = user_name();
     let mut file = fs::File::open(from)?;
     let length = file.metadata()?.len();
     if length > MOST_BYTES {
@@ -62,7 +124,11 @@ fn copy_redacted(from: &Path, to: &Path) -> io::Result<()> {
     }
     for line in io::BufReader::new(file).split(b'\n') {
         let line = String::from_utf8_lossy(&line?).into_owned();
-        writeln!(out, "{}", redact_line(&line))?;
+        writeln!(
+            out,
+            "{}",
+            without_user(&redact_line(&line), user.as_deref())
+        )?;
     }
     out.flush()
 }
@@ -91,6 +157,30 @@ fn newest_files(folder: &Path, count: usize) -> Vec<PathBuf> {
         .collect()
 }
 
+/// The running app's release version (its bundle's `CFBundleShortVersionString`), for when the backend has not said;
+/// empty outside an app bundle.
+pub fn bundle_version() -> String {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| {
+            Some(
+                exe.parent()?
+                    .parent()?
+                    .join("Info.plist")
+                    .to_string_lossy()
+                    .into_owned(),
+            )
+        })
+        .filter(|plist| Path::new(plist).is_file())
+        .map(|plist| {
+            output(
+                "/usr/libexec/PlistBuddy",
+                &["-c", "Print :CFBundleShortVersionString", &plist],
+            )
+        })
+        .unwrap_or_default()
+}
+
 /// What a command prints, trimmed; empty when it does not run.
 fn output(program: &str, args: &[&str]) -> String {
     Command::new(program)
@@ -108,8 +198,13 @@ fn system_text(game: &GameFacts) -> String {
         >> 30;
     format!(
         "MetalSharp {} ({} build)\nmacOS {} ({})\nMac: {} ({}), {} GB\n\nGame: {}\nApp ID: {}\nSource: {}\nRoute: {}\n\
-         Environment variables: {}\nDLL overrides: {}\n",
-        env!("CARGO_PKG_VERSION"),
+         Game Settings environment variables: {}\nGame Settings DLL overrides: {}\n\
+         (What the game ran with, the route's and Wine's settings included, is in each launch log's summary.)\n",
+        if game.version.is_empty() {
+            "(version unknown)"
+        } else {
+            &game.version
+        },
         if crate::variant::is_fex() {
             "Arm64 FEX"
         } else {
@@ -133,16 +228,131 @@ fn system_text(game: &GameFacts) -> String {
             &game.pipeline
         },
         redact_line(if game.env.is_empty() {
-            "(none)"
+            "(none set)"
         } else {
             &game.env
         }),
         if game.dll_overrides.is_empty() {
-            "(none)"
+            "(none set)"
         } else {
             &game.dll_overrides
         },
     )
+}
+
+/// The start of a launch log: its header and the launch summary, which names the executable.
+fn launch_log_head(file: &Path) -> String {
+    use std::io::Read;
+    let mut head = Vec::new();
+    let _ = fs::File::open(file).and_then(|f| f.take(64 << 10).read_to_end(&mut head));
+    String::from_utf8_lossy(&head).into_owned()
+}
+
+/// The length of a launch log name's time, `<date>_<time>`.
+const LAUNCH_STAMP_LENGTH: usize = "2026-11-28_11-20-30".len();
+
+/// What a launch that is not a game's is, from its first line's `appid <id> (<what>)`: "Steam client", "Battle.net".
+fn launch_program(file: &Path) -> Option<String> {
+    let head = launch_log_head(file);
+    let rest = head.lines().next()?.split("appid ").nth(1)?;
+    let inner = rest.split_once(" (")?.1;
+    let (program, _) = inner.split_once(')')?;
+    Some(program.to_owned())
+}
+
+/// The launcher a game of `source` runs in, whose own newest launch log goes in the report beside the game's.
+fn launcher_of(source: &str) -> Option<&'static str> {
+    match source {
+        "" | "steam" | "steam_shortcut" => Some("Steam client"),
+        "battlenet" => Some("Battle.net"),
+        "rockstar" => Some("Rockstar Games Launcher"),
+        "ubisoft" => Some("Ubisoft Connect"),
+        _ => None,
+    }
+}
+
+/// A launch log summary's `<name>: <value>` lines, as `value`s: `output` (where a GOG or Epic game's output is) or
+/// the header's `Bottle` (`Bottle: <id>, prefix <path>`).
+fn launch_values(file: &Path, name: &str) -> Vec<String> {
+    let prefix = format!("{name}: ");
+    launch_log_head(file)
+        .lines()
+        .filter_map(|line| line.trim_start().strip_prefix(prefix.as_str()))
+        .map(|value| value.trim().to_owned())
+        .collect()
+}
+
+/// The newest `count` files of a folder and its subfolders one level down (a bottle's logs: `logs/<component>/`).
+fn newest_files_nested(folder: &Path, count: usize) -> Vec<PathBuf> {
+    let mut files: Vec<(SystemTime, PathBuf)> = Vec::new();
+    let mut add = |dir: &Path| {
+        for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+            if let Some(meta) = entry.metadata().ok().filter(|meta| meta.is_file()) {
+                files.push((
+                    meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
+                    entry.path(),
+                ));
+            }
+        }
+    };
+    add(folder);
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            add(&entry.path());
+        }
+    }
+    files.sort_by(|a, b| b.0.cmp(&a.0));
+    files
+        .into_iter()
+        .take(count)
+        .map(|(_, path)| path)
+        .collect()
+}
+
+/// The id the backend launched under: the first line's `appid <id>`.
+fn launch_id(file: &Path) -> Option<String> {
+    let head = launch_log_head(file);
+    let rest = head.lines().next()?.split("appid ").nth(1)?;
+    let id: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+    (!id.is_empty()).then_some(id)
+}
+
+/// Whether a launch log (`<date>_<time>-<id>-<route>.log`) is the game's: by app ID, or by the executable in one of
+/// its folders.
+fn is_game_launch(file: &Path, game: &GameFacts) -> bool {
+    let Some(name) = file.file_name().and_then(|name| name.to_str()) else {
+        return false;
+    };
+    if !name.ends_with(".log") {
+        return false;
+    }
+    // the id comes after the 19-character time (`2026-11-28_11-20-30`), whose own fields could match a short id
+    if game.appid != 0
+        && name
+            .get(LAUNCH_STAMP_LENGTH..)
+            .is_some_and(|rest| rest.starts_with(&format!("-{}-", game.appid)))
+    {
+        return true;
+    }
+    let folders: Vec<String> = game
+        .folders
+        .iter()
+        .map(|folder| folder.trim_end_matches('/'))
+        .filter(|folder| folder.len() > 1)
+        .map(|folder| format!("{folder}/"))
+        .collect();
+    !folders.is_empty()
+        && launch_log_head(file).lines().any(|line| {
+            let line = line.trim_start();
+            line.strip_prefix("executable: ")
+                .or_else(|| line.strip_prefix("folder: "))
+                .map(|path| format!("{}/", path.trim_end_matches('/')))
+                .is_some_and(|exe| {
+                    folders
+                        .iter()
+                        .any(|folder| exe.starts_with(folder.as_str()))
+                })
+        })
 }
 
 fn day_name(time: SystemTime) -> String {
@@ -176,29 +386,88 @@ pub fn build(home: &Path, desktop: &Path, game: &GameFacts) -> io::Result<PathBu
             copy_redacted(&file, &folder.join("logs").join(file.file_name().unwrap()))?;
         }
     }
+    // the game's own launch logs (#834), newest first, and the ids the backend launched it under
+    let mut ids: Vec<String> = Vec::new();
     if game.appid != 0 {
-        // the game's own launch logs (#834): `<date>_<time>-<appid>-<route>.log`, newest first
-        let marker = format!("-{}-", game.appid);
-        let launches: Vec<PathBuf> = newest_files(&logs.join("launches"), usize::MAX)
-            .into_iter()
-            .filter(|file| {
-                file.file_name()
-                    .and_then(|name| name.to_str())
-                    .is_some_and(|name| name.contains(&marker) && name.ends_with(".log"))
-            })
-            .take(5)
-            .collect();
-        if !launches.is_empty() {
-            fs::create_dir_all(folder.join("launches"))?;
-            for file in launches {
-                copy_redacted(
-                    &file,
-                    &folder.join("launches").join(file.file_name().unwrap()),
-                )?;
+        ids.push(game.appid.to_string());
+    }
+    let recent = newest_files(&logs.join("launches"), 200);
+    let launches: Vec<PathBuf> = recent
+        .iter()
+        .filter(|file| is_game_launch(file, game))
+        .take(5)
+        .cloned()
+        .collect();
+    // the newest launch of the launcher the game runs in (the Steam client, Battle.net...), for what it did then
+    let launcher: Option<PathBuf> = launcher_of(&game.source).and_then(|program| {
+        recent
+            .iter()
+            .find(|file| launch_program(file).as_deref() == Some(program))
+            .cloned()
+    });
+    if !launches.is_empty() || launcher.is_some() {
+        fs::create_dir_all(folder.join("launches"))?;
+    }
+    let home_folder = home.canonicalize().unwrap_or_else(|_| home.to_path_buf());
+    let mut copied_outputs: Vec<PathBuf> = Vec::new();
+    let mut bottles: Vec<String> = Vec::new();
+    for file in &launches {
+        if let Some(id) = launch_id(file).filter(|id| !ids.contains(id)) {
+            ids.push(id);
+        }
+        copy_redacted(
+            file,
+            &folder.join("launches").join(file.file_name().unwrap()),
+        )?;
+        // a GOG or Epic game's output, in its store's own log under MetalSharp's folder
+        for output in launch_values(file, "output") {
+            let Ok(output) = Path::new(&output).canonicalize() else {
+                continue;
+            };
+            if !output.starts_with(&home_folder)
+                || !output.is_file()
+                || copied_outputs.contains(&output)
+            {
+                continue;
+            }
+            let target = folder.join("store-logs");
+            fs::create_dir_all(&target)?;
+            copy_redacted(&output, &target.join(output.file_name().unwrap()))?;
+            copied_outputs.push(output);
+        }
+        for bottle in launch_values(file, "Bottle") {
+            let id = bottle.split(',').next().unwrap_or("").trim().to_owned();
+            if !id.is_empty()
+                && id
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+                && !bottles.contains(&id)
+            {
+                bottles.push(id);
             }
         }
+    }
+    if let Some(file) = &launcher {
+        let target = folder.join("launches").join(file.file_name().unwrap());
+        if !target.exists() {
+            copy_redacted(file, &target)?;
+        }
+    }
+    // a Windows program's bottle: its installers' and tools' logs
+    for bottle in &bottles {
+        let files = newest_files_nested(&home.join("bottles").join(bottle).join("logs"), 8);
+        if files.is_empty() {
+            continue;
+        }
+        let target = folder.join("bottles").join(bottle);
+        fs::create_dir_all(&target)?;
+        for file in files {
+            copy_redacted(&file, &target.join(file.file_name().unwrap()))?;
+        }
+    }
+    for id in &ids {
         for lane in ["dxmt", "fex-dxmt"] {
-            let source = logs.join(lane).join(game.appid.to_string());
+            let source = logs.join(lane).join(id);
             let files = newest_files(&source, 8);
             if files.is_empty() {
                 continue;
@@ -289,6 +558,8 @@ mod tests {
         let game = GameFacts {
             name: "Counter-Strike 2".into(),
             appid: 730,
+            version: "1.7.0".into(),
+            folders: Vec::new(),
             source: String::new(),
             pipeline: "dxmt".into(),
             env: "MULLION_LOSSY_TEXTURES=1".into(),
@@ -319,8 +590,210 @@ mod tests {
         assert!(
             system.contains("Counter-Strike 2")
                 && system.contains("App ID: 730")
-                && system.contains("MULLION_LOSSY")
+                && system.contains("MetalSharp 1.7.0 (")
+                && system.contains("Game Settings environment variables: MULLION_LOSSY")
+                && system.contains("Game Settings DLL overrides: (none set)")
         );
         let _ = fs::remove_dir_all(&root);
+    }
+
+    /// A Game Jolt game (#834): the library's id is not the backend's, so its launch logs are found by the
+    /// executable's folder, and its Mullion logs by the id the launch log names.
+    #[test]
+    fn a_report_takes_the_launcher_store_and_bottle_logs() {
+        let root =
+            std::env::temp_dir().join(format!("metalsharp-report-more-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let home = root.join("home");
+        let desktop = root.join("desktop");
+        fs::create_dir_all(home.join("logs/launches")).unwrap();
+        fs::create_dir_all(home.join("logs/gog")).unwrap();
+        fs::create_dir_all(home.join("bottles/tools/logs/vcredist")).unwrap();
+        fs::create_dir_all(&desktop).unwrap();
+        let launches = home.join("logs/launches");
+        // a short app ID that the time's fields also have: not the game's
+        fs::write(
+            launches.join("2026-11-28_11-20-30-999-dxmt.log"),
+            "MetalSharp launch log: appid 999, route dxmt\n",
+        )
+        .unwrap();
+        fs::write(
+            launches.join("2026-11-28_11-20-31-20-dxmt.log"),
+            "MetalSharp launch log: appid 20, route dxmt\n",
+        )
+        .unwrap();
+        fs::write(
+            launches.join("2026-11-28_11-19-00-7-dxmt.log"),
+            "MetalSharp launch log: appid 7 (Steam client), route dxmt\n",
+        )
+        .unwrap();
+        let output = home.join("logs/gog/launch-1207-1.log");
+        fs::write(&output, "gogdl: started\n").unwrap();
+        fs::write(
+            launches.join("2026-11-28_11-21-00-2147483999-dxmt.log"),
+            format!(
+                "MetalSharp launch log: appid 2147483999, route dxmt\n\
+                 \x20 executable: /Games/GOG/Game/game.exe\n  folder: /Games/GOG/Game\n  output: {}\n",
+                output.display()
+            ),
+        )
+        .unwrap();
+        fs::write(
+            launches.join("2026-11-28_11-22-00-2147484000-dxmt.log"),
+            "MetalSharp launch log: appid 2147484000 (Windows program), route dxmt\n\
+             Bottle: tools, prefix /x\n  executable: /Games/Tool/tool.exe\n",
+        )
+        .unwrap();
+        fs::write(
+            home.join("bottles/tools/logs/vcredist/repair.log"),
+            "repair\n",
+        )
+        .unwrap();
+        let steam_game = GameFacts {
+            name: "Short".into(),
+            appid: 20,
+            version: "1.7.0".into(),
+            folders: vec![],
+            source: "steam".into(),
+            pipeline: "dxmt".into(),
+            env: String::new(),
+            dll_overrides: String::new(),
+        };
+        build(&home, &desktop, &steam_game).unwrap();
+        let report = |home: &Path| {
+            fs::read_dir(home.join("reports"))
+                .unwrap()
+                .next()
+                .unwrap()
+                .unwrap()
+                .path()
+        };
+        let folder = report(&home);
+        assert!(
+            folder
+                .join("launches/2026-11-28_11-20-31-20-dxmt.log")
+                .is_file()
+        );
+        assert!(
+            !folder
+                .join("launches/2026-11-28_11-20-30-999-dxmt.log")
+                .exists()
+        );
+        assert!(
+            folder
+                .join("launches/2026-11-28_11-19-00-7-dxmt.log")
+                .is_file()
+        );
+        let gog_game = GameFacts {
+            name: "GOG".into(),
+            appid: 1,
+            folders: vec!["/Games/GOG/Game".into()],
+            source: "gog".into(),
+            ..steam_game
+        };
+        build(&home, &desktop, &gog_game).unwrap();
+        let folder = report(&home);
+        assert!(
+            folder
+                .join("launches/2026-11-28_11-21-00-2147483999-dxmt.log")
+                .is_file()
+        );
+        assert!(folder.join("store-logs/launch-1207-1.log").is_file());
+        assert!(
+            !folder
+                .join("launches/2026-11-28_11-19-00-7-dxmt.log")
+                .exists()
+        );
+        let program = GameFacts {
+            name: "Tool".into(),
+            folders: vec!["/Games/Tool".into()],
+            source: "windows".into(),
+            ..gog_game
+        };
+        build(&home, &desktop, &program).unwrap();
+        assert!(report(&home).join("bottles/tools/repair.log").is_file());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_report_finds_an_external_games_logs_by_its_folder() {
+        let root =
+            std::env::temp_dir().join(format!("metalsharp-report-external-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let home = root.join("home");
+        let desktop = root.join("desktop");
+        fs::create_dir_all(home.join("logs/launches")).unwrap();
+        fs::create_dir_all(home.join("logs/fex-dxmt/399988997")).unwrap();
+        fs::create_dir_all(&desktop).unwrap();
+        fs::write(
+            home.join("logs/launches/2026-11-27_21-30-00-399988997-dxmt.log"),
+            "MetalSharp launch log: appid 399988997, route dxmt, fex runtime, 2026-11-27\n\
+             [2026-11-27 21:30:00] Launch summary: appid=399988997 route=dxmt\n\
+             \x20 executable: /Users/fixture/Games/GameJolt/frickbear-3/Frickbear 3.exe\n\
+             \x20 env: WINEPREFIX=/Users/fixture/.metalsharp/prefix-steam\n\
+             0124:err:module:load C:\\users\\fixture\\AppData\\save.dat\n",
+        )
+        .unwrap();
+        fs::write(
+            home.join("logs/launches/2026-11-27_21-31-00-123456-dxmt.log"),
+            "MetalSharp launch log: appid 123456, route dxmt\n  executable: /Users/fixture/Games/GameJolt/other/Other.exe\n",
+        )
+        .unwrap();
+        fs::write(
+            home.join("logs/fex-dxmt/399988997/frickbear_d3d11.log"),
+            "info: Mullion\n",
+        )
+        .unwrap();
+        let game = GameFacts {
+            name: "Frickbear's 3".into(),
+            appid: 12244316440021285832,
+            version: "1.7.0".into(),
+            folders: vec!["/Users/fixture/Games/GameJolt/frickbear-3".into()],
+            source: "gamejolt".into(),
+            pipeline: "dxmt".into(),
+            env: String::new(),
+            dll_overrides: String::new(),
+        };
+        build(&home, &desktop, &game).unwrap();
+        let folder = fs::read_dir(home.join("reports"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        let launch = folder.join("launches/2026-11-27_21-30-00-399988997-dxmt.log");
+        assert!(launch.is_file());
+        assert!(
+            !folder
+                .join("launches/2026-11-27_21-31-00-123456-dxmt.log")
+                .exists()
+        );
+        assert!(
+            folder
+                .join("mullion/fex-dxmt/frickbear_d3d11.log")
+                .is_file()
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_users_name_is_left_out() {
+        let user = Some("fixture");
+        assert_eq!(
+            without_user("executable: /Users/fixture/Games/a.exe", user),
+            "executable: /Users/USER/Games/a.exe"
+        );
+        assert_eq!(
+            without_user("C:\\users\\Fixture\\AppData", user),
+            "C:\\users\\USER\\AppData"
+        );
+        assert_eq!(without_user("/Users/fixture", user), "/Users/USER");
+        // another user's folder, and a name that only starts the same, stay
+        assert_eq!(
+            without_user("/Users/fixtures/x /Users/other/y", user),
+            "/Users/fixtures/x /Users/other/y"
+        );
+        assert_eq!(without_user("no users here", user), "no users here");
+        assert_eq!(without_user("/Users/fixture/x", None), "/Users/fixture/x");
     }
 }

@@ -7,7 +7,9 @@
 #include "metalsharp_backend/game_executable.h"
 #include "metalsharp_backend/json.h"
 #include "metalsharp_backend/json_writer.h"
+#include "metalsharp_backend/launch_log.h"
 #include "metalsharp_backend/library_locations.h"
+#include "metalsharp_backend/logs.h"
 #include "metalsharp_backend/steam.h"
 #include "metalsharp_backend/steam_actions.h"
 #include "metalsharp_backend/wine_runtime.h"
@@ -317,8 +319,17 @@ bool ms_store_download(const char* url, const char* destination) {
     return valid;
 }
 
-bool ms_store_run_wine(const char* home, const char* prefix, const char* cwd, char* const argv[],
-                       ms_store_apply_env apply_env, const void* env_context, bool wait, int* status, pid_t* pid_out) {
+typedef struct {
+    const char* path; /* the launch's log, or NULL */
+    const char* stamp;
+    unsigned appid;
+    const char* route;
+    bool wine_errors;
+} store_launch_log;
+
+static bool run_wine(const char* home, const char* prefix, const char* cwd, char* const argv[],
+                     ms_store_apply_env apply_env, const void* env_context, bool wait, int* status, pid_t* pid_out,
+                     const store_launch_log* log) {
     pid_t pid, waited;
     int result = 0;
     if (!home || !prefix || !argv || !argv[0])
@@ -338,6 +349,9 @@ bool ms_store_run_wine(const char* home, const char* prefix, const char* cwd, ch
         ms_steam_apply_launch_preferences(home);
         if (apply_env)
             apply_env(home, env_context);
+        if (log && log->path)
+            ms_launch_log_child_output(log->path, log->stamp, ms_wine_is_fex() ? "fex" : "regular", log->appid,
+                                       log->route, argv[1], cwd, argv, log->wine_errors);
         execv(argv[0], argv);
         _exit(127);
     }
@@ -354,6 +368,38 @@ bool ms_store_run_wine(const char* home, const char* prefix, const char* cwd, ch
         return false;
     if (status)
         *status = WIFEXITED(result) ? WEXITSTATUS(result) : 128;
+    return true;
+}
+
+bool ms_store_run_wine(const char* home, const char* prefix, const char* cwd, char* const argv[],
+                       ms_store_apply_env apply_env, const void* env_context, bool wait, int* status, pid_t* pid_out) {
+    return run_wine(home, prefix, cwd, argv, apply_env, env_context, wait, status, pid_out, NULL);
+}
+
+bool ms_store_start_wine_logged(const char* home, const char* prefix, const char* cwd, char* const argv[],
+                                ms_store_apply_env apply_env, const void* env_context, unsigned appid,
+                                const char* program, const char* route, pid_t* pid_out, char* log_path,
+                                size_t log_path_size) {
+    char stamp[64] = "";
+    pid_t pid = 0;
+    store_launch_log log = {NULL, stamp, appid, route, program == NULL};
+    if (log_path && log_path_size)
+        log_path[0] = '\0';
+    if (log_path && log_path_size && appid && ms_log_stamp(stamp, sizeof(stamp)) &&
+        ms_launch_log_begin_program(home, appid, program, route, ms_wine_is_fex() ? "fex" : "regular", prefix, NULL,
+                                    log_path, log_path_size))
+        log.path = log_path;
+    if (!run_wine(home, prefix, cwd, argv, apply_env, env_context, false, NULL, &pid, &log)) {
+        if (log.path)
+            ms_launch_log_end(home, log.path, appid, route, false, 0, false, 0);
+        if (log_path && log_path_size)
+            log_path[0] = '\0';
+        return false;
+    }
+    if (log.path && program)
+        ms_launch_log_watch(home, log.path, appid, route, pid);
+    if (pid_out)
+        *pid_out = pid;
     return true;
 }
 

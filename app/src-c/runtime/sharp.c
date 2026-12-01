@@ -7,6 +7,7 @@
 #include "metalsharp_backend/game_tuning.h"
 #include "metalsharp_backend/json.h"
 #include "metalsharp_backend/json_writer.h"
+#include "metalsharp_backend/launch_log.h"
 #include "metalsharp_backend/logs.h"
 #include "metalsharp_backend/steam_actions.h"
 #include "metalsharp_backend/wine_runtime.h"
@@ -2281,8 +2282,25 @@ char* ms_sharp_action_json(const char* home, const unsigned char* body, size_t l
             char* window_mode = sharp_app_preference(app, &sharp_preferences[0]);
             char* resolution = sharp_app_preference(app, &sharp_preferences[1]);
             char* controller = sharp_app_preference(app, &sharp_preferences[2]);
+            /* The program's launch log (#834): the Mac, versions, its prefix's Wine settings, the summary, Wine's
+             * errors and how it ended, as a game's. */
+            const char* log_route = engine && engine[0] && strcmp(engine, "auto") ? engine : "wine_bare";
+            const char* log_runtime = ms_wine_is_fex() ? "fex" : "regular";
+            char launch_log[PATH_MAX] = "", launch_stamp[64] = "", launch_key[PATH_MAX + 16];
+            snprintf(launch_key, sizeof(launch_key), "windows:%s", exe_path);
+            unsigned launch_id = ms_launch_log_program_id(launch_key);
+            {
+                char* log_prefix = prefix && prefix[0] ? strdup(prefix) : join(home, "prefix-steam");
+                if (!launch_argv || !launch_argv[1] || !ms_log_stamp(launch_stamp, sizeof(launch_stamp)) ||
+                    !ms_launch_log_begin_program(home, launch_id, "Windows program", log_route, log_runtime, log_prefix,
+                                                 bottle_id[0] ? bottle_id : NULL, launch_log, sizeof(launch_log)))
+                    launch_log[0] = '\0';
+                free(log_prefix);
+            }
             pid_t pid = launch_argv && launch_argv[1] ? fork() : -1;
             if (pid < 0) {
+                if (launch_log[0])
+                    ms_launch_log_end(home, launch_log, launch_id, log_route, false, 0, false, 0);
                 sharp_launch_argv_free(launch_argv);
                 free(window_mode);
                 free(resolution);
@@ -2323,10 +2341,14 @@ char* ms_sharp_action_json(const char* home, const unsigned char* body, size_t l
                 /* Windows Installer packages run through msiexec. */
                 char* msi_argv[] = {runner, "msiexec", "/i", exe_path, NULL};
                 launch_argv[0] = runner;
+                ms_launch_log_child_output(launch_log, launch_stamp, log_runtime, launch_id, log_route, exe_path,
+                                           work_dir, ms_sharp_is_msi(exe_path) ? msi_argv : launch_argv, true);
                 execv(runner, ms_sharp_is_msi(exe_path) ? msi_argv : launch_argv);
                 _exit(127);
             }
             (void)setpgid(pid, pid);
+            if (launch_log[0])
+                ms_launch_log_watch(home, launch_log, launch_id, log_route, pid);
             sharp_launch_argv_free(launch_argv);
             free(window_mode);
             free(resolution);
