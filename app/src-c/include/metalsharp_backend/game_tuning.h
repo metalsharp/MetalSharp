@@ -35,6 +35,9 @@ typedef struct {
                            Retina is the prefix's (RetinaMode and its DPI), so a shared prefix keeps the setting */
     bool zink;          /* OpenGL through Zink (SharpGL_Switch=1) instead of WineMetalGL */
     bool kosmickrisp;   /* Vulkan through KosmicKrisp (SharpVK_Switch=1) instead of MoltenVK; macOS 26 or later */
+    bool eac;           /* Easy Anti-Cheat: the game starts on MetalSharp Wine's Linux engine (wine -linuxhost), where
+                           EAC's Linux support runs it; a Steam game under the Steam bridge, on the Steam client that
+                           is already running. The FEX runtime with a Linux engine only */
 } ms_game_tuning;
 
 void ms_game_tuning_init(ms_game_tuning* tuning);
@@ -78,6 +81,9 @@ void ms_game_tuning_prepare_launch(const char* home, const char* provider, const
 /* In the forked child that execs the game (or the launcher tool that starts it): the variables, the
  * CPU count and the priority. */
 void ms_game_tuning_apply_child(const char* home, const char* provider, const char* id);
+/* Whether the game's EAC switch is on and this runtime can honour it (FEX, with a Linux engine): its launch then goes
+ * to the Linux engine, which a Steam game must start directly for, not through the Steam client. */
+bool ms_game_tuning_eac(const char* home, const char* provider, const char* id);
 
 /* GET /game-tuning?provider=&id= and POST /game-tuning. */
 char* ms_game_tuning_get_json(const char* home, const char* query, int* status);

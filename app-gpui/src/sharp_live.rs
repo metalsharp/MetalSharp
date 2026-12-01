@@ -32,11 +32,30 @@ pub(super) fn engine_lane(engine: &str, auto_lane: &str) -> String {
     if engine.is_empty() || engine == "auto" {
         return auto_lane.to_owned();
     }
+    // the Linux engine lane is LinuxHost's now (the runtime toggle): a game saved on it reads as Mullion, which is
+    // what it runs under LinuxHost
+    if engine == crate::variant::LINUX_ENGINE_OPTION.0 {
+        return "dxmt".to_owned();
+    }
     if crate::variant::is_fex() {
         crate::variant::fex_pipeline(engine).to_owned()
     } else {
         crate::variant::x86_64_pipeline(engine).to_owned()
     }
+}
+
+/// An Epic game's engine choices: the runtime's lanes. The Linux engine is no lane of its own: LinuxHost, the runtime
+/// toggle's third place, runs every lane on it.
+pub(super) fn epic_engine_options(status: Option<&Value>) -> Vec<(String, String)> {
+    epic_engine_options_for(engine_options(), crate::variant::is_fex(), status)
+}
+
+fn epic_engine_options_for(
+    options: Vec<(String, String)>,
+    _fex: bool,
+    _status: Option<&Value>,
+) -> Vec<(String, String)> {
+    options
 }
 
 /// The lane a GOG or Epic game saved as "auto" runs on: the backend's launch.env takes it as Mullion.
@@ -2290,7 +2309,34 @@ impl SharpPreview {
 
 #[cfg(test)]
 mod engine_lane_tests {
-    use super::{STORE_AUTO_LANE, engine_lane, engine_options};
+    use super::{STORE_AUTO_LANE, engine_lane, engine_options, epic_engine_options_for};
+    use serde_json::json;
+
+    fn fex_lanes() -> Vec<(String, String)> {
+        crate::variant::FEX_PIPELINE_OPTIONS
+            .iter()
+            .filter(|(id, _)| *id != "metalvr")
+            .map(|(id, label)| ((*id).to_owned(), (*label).to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn epic_offers_the_runtime_lanes_alone_and_linuxhost_runs_them() {
+        let installed = json!({"ok": true, "linuxEngine": true});
+        // the Linux engine is LinuxHost's (the runtime toggle), not a lane: never offered
+        for (fex, status) in [
+            (true, Some(installed.clone())),
+            (true, Some(json!({"ok": true, "linuxEngine": false}))),
+            (true, Some(json!({"ok": true}))),
+            (true, None),
+            (false, Some(installed.clone())),
+        ] {
+            let options = epic_engine_options_for(fex_lanes(), fex, status.as_ref());
+            assert!(options.iter().all(|(id, _)| id != "linux_engine"));
+        }
+        // a saved Linux engine lane reads as Mullion, what it runs under LinuxHost
+        assert_eq!(engine_lane("linux_engine", STORE_AUTO_LANE), "dxmt");
+    }
 
     #[test]
     fn x86_64_pages_offer_the_runtime_lanes_and_map_saved_routes_onto_them() {

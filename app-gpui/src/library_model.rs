@@ -524,6 +524,12 @@ pub fn playtime_label(minutes: u64) -> Option<String> {
 pub const PIPELINE_OPTIONS: [(&str, &str); 5] = crate::variant::X86_64_PIPELINE_OPTIONS;
 
 pub fn pipeline_label(id: &str) -> String {
+    // the Linux engine lane is LinuxHost's now: a game saved on it reads as Mullion, what it runs under LinuxHost
+    let id = if id == crate::variant::LINUX_ENGINE_OPTION.0 {
+        "dxmt"
+    } else {
+        id
+    };
     if crate::variant::is_fex() {
         return crate::variant::fex_pipeline_label(id)
             .unwrap_or("Auto")
@@ -1123,5 +1129,25 @@ mod tests {
             game_pipeline_options_for(&g, false).len(),
             PIPELINE_OPTIONS.len()
         );
+    }
+    #[test]
+    fn an_epic_game_on_the_linux_engine_keeps_that_lane() {
+        let mut epic = game(
+            json!({"appid":3,"name":"Rocket League","source":"epic","preferred_pipeline":"linux_engine"}),
+        );
+        let mut options: Vec<(String, String)> = crate::variant::FEX_PIPELINE_OPTIONS
+            .iter()
+            .map(|(id, label)| ((*id).to_owned(), (*label).to_owned()))
+            .collect();
+        options.push(("linux_engine".into(), "Linux engine (anti-cheat)".into()));
+        epic.deck_engine_options = Some(options);
+        assert!(
+            game_pipeline_options_for(&epic, true)
+                .iter()
+                .any(|(id, label)| id == "linux_engine" && label == "Linux engine (anti-cheat)")
+        );
+        assert_eq!(effective_pipeline_for(&epic, true), "linux_engine");
+        // LinuxHost runs every lane on the engine: a game saved on the old lane reads as Mullion
+        assert_eq!(pipeline_label("linux_engine"), pipeline_label("dxmt"));
     }
 }

@@ -7,6 +7,29 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 static FEX: AtomicBool = AtomicBool::new(false);
 static APP_FEX: AtomicBool = AtomicBool::new(false);
+static LINUXHOST: AtomicBool = AtomicBool::new(false);
+static LINUXHOST_AVAILABLE: AtomicBool = AtomicBool::new(false);
+
+/// LinuxHost, the toggle's third place: on the FEX runtime, every launch goes to MetalSharp Wine's Linux engine
+/// (`wine -linuxhost`). The backend reports it as `linuxhost` in `GET /status`.
+pub fn is_linuxhost() -> bool {
+    is_fex() && LINUXHOST.load(Ordering::Relaxed)
+}
+
+/// Whether the installed MetalSharp Wine carries the Linux engine (`linuxhost_available` in `GET /status`).
+pub fn linuxhost_available() -> bool {
+    LINUXHOST_AVAILABLE.load(Ordering::Relaxed)
+}
+
+/// Records LinuxHost from a reply that has it (`/status`, `/runtime/state`, `/runtime/linuxhost`).
+pub fn set_linuxhost_from_reply(reply: &Value) {
+    if let Some(on) = reply.get("linuxhost").and_then(Value::as_bool) {
+        LINUXHOST.store(on, Ordering::Relaxed);
+    }
+    if let Some(available) = reply.get("linuxhost_available").and_then(Value::as_bool) {
+        LINUXHOST_AVAILABLE.store(available, Ordering::Relaxed);
+    }
+}
 
 /// True when the active Wine runtime is MetalSharp Wine (Arm64, FEX). A MetalSharp.app of either
 /// build can run either runtime (the FEX | x86_64 toggle), so this follows the user's choice.
@@ -33,6 +56,7 @@ pub fn app_name() -> &'static str {
 /// reply. A reply without them (an older backend) is the regular build, whose runtime is its own.
 /// Returns whether the active runtime changed, so lane lists built for the old one get rebuilt.
 pub fn set_from_reply(reply: &Value) -> bool {
+    set_linuxhost_from_reply(reply);
     store_reply(&FEX, &APP_FEX, reply)
 }
 
@@ -145,6 +169,11 @@ pub fn x86_64_options(
         .filter(|(id, _)| seen.insert(id.clone()))
         .collect()
 }
+
+/// The Linux engine's lane: MetalSharp Wine's second runtime, a Wine built for x86-64 Linux run in native macOS
+/// processes, for games whose anti-cheat supports Linux (Easy Anti-Cheat in Rocket League). Epic games offer it on the
+/// FEX build while the backend reports the engine installed (`linuxEngine` in `/sharp-library/epic/status`).
+pub const LINUX_ENGINE_OPTION: (&str, &str) = ("linux_engine", "Linux engine (anti-cheat)");
 
 /// FEX keeps the Sharp tools' D3DMetal flow: Apple's Game Porting Toolkit in its own prefix,
 /// through Rosetta. These name it so.

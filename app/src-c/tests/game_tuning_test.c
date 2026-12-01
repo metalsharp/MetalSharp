@@ -28,6 +28,16 @@ void ms_process_watch_game_priority(const char* home, const char* executable) {
     g_watch_calls++;
     snprintf(g_watched, sizeof(g_watched), "%s", executable);
 }
+/* The runtime, as wine_runtime.c tells it: whether it is FEX with a Linux engine, which the EAC switch needs. */
+static bool g_linux_engine;
+bool ms_wine_is_fex(void) {
+    return g_linux_engine;
+}
+bool ms_wine_linuxhost_available(const char* home) {
+    (void)home;
+    return g_linux_engine;
+}
+
 void ms_log_event(const char* home, const char* message) {
     (void)home;
     (void)message;
@@ -451,6 +461,47 @@ static void test_prefix_retina(const char* home) {
     (void)unlink(log);
 }
 
+/* The EAC switch: saved only where the runtime has a Linux engine, and then the child's launch goes there
+ * (MS_LINUXHOST), a Steam game's under the Steam bridge (its app id and the Steam prefix). */
+static void test_eac(const char* home) {
+    int status = 0;
+    char* out;
+    char prefix[PATH_MAX];
+    const char* on = "{\"provider\":\"steam\",\"id\":\"1245620\",\"eac\":true}";
+    const char* off = "{\"provider\":\"steam\",\"id\":\"1245620\",\"eac\":false}";
+    g_linux_engine = false;
+    out = ms_game_tuning_save_json(home, on, strlen(on), &status);
+    assert(status == 400 && strstr(out, "Linux engine"));
+    free(out);
+    assert(!ms_game_tuning_eac(home, "steam", "1245620"));
+    g_linux_engine = true;
+    out = ms_game_tuning_save_json(home, on, strlen(on), &status);
+    assert(status == 200 && strstr(out, "\"eac\":true"));
+    free(out);
+    assert(ms_game_tuning_eac(home, "steam", "1245620"));
+    unsetenv("MS_LINUXHOST");
+    unsetenv("LINUXHOST_STEAM_APPID");
+    ms_game_tuning_apply_child(home, "steam", "1245620");
+    snprintf(prefix, sizeof(prefix), "%s/prefix-steam", home);
+    assert(getenv("MS_LINUXHOST") && !strcmp(getenv("MS_LINUXHOST"), "1"));
+    assert(getenv("LINUXHOST_EAC") && !strcmp(getenv("LINUXHOST_STEAM_APPID"), "1245620") &&
+           !strcmp(getenv("LINUXHOST_STEAM_PREFIX"), prefix));
+    /* a runtime without the engine (the x86_64 one): the saved switch does nothing */
+    g_linux_engine = false;
+    unsetenv("MS_LINUXHOST");
+    assert(!ms_game_tuning_eac(home, "steam", "1245620"));
+    ms_game_tuning_apply_child(home, "steam", "1245620");
+    assert(!getenv("MS_LINUXHOST"));
+    g_linux_engine = true;
+    out = ms_game_tuning_save_json(home, off, strlen(off), &status);
+    assert(status == 200 && strstr(out, "\"eac\":false") && !ms_game_tuning_eac(home, "steam", "1245620"));
+    free(out);
+    unsetenv("LINUXHOST_EAC");
+    unsetenv("LINUXHOST_STEAM_APPID");
+    unsetenv("LINUXHOST_STEAM_PREFIX");
+    g_linux_engine = false;
+}
+
 int main(int argc, char** argv) {
     char temporary[] = "/tmp/metalsharp-game-tuning-test-XXXXXX";
     const char* home = argc > 1 ? argv[1] : mkdtemp(temporary);
@@ -463,6 +514,7 @@ int main(int argc, char** argv) {
     test_routes_and_launch(home);
     test_renderers_and_hud(home);
     test_prefix_retina(home);
+    test_eac(home);
     printf("game tuning tests passed\n");
     return 0;
 }

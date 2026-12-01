@@ -1,5 +1,5 @@
 # MetalSharp Architecture
-**Updated:** 2026-10-28
+**Updated:** 2026-11-29
 
 How MetalSharp launches games, what it installs, and where state lives. Build instructions are in [development.md](development.md) and [building-wine.md](building-wine.md).
 
@@ -141,7 +141,7 @@ The updater (`app/updater/update.sh`) tells the builds apart by the DMG name (`F
 ├── prefix-ubisoft/               Ubisoft Connect prefix
 ├── bottles/
 │   ├── steam_<appid>/bottle.json readiness record pointing at prefix-steam
-│   ├── epic_<appName>/prefix     per-title Epic prefix + manifest
+│   ├── epic_<appName>/prefix     per-title Epic prefix + manifest (linux-engine/prefix: the Linux engine lane's)
 │   ├── gog-prefix/prefix         shared GOG prefix
 │   └── <id>/prefix               Sharp Library installer/app bottles
 ├── compatdata/<appid>/           metalsharp-compatdata.json, logs/launch-<ts>.log, assets/
@@ -199,7 +199,7 @@ The installer classifier detects known launchers before generic .NET/WebView/MSI
 | Store | How it works | Backend routes |
 |---|---|---|
 | Ubisoft Connect | Installer from `https://ubi.li/4vxt9` into `prefix-ubisoft` with D3DMetal + Steam's CEF args; the Ubisoft library location (`library_locations.c`) maps to `Y:`, or without one the writable external volume with the most free space. Games are found from the prefix registry; artwork falls back Ubisoft -> SteamGridDB -> extracted icon. Per-game routes; Mono/FNA and Steam Emu hidden. | `GET /ubisoft/status`, `/ubisoft/library`; `POST /ubisoft/launch`, `/stop`, `/launch-game`, `/save-pipeline` |
-| Epic | [Legendary](https://github.com/legendary-gl/legendary) 0.21.0 (arm64, size/hash-verified) out of process. Each title needs **Initialize Bottle**; mouse mode **No Recenter** (default) or **Mouse Auto**. Optional TheGamesDB key supplies missing artwork. | `GET /sharp-library/epic/{status,games,running,thegamesdb-api-key}`; `POST` `install-tool`, `auth`, `thegamesdb-api-key`, `logout`, `sync`, `install`, `progress`, `cancel`, `initialize`, `play`, `stop`, `stop-all`, `uninstall` |
+| Epic | [Legendary](https://github.com/legendary-gl/legendary) 0.21.0 (arm64, size/hash-verified) out of process. Each title needs **Initialize Bottle**; mouse mode **No Recenter** (default) or **Mouse Auto**. Optional TheGamesDB key supplies missing artwork. On the Arm64 FEX build, with the Linux engine there (MetalSharp Wine's own, `runtime/MetalSharp-Wine.app/Contents/MacOS/wine-linuxhost`, or else the separately installed `~/.metalsharp/linux-engine/runtime/bin/metalsharp-linux-engine`; reported as `linuxEngine` in `status`), a title can take the **Linux engine (anti-cheat)** lane (`linux_engine`): legendary starts it with the engine as its Wine and the bottle's own Linux prefix (`epic_<appName>/linux-engine/prefix`), with none of MetalSharp Wine's launch steps; Stop ends its process group. | `GET /sharp-library/epic/{status,games,running,thegamesdb-api-key}`; `POST` `install-tool`, `auth`, `thegamesdb-api-key`, `logout`, `sync`, `install`, `progress`, `cancel`, `initialize`, `play`, `stop`, `stop-all`, `uninstall` |
 | GOG | Shared `bottles/gog-prefix`; Stop runs `wineserver -k` on it, so it stops every GOG game. | |
 | Game Jolt | Its own sidebar page. Games are downloaded in the embedded Game Jolt browser (back, forward, reload, zoom), which **Browse Game Jolt** opens over the whole page and extracted into the Game Jolt folder; each gets its card and hero art from its Game Jolt page (`.metalsharp/gamejolt-{card,hero}.*` in its folder, reported as `cover_path` and `hero_path`). Isolated process groups; the runtime's lanes (x86_64: D3DMetal, VKD3D / DXVK, Mullion, OpenGL; FEX: Mullion, VKD3D / DXVK, OpenGL). | `GET /gamejolt`, `/gamejolt/storage`, `/gamejolt/running`, `/gamejolt/cover`; `POST /gamejolt/sync`, `/storage`, `/engine`, `/name`, `/launch`, `/stop`, `/stop-all`, `/status`, `/uninstall` |
 
