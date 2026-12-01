@@ -1,0 +1,16 @@
+voile-lkd includes or derives from the following third-party works. Their licenses apply to those
+parts; everything else is licensed under the GNU General Public License v3.0 (see LICENSE).
+
+- lkd/: see lkd/NOTICE and the NOTICE files of its modules (HyperLinux, Apache-2.0; Linux uapi
+  headers, GPL-2.0 WITH Linux-syscall-note, as numeric ABI facts only; FEX-Emu, MIT).
+- fex/ (submodule Zagrios/FEX): FEX-Emu, MIT License, Copyright FEX-Emu contributors.
+- fexdarwin/: links FEXCore (MIT). Files with an SPDX MIT header follow FEX's license.
+
+MetalSharp's changes (GPL-3.0, section 5a). This tree is voile-lkd as MetalSharp Wine carries it
+(metalsharp/MetalSharp-Wine, branch source/lkd): Zagrios/voile-lkd up to 23911c4, with changes by
+MetalSharp (Avery Felts), from 2026-11-29 on. Each is a commit of its own in this branch's history:
+- build: FEX's bundled fmt even when another is installed; FEX from MetalSharp-Wine's source/fex-darwin.
+- fexdarwin: thunk plugins (native libraries guest code calls through FEX thunks); a fresh host
+  process at each guest execve; redirects at block entries; narrower self-modifying-code restarts;
+  full code checks for chosen programs; diagnostics.
+- wsd: a covered window's frames are retired as shown, so its game keeps running.

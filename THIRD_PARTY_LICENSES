@@ -282,6 +282,42 @@ release is built from.
 - Used as: ARM64X and i386 Direct3D 10/11/12 DLLs and its Metal unix library
   in MetalSharp Wine's `lib/mullion/`.
 
+## The Linux engine (`wine -linuxhost`) — Obelisk's, by Zagrios and its contributors
+
+- Builds: Arm64 FEX build, in MetalSharp Wine's `lib/linuxhost/`. A game whose
+  EAC switch is on (Game Settings > Runtime) starts on it.
+- What it is: an x86-64 Linux Wine run in native macOS processes, for games
+  whose anti-cheat supports Linux. It is the Linux engine of Obelisk
+  (https://github.com/Zagrios/Obelisk), the work of Zagrios and Obelisk's
+  contributors, carried under their licenses:
+  - voile-lkd (https://github.com/Zagrios/voile-lkd): LKD, fexdarwin, the
+    window server and the input service. GNU General Public License v3.0. It
+    derives from HyperLinux (Apache-2.0), FEX-Emu (MIT) and the Linux uapi
+    headers (GPL-2.0 WITH Linux-syscall-note).
+  - Its FEX (https://github.com/Zagrios/FEX): FEX-Emu with the Darwin port. MIT.
+  - Neptune (https://github.com/Zagrios/neptune): UTM's Direct3D 11, DXGI and
+    Direct3D 12 driver for Windows guests, Copyright Turing Software LLC, MIT;
+    Zagrios's changes, which adapt it to Wine on the engine, are GPL-3.0. It
+    builds on Mesa, virglrenderer and libepoxy (MIT).
+  - The engine's Wine drivers (`wineobelisk.drv`, `wineobeliskaudio.drv`,
+    `nptunix`, from https://github.com/Zagrios/voile-wine): LGPL-2.1-or-later,
+    as Wine.
+  - The session launcher (`bin/launch.sh`), from Obelisk: GPL-3.0.
+  - Voile's Debian trixie root (https://github.com/Zagrios/voile): each
+    package's own license, in `usr/share/doc/*/copyright` inside it.
+- Source, with MetalSharp's changes (each marked in its branch's history):
+  https://github.com/metalsharp/MetalSharp-Wine, branches `source/lkd`,
+  `source/fex-darwin`, `source/neptune` and `source/wine`.
+- Files: `LICENSES/VOILE-LKD-GPL-3.0` (the GPL-3.0 text, for voile-lkd,
+  Zagrios's Neptune changes and the launcher), `LICENSES/VOILE-LKD-NOTICE`,
+  `LICENSES/NEPTUNE-MIT`, `LICENSES/FEX-MIT`, `LICENSES/WINE-LICENSE`.
+  MetalSharp Wine carries every license of the engine in
+  `lib/linuxhost/licenses/`, with a `NOTICE.md` that says whose work each part
+  is.
+- Notes: GPL-3.0 and AGPL-3.0 works may be conveyed together (section 13 of
+  each). Each part stays under its own license. MetalSharp's own front end and
+  Steam bridge for the engine are AGPL-3.0, in MetalSharp Wine's repository.
+
 ## VKD3D-Proton for macOS — Direct3D 12 on Vulkan
 
 - Builds: Arm64 FEX build
