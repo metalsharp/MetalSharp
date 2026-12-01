@@ -525,7 +525,11 @@ pub const PIPELINE_OPTIONS: [(&str, &str); 5] = crate::variant::X86_64_PIPELINE_
 
 pub fn pipeline_label(id: &str) -> String {
     // the Linux engine lane is LinuxHost's now: a game saved on it reads as Mullion, what it runs under LinuxHost
-    let id = if id == crate::variant::LINUX_ENGINE_OPTION.0 { "dxmt" } else { id };
+    let id = if id == crate::variant::LINUX_ENGINE_OPTION.0 {
+        "dxmt"
+    } else {
+        id
+    };
     if crate::variant::is_fex() {
         return crate::variant::fex_pipeline_label(id)
             .unwrap_or("Auto")
