@@ -1,4 +1,5 @@
 #include "metalsharp_backend/gog.h"
+#include "metalsharp_backend/curl_config.h"
 #include "metalsharp_backend/game_executable.h"
 #include "metalsharp_backend/game_tuning.h"
 #include "metalsharp_backend/json.h"
@@ -358,9 +359,25 @@ static char* fetch_gog_url(const char* home, const char* url, bool with_token, c
         snprintf(error, error_size, "GOG access token is too long");
         return NULL;
     }
-    fd = mkstemp(output_path);
+    /* the token goes to curl on its standard input, not its command line (issue 857) */
+    int config_fd = -1;
+    if (with_token) {
+        ms_curl_config config;
+        ms_curl_config_init(&config);
+        (void)ms_curl_config_add(&config, "header", header);
+        config_fd = ms_curl_config_take_fd(&config);
+        ms_curl_secret_wipe(header, sizeof(header));
+        ms_curl_secret_wipe(token, strlen(token));
+    }
     free(token);
+    if (with_token && config_fd < 0) {
+        snprintf(error, error_size, "failed to pass the GOG access token to curl");
+        return NULL;
+    }
+    fd = mkstemp(output_path);
     if (fd < 0) {
+        if (config_fd >= 0)
+            close(config_fd);
         snprintf(error, error_size, "failed to create GOG sync output");
         return NULL;
     }
@@ -368,14 +385,18 @@ static char* fetch_gog_url(const char* home, const char* url, bool with_token, c
     if (pid == 0) {
         dup2(fd, STDOUT_FILENO);
         close(fd);
-        if (with_token)
-            execlp("curl", "curl", "--fail", "--location", "--silent", "--show-error", "--header", header, url,
+        if (with_token) {
+            dup2(config_fd, STDIN_FILENO);
+            execlp("curl", "curl", "--fail", "--location", "--silent", "--show-error", "--config", "-", url,
                    (char*)NULL);
-        else
+        } else {
             execlp("curl", "curl", "--fail", "--location", "--silent", "--show-error", url, (char*)NULL);
+        }
         _exit(127);
     }
     close(fd);
+    if (config_fd >= 0)
+        close(config_fd);
     do
         waited = waitpid(pid, &status, 0);
     while (waited < 0 && errno == EINTR);
@@ -418,8 +439,8 @@ static char* gogdl_path(const char* home) {
         return strdup(explicit_path);
     char* candidates[] = {join(home, "tools/gogdl"), join(home, "runtime/gogdl")};
     for (size_t i = 0; i < sizeof(candidates) / sizeof(candidates[0]); i++) {
-        bool found = candidates[i] && access(candidates[i], X_OK) == 0 &&
-                     !(i == 0 && gogdl_wrapper_broken(home, candidates[i]));
+        bool found =
+            candidates[i] && access(candidates[i], X_OK) == 0 && !(i == 0 && gogdl_wrapper_broken(home, candidates[i]));
         if (found) {
             for (size_t j = i + 1; j < sizeof(candidates) / sizeof(candidates[0]); j++)
                 free(candidates[j]);
@@ -517,7 +538,7 @@ static bool python_new_enough(const char* python) {
 
 /* A python3 for gogdl: Homebrew's and /usr/local's first, then PATH; macOS's /usr/bin/python3 is 3.9. */
 static bool find_gogdl_python(char* path, size_t path_size) {
-    static const char* const names[] = {"python3", "python3.15", "python3.14", "python3.13",
+    static const char* const names[] = {"python3",    "python3.15", "python3.14", "python3.13",
                                         "python3.12", "python3.11", "python3.10"};
     const char* env_path = getenv("PATH");
     size_t dirs_size = 64 + (env_path ? strlen(env_path) : 0);
@@ -1798,10 +1819,9 @@ static char* mark_game_uninstalled(const char* home, const char* id) {
                     ms_json_writer_bool(&entry, false);
                 else if (!strcmp(key, "status"))
                     ms_json_writer_string(&entry, "not_installed");
-                else if (!strcmp(key, "installRoot") || !strcmp(key, "gameFolder") ||
-                         !strcmp(key, "executablePath") || !strcmp(key, "primaryExe") ||
-                         !strcmp(key, "lastLaunchPid") || !strcmp(key, "lastInstallPid") ||
-                         !strcmp(key, "diskSizeBytes"))
+                else if (!strcmp(key, "installRoot") || !strcmp(key, "gameFolder") || !strcmp(key, "executablePath") ||
+                         !strcmp(key, "primaryExe") || !strcmp(key, "lastLaunchPid") ||
+                         !strcmp(key, "lastInstallPid") || !strcmp(key, "diskSizeBytes"))
                     ms_json_writer_null(&entry);
                 else {
                     char* value = ms_json_stringify(ms_json_object_value_at(game, k));
