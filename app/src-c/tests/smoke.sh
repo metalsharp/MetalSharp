@@ -442,7 +442,7 @@ printf '%s' "$logs" | python3 -c '
 import json, sys
 v = json.load(sys.stdin)
 assert v["ok"] is True
-# the day's log, and the launch logs of the Windows programs launched above
+# the log of the day, and the launch logs of the Windows programs launched above
 assert len([entry for entry in v["logs"] if not entry["name"].startswith("launches/")]) == 1
 # the backend start line, then only how the Windows programs launched above ended (their launch logs, issue 834):
 # health checks on /status are not logged
