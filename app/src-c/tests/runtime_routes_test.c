@@ -1604,7 +1604,8 @@ int main(int argc, char** argv) {
                 }
                 _exit(detached < 0 ? 1 : 0);
             }
-            assert(setpgid(leader, leader) == 0 || errno == EACCES);
+            /* the leader puts itself in its own group too, and may have exited by now (ESRCH) */
+            assert(setpgid(leader, leader) == 0 || errno == EACCES || errno == ESRCH);
             assert(waitpid(leader, NULL, 0) == leader);
             struct timespec detached_startup_delay = {0, 100000000L};
             (void)nanosleep(&detached_startup_delay, NULL);
@@ -1634,7 +1635,8 @@ int main(int argc, char** argv) {
                 }
                 _exit(member < 0 ? 1 : 0);
             }
-            assert(setpgid(leader, leader) == 0 || errno == EACCES);
+            /* the leader puts itself in its own group too, and may have exited by now (ESRCH) */
+            assert(setpgid(leader, leader) == 0 || errno == EACCES || errno == ESRCH);
             ms_process_register_game(987654322U, leader);
             assert(waitpid(leader, NULL, 0) == leader);
             response = ms_process_running_json(home);

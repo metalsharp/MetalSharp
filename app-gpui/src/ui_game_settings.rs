@@ -35,7 +35,7 @@ impl GameSettingsTab {
                 "Synchronization, upscaling and the drivers the game's graphics run on."
             }
             Self::Runtime => {
-                "The Metal HUD, which executable starts, the Steam emulator and controllers."
+                "The Metal HUD, which executable starts, the Steam emulator, Easy Anti-Cheat and controllers."
             }
             Self::Advanced => {
                 "The game's own environment, DLL overrides, Windows version, CPU cores and priority."
@@ -672,6 +672,44 @@ impl MetalSharpApp {
                         if enabled {
                             this.set_steam_emu(!active, cx)
                         }
+                    })),
+                narrow,
+            ));
+        }
+        // Easy Anti-Cheat's Linux support, on MetalSharp Wine's Linux engine: the FEX runtime, with a MetalSharp Wine
+        // that carries the engine.
+        if crate::variant::is_fex()
+            && crate::variant::linuxhost_available()
+            && game.installed
+            && !game.has_native_build
+            && self.tunable(game)
+        {
+            let tuning = &self.live.tuning;
+            let enabled = tuning.loaded && !tuning.busy;
+            let eac = tuning.eac;
+            let steam = game.page() == LibraryPage::Steam;
+            rows.push(p.setting_row(
+                "EAC",
+                if steam {
+                    "For games with Easy Anti-Cheat: the game starts on MetalSharp Wine's Linux engine, where EAC's \
+                     Linux support runs, connected to the Steam client that is already open. This game only."
+                } else {
+                    "For games with Easy Anti-Cheat: the game starts on MetalSharp Wine's Linux engine, where EAC's \
+                     Linux support runs. This game only."
+                },
+                p.switch("game-setting-eac", eac)
+                    .debug_selector(|| "game-setting-eac".into())
+                    .opacity(if enabled { 1.0 } else { 0.5 })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.save_game_tuning(
+                            json!({"eac": !eac}),
+                            Some(if eac {
+                                "EAC off: the game starts on MetalSharp Wine (FEX)"
+                            } else {
+                                "EAC on: the game starts on the Linux engine"
+                            }),
+                            cx,
+                        )
                     })),
                 narrow,
             ));

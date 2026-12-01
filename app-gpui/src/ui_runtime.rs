@@ -42,6 +42,28 @@ fn runtime_long_name(variant: &str) -> &'static str {
 }
 
 impl MetalSharpApp {
+    /// LinuxHost was once the toggle's third place, for every launch; it is each game's own now (Game Settings >
+    /// Runtime > EAC). A setting left on from then is turned off (POST /runtime/linuxhost), or every game would
+    /// still start on the Linux engine with no switch to say so.
+    pub(super) fn retire_global_linuxhost(&mut self, cx: &mut Context<Self>) {
+        if !crate::variant::is_linuxhost() {
+            return;
+        }
+        live::call(
+            cx,
+            "POST",
+            "/runtime/linuxhost",
+            Some(json!({ "on": false })),
+            live::DEFAULT_TIMEOUT,
+            move |_this, reply, cx| {
+                if let Some(reply) = reply.as_ref() {
+                    crate::variant::set_linuxhost_from_reply(reply);
+                }
+                cx.notify();
+            },
+        );
+    }
+
     /// A click on the toggle: the runtimes' state, then the prompt.
     pub(super) fn request_runtime_switch(&mut self, target: &'static str, cx: &mut Context<Self>) {
         if target == crate::variant::name() || self.runtime_switch.is_some() {

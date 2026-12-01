@@ -8046,6 +8046,31 @@ static bool apply_protected_exe_swap_in(const char* dir, const protected_exe_swa
     return copy_file_path(real, stub);
 }
 
+/* The other way, for a game whose EAC switch is on (the Runtime tab): the game starts on the Linux engine through its
+ * anti-cheat's own launcher, so the stub is the launcher again, from the backup the swap kept. The backup stays, for
+ * the next launch with the switch off. */
+static bool restore_protected_exe_stub(const char* home, unsigned id) {
+    for (size_t i = 0; i < sizeof(PROTECTED_EXE_SWAPS) / sizeof(PROTECTED_EXE_SWAPS[0]); i++) {
+        const protected_exe_swap* swap = &PROTECTED_EXE_SWAPS[i];
+        char stub[PATH_MAX], backup[PATH_MAX];
+        char* game_dir;
+        bool ok = true;
+        if (swap->appid != id)
+            continue;
+        game_dir = ms_steam_game_dir(home, id);
+        if (!game_dir)
+            return false;
+        snprintf(stub, sizeof(stub), "%s%s%s/%s", game_dir, swap->subdir[0] ? "/" : "", swap->subdir, swap->stub);
+        snprintf(backup, sizeof(backup), "%s%s%s/%s", game_dir, swap->subdir[0] ? "/" : "", swap->subdir,
+                 swap->backup);
+        free(game_dir);
+        if (access(backup, R_OK) == 0 && !(access(stub, F_OK) == 0 && files_match(stub, backup)))
+            ok = copy_file_path(backup, stub);
+        return ok;
+    }
+    return true;
+}
+
 static bool apply_protected_exe_swap(const char* home, unsigned id, const char* pipeline) {
     for (size_t i = 0; i < sizeof(PROTECTED_EXE_SWAPS) / sizeof(PROTECTED_EXE_SWAPS[0]); i++) {
         const protected_exe_swap* swap = &PROTECTED_EXE_SWAPS[i];
@@ -8541,6 +8566,9 @@ static char* ms_steam_launch_game_json_internal(const char* home, const char* bo
     if (!body_id(body, len, &id))
         return err("appid required");
     snprintf(tuning_id, sizeof(tuning_id), "%u", id);
+    /* the Runtime tab's EAC switch: the game starts on the Linux engine, under the Steam bridge, so MetalSharp starts
+     * it itself (the Steam client would start it on its own Wine) */
+    bool eac = ms_game_tuning_eac(home, "steam", tuning_id);
     if (status)
         *status = 500;
     request = ms_json_parse(body ? body : "", len, je, sizeof(je));
@@ -8608,7 +8636,7 @@ static char* ms_steam_launch_game_json_internal(const char* home, const char* bo
             *status = 500;
         return err("failed to prepare Steam bottle manifest");
     }
-    if (!apply_protected_exe_swap(home, id, pipeline))
+    if (eac ? !restore_protected_exe_stub(home, id) : !apply_protected_exe_swap(home, id, pipeline))
         ms_log_event(home, "Could not replace this game's anti-cheat launcher stub with its real executable.");
     if (d3dmetal_steam_launcher_game_for(id, pipeline)) {
         char* result =
@@ -8731,7 +8759,7 @@ static char* ms_steam_launch_game_json_internal(const char* home, const char* bo
             return err("required graphics runtime DLLs are missing");
         }
     }
-    if (launches_through_steam_client(id)) {
+    if (launches_through_steam_client(id) && !eac) {
         pid_t steam_pid = 0;
         int steam_status = 500;
         char* result;
@@ -8843,7 +8871,7 @@ static char* ms_steam_launch_game_json_internal(const char* home, const char* bo
      * (Witcher 3's REDprelauncher hands off to a witcher3.exe that dies; Elden Ring's launch goes through
      * its protected-game starter), nor does Hogwarts Legacy on any lane: they start directly, with Steam
      * running for their Steam API. */
-    if (ms_wine_routes_lane(pipeline) && fex_direct_launch_game(id, pipeline)) {
+    if (ms_wine_routes_lane(pipeline) && (eac || fex_direct_launch_game(id, pipeline))) {
         char* root = ms_steam_game_dir(home, id);
         char* steam_error;
         int steam_status = 500;

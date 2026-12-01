@@ -456,7 +456,10 @@ stream=$(curl --silent --fail --unix-socket "$sock" "http://localhost/logs/strea
 printf '%s' "$stream" | python3 -c '
 import json, sys
 v = json.load(sys.stdin)
-assert v["ok"] is True and v["total"] == 1 and len(v["lines"]) == 1
+# the same lines as the log of the day: the backend start line, then how the programs launched above ended
+assert v["ok"] is True and v["total"] == len(v["lines"]) >= 1
+assert "backend started" in v["lines"][0]
+assert all("Launch ended:" in line or "Route changed from" in line for line in v["lines"][1:])
 '
 crashes=$(curl --silent --fail --unix-socket "$sock" "http://localhost/logs/crash-reports")
 printf '%s' "$crashes" | python3 -c 'import json, sys; assert json.load(sys.stdin) == {"ok": True, "reports": []}'

@@ -211,7 +211,9 @@ impl SharpPreview {
                 executable: Some(text(game, "executable"))
                     .filter(|path| !path.is_empty())
                     .map(str::to_owned),
-                engine_options: Some(sharp_engine_options()),
+                engine_options: Some(super::sharp_live::epic_engine_options(
+                    live.epic_status.as_ref(),
+                )),
                 playtime_seconds: 0,
                 last_played_at: None,
                 settings: None,

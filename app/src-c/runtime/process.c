@@ -3,6 +3,7 @@
 #define _DARWIN_C_SOURCE 1
 #endif
 #endif
+#include "metalsharp_backend/game_tuning.h"
 #include "metalsharp_backend/process.h"
 #include "metalsharp_backend/battlenet.h"
 #include "metalsharp_backend/json.h"
@@ -31,6 +32,7 @@
 #include <sys/resource.h>
 #include <sys/socket.h>
 #endif
+#include <fcntl.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -867,6 +869,8 @@ char* ms_process_running_json(const char* home) {
     return out;
 }
 
+static void end_linux_engine_sessions(const char* home);
+
 char* ms_process_kill_json(const char* home, const char* body, size_t len, int* status) {
     ms_json* r = parse_root(body, len);
     unsigned long long pid64 = 0, aid = 0;
@@ -1060,8 +1064,14 @@ char* ms_process_kill_json(const char* home, const char* body, size_t len, int* 
     }
     if (wine_fallback)
         (void)kill_non_steam_wine_executables(home, NULL);
-    if (aid)
+    if (aid) {
+        /* a game on the Linux engine (the EAC switch): its helpers, and the Steam bridge, so Steam shows it stopped */
+        char tuning_id[32];
+        snprintf(tuning_id, sizeof(tuning_id), "%llu", aid);
+        if (ms_game_tuning_eac(home, "steam", tuning_id))
+            end_linux_engine_sessions(home);
         forget((unsigned)aid);
+    }
     pthread_mutex_unlock(&g_running_mutex);
     ms_json_writer_init(&w);
     ms_json_writer_object_begin(&w);
@@ -1077,6 +1087,38 @@ char* ms_process_kill_json(const char* home, const char* body, size_t len, int* 
     return out;
 }
 
+/* What a game on MetalSharp Wine's Linux engine (the Runtime tab's EAC switch) can leave when its process group is
+ * killed: the engine's helpers, which stay if they left the group, and the Steam side of the Steam bridge, a Wine
+ * program in the Steam prefix which Steam counts as the game. Ending that one is what makes Steam show the game
+ * stopped, as its own Stop button does. */
+static void end_linux_engine_sessions(const char* home) {
+    const char* patterns[3];
+    char engine[PATH_MAX];
+    if (!home || snprintf(engine, sizeof(engine), "%s/runtime/MetalSharp-Wine.app/Contents/lib/linuxhost/", home) >=
+                     (int)sizeof(engine))
+        return;
+    patterns[0] = "steambridge.exe host [0-9]+ --once";
+    patterns[1] = engine;
+    patterns[2] = NULL;
+    for (size_t i = 0; patterns[i]; i++) {
+        pid_t child = fork();
+        if (child == 0) {
+            int null_fd = open("/dev/null", O_WRONLY);
+            if (null_fd >= 0) {
+                (void)dup2(null_fd, STDOUT_FILENO);
+                (void)dup2(null_fd, STDERR_FILENO);
+            }
+            execl("/usr/bin/pkill", "pkill", "-KILL", "-f", patterns[i], (char*)NULL);
+            _exit(127);
+        }
+        if (child > 0) {
+            int wait_status;
+            while (waitpid(child, &wait_status, 0) < 0 && errno == EINTR) {
+            }
+        }
+    }
+}
+
 char* ms_process_force_quit_json(const char* home, int* status) {
     running_game* g;
     ms_json_writer w;
@@ -1085,6 +1127,7 @@ char* ms_process_force_quit_json(const char* home, int* status) {
     wine_process_list killed_wine = {0};
     ms_steam_cancel_background_tasks();
     (void)kill_non_steam_wine_executables(home, &killed_wine);
+    end_linux_engine_sessions(home);
     pthread_mutex_lock(&g_running_mutex);
     ms_json_writer_init(&w);
     ms_json_writer_object_begin(&w);
