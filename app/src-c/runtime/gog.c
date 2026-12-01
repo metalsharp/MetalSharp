@@ -4,7 +4,9 @@
 #include "metalsharp_backend/game_tuning.h"
 #include "metalsharp_backend/json.h"
 #include "metalsharp_backend/json_writer.h"
+#include "metalsharp_backend/launch_log.h"
 #include "metalsharp_backend/library_locations.h"
+#include "metalsharp_backend/logs.h"
 #include "metalsharp_backend/setup.h"
 #include "metalsharp_backend/steam_actions.h"
 #include "metalsharp_backend/store_launcher.h"
@@ -749,6 +751,16 @@ static bool spawn_gogdl_launch(const char* home, const char* product_id, const c
     snprintf(log_path, sizeof(log_path), "%s/launch-%s-%llu.log", log_dir, product_id, (unsigned long long)time(NULL));
     if (!ms_setup_wine_wrapper_ensure(home))
         fprintf(stderr, "warning: could not update MetalSharp Wine wrapper before GOG launch\n");
+    /* The launch's own log (#834): the Mac, versions, Wine settings, the summary and how it ended; gogdl's and Wine's
+     * output stay in log_path, which it names. */
+    char launch_log[PATH_MAX] = "", launch_stamp[64] = "", launch_key[256];
+    const char* launch_route = engine && *engine ? engine : "auto";
+    snprintf(launch_key, sizeof(launch_key), "gog:%s", product_id);
+    unsigned launch_id = ms_launch_log_program_id(launch_key);
+    if (!ms_log_stamp(launch_stamp, sizeof(launch_stamp)) ||
+        !ms_launch_log_begin_program(home, launch_id, NULL, launch_route, ms_wine_is_fex() ? "fex" : "regular", prefix,
+                                     NULL, launch_log, sizeof(launch_log)))
+        launch_log[0] = '\0';
     pid = fork();
     if (pid < 0) {
         free(binary);
@@ -793,9 +805,13 @@ static bool spawn_gogdl_launch(const char* home, const char* product_id, const c
             args[count++] = (char*)override_exe;
         }
         args[count] = NULL;
+        ms_launch_log_child_summary(launch_log, launch_stamp, ms_wine_is_fex() ? "fex" : "regular", launch_id,
+                                    launch_route, override_exe ? override_exe : folder, folder, args, log_path);
         execv(binary, args);
         _exit(127);
     }
+    if (launch_log[0])
+        ms_launch_log_watch(home, launch_log, launch_id, launch_route, pid);
     *pid_out = pid;
     *log_out = strdup(log_path);
     if (*log_out)

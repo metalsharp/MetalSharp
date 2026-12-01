@@ -909,6 +909,26 @@ impl MetalSharpApp {
                 narrow,
             ),
         );
+        let display_log = crate::mullion_switches::DISPLAY_LOG.is_on(&tuning.env);
+        rows.push(
+            p.setting_row(
+                crate::mullion_switches::DISPLAY_LOG.title,
+                crate::mullion_switches::DISPLAY_LOG.hint,
+                p.switch(crate::mullion_switches::DISPLAY_LOG.id, display_log)
+                    .debug_selector(|| crate::mullion_switches::DISPLAY_LOG.id.into())
+                    .opacity(if enabled { 1.0 } else { 0.5 })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let env = crate::mullion_switches::DISPLAY_LOG
+                            .turned(&this.live.tuning.env, !display_log);
+                        this.save_game_tuning(
+                            json!({"env": env}),
+                            Some("Display log saved (it applies at the game's next start)"),
+                            cx,
+                        )
+                    })),
+                narrow,
+            ),
+        );
         rows.push(p.setting_row(
             "Mullion",
             "For Direct3D 10, 11 and 12 on the Mullion route. Each switch is a variable in the environment variables \
@@ -949,9 +969,27 @@ impl MetalSharpApp {
         let Some(game) = self.games.get(self.selected_game) else {
             return;
         };
+        let mut folders: Vec<String> = Vec::new();
+        if let Some(dir) = game.game_dir.as_deref().filter(|dir| dir.starts_with('/')) {
+            folders.push(dir.to_owned());
+        }
+        if let Some(parent) = game
+            .executable_path
+            .as_deref()
+            .filter(|exe| exe.starts_with('/'))
+            .and_then(|exe| std::path::Path::new(exe).parent())
+        {
+            folders.push(parent.to_string_lossy().into_owned());
+        }
         let facts = crate::problem_report::GameFacts {
             name: game.name.clone(),
             appid: game.appid,
+            version: self
+                .live
+                .backend_version
+                .clone()
+                .unwrap_or_else(crate::problem_report::bundle_version),
+            folders,
             source: game.source.clone().unwrap_or_default(),
             pipeline: self.live.selected_pipeline.clone(),
             env: self.live.tuning.env.clone(),

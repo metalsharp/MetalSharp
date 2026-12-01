@@ -4,6 +4,7 @@
 #include "metalsharp_backend/game_tuning.h"
 #include "metalsharp_backend/json.h"
 #include "metalsharp_backend/json_writer.h"
+#include "metalsharp_backend/launch_log.h"
 #include "metalsharp_backend/logs.h"
 #include "metalsharp_backend/steam_actions.h"
 #include "metalsharp_backend/wine_runtime.h"
@@ -1646,9 +1647,21 @@ char* ms_epic_running_json(const char* home) {
     return ms_json_writer_take(&writer);
 }
 
-/* tuning_app: the Epic game whose Game Settings the launch takes (legendary passes them to the game), or NULL. */
+/* A game launch's own log (launch_log.h, #834), whose summary names log_path for legendary's and Wine's output. */
+typedef struct {
+    const char* path;
+    const char* stamp;
+    unsigned id;
+    const char* route;
+    const char* executable;
+    const char* folder;
+} epic_launch_log;
+
+/* tuning_app: the Epic game whose Game Settings the launch takes (legendary passes them to the game), or NULL.
+ * launch: the game launch's log, or NULL. */
 static pid_t spawn_detached(const char* home, char* const argv[], const char* prefix, const char* graphics_backend,
-                            const char* working_directory, const char* log_path, const char* tuning_app) {
+                            const char* working_directory, const char* log_path, const char* tuning_app,
+                            const epic_launch_log* launch) {
     int pid_pipe[2];
     pid_t child, launched = 0;
     if (pipe(pid_pipe) != 0)
@@ -1686,6 +1699,9 @@ static pid_t spawn_detached(const char* home, char* const argv[], const char* pr
         long max_fd = sysconf(_SC_OPEN_MAX);
         for (int fd = 3; fd < (max_fd > 0 && max_fd < 65536 ? max_fd : 1024); fd++)
             close(fd);
+        if (launch && launch->path)
+            ms_launch_log_child_summary(launch->path, launch->stamp, ms_wine_is_fex() ? "fex" : "regular", launch->id,
+                                        launch->route, launch->executable, launch->folder, argv, log_path);
         execv(argv[0], argv);
         _exit(127);
     }
@@ -1727,7 +1743,7 @@ char* ms_epic_install_json(const char* home, const unsigned char* body, size_t b
     }
     char* const argv[] = {tool,          "-y", "install",    app_name,      "--platform", "Windows",
                           "--base-path", root, "--skip-sdl", "--skip-dlcs", NULL};
-    pid_t pid = spawn_detached(home, argv, NULL, NULL, NULL, log_path, NULL);
+    pid_t pid = spawn_detached(home, argv, NULL, NULL, NULL, log_path, NULL, NULL);
     if (pid <= 1) {
         result = epic_failure("could not start Epic game download");
         goto done;
@@ -2238,7 +2254,7 @@ static pid_t epic_spawn_linux_engine(const char* home, const char* app_name, con
                           (char*)(lane ? lane : ""),
                           NULL};
     pid_t pid = marker && epic_write_text_atomic(marker, EPIC_LINUX_ENGINE_LANE "\n", 0600)
-                    ? spawn_detached(home, argv, prefix, NULL, NULL, log_path, NULL)
+                    ? spawn_detached(home, argv, prefix, NULL, NULL, log_path, NULL, NULL)
                     : 0;
     if (pid > 1)
         epic_record_launch(home, app_name, pid, launch_pid_path);
@@ -2440,11 +2456,30 @@ char* ms_epic_launch_json(const char* home, const unsigned char* body, size_t bo
     if (linux_engine_marker)
         (void)unlink(linux_engine_marker);
     free(linux_engine_marker);
-    pid_t pid = spawn_detached(home, argv, prefix, pipeline, NULL, log_path, app_name);
+    /* The launch's own log (#834): the Mac, versions, Wine settings, the summary and how it ended; legendary's and
+     * Wine's output stay in log_path, which it names. */
+    char launch_path[PATH_MAX] = "", launch_stamp[64] = "", launch_key[512];
+    const char* launch_route = pipeline && pipeline[0] ? pipeline : "auto";
+    snprintf(launch_key, sizeof(launch_key), "epic:%s", app_name);
+    epic_launch_log launch = {NULL,
+                              launch_stamp,
+                              ms_launch_log_program_id(launch_key),
+                              launch_route,
+                              override_exe ? override_exe : install_path,
+                              install_path};
+    if (ms_log_stamp(launch_stamp, sizeof(launch_stamp)) &&
+        ms_launch_log_begin_program(home, launch.id, NULL, launch_route, ms_wine_is_fex() ? "fex" : "regular", prefix,
+                                    NULL, launch_path, sizeof(launch_path)))
+        launch.path = launch_path;
+    pid_t pid = spawn_detached(home, argv, prefix, pipeline, NULL, log_path, app_name, &launch);
     if (pid <= 1) {
+        if (launch.path)
+            ms_launch_log_end(home, launch.path, launch.id, launch_route, false, 0, false, 0);
         result = epic_failure("could not launch Epic game");
         goto done;
     }
+    if (launch.path)
+        ms_launch_log_watch(home, launch.path, launch.id, launch_route, pid);
     epic_record_launch(home, app_name, pid, launch_pid_path);
     result = epic_launch_response(app_name, pid, prefix, log_path);
 done:
