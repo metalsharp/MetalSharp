@@ -405,7 +405,7 @@ static pid_t spawn_sharp_detached_fixture(const char* game_dir, const char* help
             pause();
     }
     close(pid_pipe[1]);
-    assert(setpgid(launcher, launcher) == 0 || errno == EACCES);
+    assert(setpgid(launcher, launcher) == 0 || errno == EACCES || errno == ESRCH);
     assert(read(pid_pipe[0], detached_pid, sizeof(*detached_pid)) == (ssize_t)sizeof(*detached_pid));
     close(pid_pipe[0]);
     return launcher;
@@ -1530,7 +1530,7 @@ int main(int argc, char** argv) {
                 for (;;)
                     pause();
             }
-            assert(setpgid(child, child) == 0 || errno == EACCES);
+            assert(setpgid(child, child) == 0 || errno == EACCES || errno == ESRCH);
             ms_process_register_game(987654321U, child);
             snprintf(status_body, sizeof(status_body), "{\"pid\":%ld}", (long)child);
             response = ms_gamejolt_pid_status_json((const unsigned char*)status_body, strlen(status_body));
@@ -1554,7 +1554,7 @@ int main(int argc, char** argv) {
                 for (;;)
                     pause();
             }
-            assert(setpgid(child, child) == 0 || errno == EACCES);
+            assert(setpgid(child, child) == 0 || errno == EACCES || errno == ESRCH);
             ms_gamejolt_register_game_process("/tmp", "gamejolt-smoke", child, "/tmp/game.exe");
             response = ms_gamejolt_running_json();
             assert(response && strstr(response, "gamejolt-smoke"));
@@ -1676,7 +1676,7 @@ int main(int argc, char** argv) {
                 execl(wine_helper, wine_helper, "--wine-exe-probe", "Game.exe", (char*)NULL);
                 _exit(127);
             }
-            assert(setpgid(wine_game, wine_game) == 0 || errno == EACCES);
+            assert(setpgid(wine_game, wine_game) == 0 || errno == EACCES || errno == ESRCH);
             leader = fork();
             assert(leader >= 0);
             if (leader == 0)
@@ -1708,7 +1708,7 @@ int main(int argc, char** argv) {
                 execl(wine_helper, wine_helper, "--wine-exe-probe", "C:\\windows\\system32\\lsass.exe", (char*)NULL);
                 _exit(127);
             }
-            assert(setpgid(service, service) == 0 || errno == EACCES);
+            assert(setpgid(service, service) == 0 || errno == EACCES || errno == ESRCH);
             game = fork();
             assert(game >= 0);
             if (game == 0) {
@@ -1717,7 +1717,7 @@ int main(int argc, char** argv) {
                       "E:\\steamapps\\common\\Dead Cells\\deadcells_gl.exe", (char*)NULL);
                 _exit(127);
             }
-            assert(setpgid(game, game) == 0 || errno == EACCES);
+            assert(setpgid(game, game) == 0 || errno == EACCES || errno == ESRCH);
             leader = fork();
             assert(leader >= 0);
             if (leader == 0)
@@ -1757,7 +1757,7 @@ int main(int argc, char** argv) {
                 execl(wine_helper, wine_helper, "--wine-exe-probe", "UntrackedGame.exe", (char*)NULL);
                 _exit(127);
             }
-            assert(setpgid(wine_game, wine_game) == 0 || errno == EACCES);
+            assert(setpgid(wine_game, wine_game) == 0 || errno == EACCES || errno == ESRCH);
             const char* untracked_stop_body = "{\"appid\":987654324}";
             response = ms_process_kill_json(home, untracked_stop_body, strlen(untracked_stop_body), &status);
             assert(response && status == 200 && strstr(response, "\"ok\":true"));
@@ -1775,7 +1775,7 @@ int main(int argc, char** argv) {
                 execl(wine_helper, wine_helper, "--wine-exe-probe", "Game.exe", (char*)NULL);
                 _exit(127);
             }
-            assert(setpgid(wine_game, wine_game) == 0 || errno == EACCES);
+            assert(setpgid(wine_game, wine_game) == 0 || errno == EACCES || errno == ESRCH);
             response = ms_process_force_quit_json(home, &status);
             assert(response && status == 200 && strstr(response, "\"pid\"") && strstr(response, "\"appid\":0"));
             free(response);
@@ -1792,7 +1792,7 @@ int main(int argc, char** argv) {
                 execl(wine_helper, wine_helper, "--wine-exe-probe", "Steam.exe", (char*)NULL);
                 _exit(127);
             }
-            assert(setpgid(steam, steam) == 0 || errno == EACCES);
+            assert(setpgid(steam, steam) == 0 || errno == EACCES || errno == ESRCH);
             response = ms_process_force_kill_json(home, &status);
             assert(response && status == 200 && strstr(response, "\"terminated_count\":0"));
             free(response);
