@@ -71,6 +71,8 @@ The game shows as running in Steam, and Steam's Stop button, MetalSharp's, and C
 - It only helps games whose anti-cheat has a Linux version. A game without one (Fortnite) is still refused by its anti-cheat.
 - After force-quitting a game, wait a minute before starting it again: some games' servers refuse the new session until the old one has timed out.
 
+**Disclaimer;** Metalsharp takes no responsibility for accounts banned by turning on EAC support. Use at your own discretion. 
+
 ## Requirements
 
 **_For x86_64 Version Under Rosetta:_**
