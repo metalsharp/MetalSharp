@@ -219,6 +219,8 @@ pub(super) struct GameTuning {
     pub opengl_renderer: String,
     /// "moltenvk" or "kosmickrisp" (SharpVK_Switch)
     pub vulkan_renderer: String,
+    /// Easy Anti-Cheat: the game starts on MetalSharp Wine's Linux engine (a Steam game under the Steam bridge)
+    pub eac: bool,
     pub busy: bool,
 }
 
@@ -248,6 +250,7 @@ impl GameTuning {
             retina: or_default(text("retina"), "default"),
             opengl_renderer: or_default(text("openglRenderer"), "winemetalgl"),
             vulkan_renderer: or_default(text("vulkanRenderer"), "moltenvk"),
+            eac: value.get("eac").and_then(Value::as_bool) == Some(true),
             busy: false,
         }
     }
@@ -756,6 +759,7 @@ impl MetalSharpApp {
     /// reply, so `set_from_reply` alone saw no change and the lists stayed the old runtime's (#835).
     fn apply_backend_variant(&mut self, status: &Value, cx: &mut Context<Self>) {
         crate::variant::set_from_reply(status);
+        self.retire_global_linuxhost(cx);
         if !runtime_lists_stale(&mut self.live.lists_fex, crate::variant::is_fex()) {
             return;
         }

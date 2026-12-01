@@ -1,6 +1,4 @@
-//! x86_64 | FEX | LinuxHost: the Wine runtime toggle at the top of every library page. LinuxHost is the FEX
-//! runtime with every launch on MetalSharp Wine's Linux engine (`wine -linuxhost`), for games whose anti-cheat
-//! supports Linux: choosing it switches to FEX first when x86_64 is active, then turns it on. A MetalSharp.app of either
+//! FEX | x86_64: the Wine runtime toggle at the top of every library page. A MetalSharp.app of either
 //! build runs either runtime: MetalSharp Wine (Arm64, x86 code through FEX) or the x86_64 Wine under
 //! Rosetta. Switching to one that isn't set up asks first, downloads it when this MetalSharp.app does
 //! not carry it, and runs its setup; prefixes (Steam's, launchers', games') are shared, so a Steam set up
@@ -32,11 +30,7 @@ pub(super) struct RuntimeSwitch {
 }
 
 pub(super) fn runtime_label(variant: &str) -> &'static str {
-    match variant {
-        "fex" => "FEX",
-        "linuxhost" => "LinuxHost",
-        _ => "x86_64",
-    }
+    if variant == "fex" { "FEX" } else { "x86_64" }
 }
 
 fn runtime_long_name(variant: &str) -> &'static str {
@@ -48,64 +42,31 @@ fn runtime_long_name(variant: &str) -> &'static str {
 }
 
 impl MetalSharpApp {
-    /// LinuxHost on or off (POST /runtime/linuxhost): the facade reads it at each launch, so nothing restarts.
-    pub(super) fn set_linuxhost(&mut self, on: bool, cx: &mut Context<Self>) {
+    /// LinuxHost was once the toggle's third place, for every launch; it is each game's own now (Game Settings >
+    /// Runtime > EAC). A setting left on from then is turned off (POST /runtime/linuxhost), or every game would
+    /// still start on the Linux engine with no switch to say so.
+    pub(super) fn retire_global_linuxhost(&mut self, cx: &mut Context<Self>) {
+        if !crate::variant::is_linuxhost() {
+            return;
+        }
         live::call(
             cx,
             "POST",
             "/runtime/linuxhost",
-            Some(json!({ "on": on })),
+            Some(json!({ "on": false })),
             live::DEFAULT_TIMEOUT,
             move |_this, reply, cx| {
                 if let Some(reply) = reply.as_ref() {
                     crate::variant::set_linuxhost_from_reply(reply);
-                }
-                if !reply.as_ref().is_some_and(is_ok) {
-                    toast::error(
-                        cx,
-                        error_text(reply.as_ref()).unwrap_or_else(|| "Could not change LinuxHost".into()),
-                    );
-                } else if on {
-                    toast::success(cx, "LinuxHost: games start on MetalSharp Wine's Linux engine");
-                } else {
-                    toast::success(cx, "LinuxHost off: games start on MetalSharp Wine (FEX)");
                 }
                 cx.notify();
             },
         );
     }
 
-    /// A click on the toggle: the runtimes' state, then the prompt. LinuxHost and FEX are one runtime, so going
-    /// between them only changes the setting.
+    /// A click on the toggle: the runtimes' state, then the prompt.
     pub(super) fn request_runtime_switch(&mut self, target: &'static str, cx: &mut Context<Self>) {
-        if self.runtime_switch.is_some() {
-            return;
-        }
-        let linuxhost = crate::variant::is_linuxhost();
-        if target == "linuxhost" {
-            if linuxhost {
-                return;
-            }
-            if !crate::variant::linuxhost_available() {
-                toast::error(cx, "This MetalSharp Wine has no Linux engine: install a MetalSharp Wine with LinuxHost");
-                return;
-            }
-            if crate::variant::is_fex() {
-                self.set_linuxhost(true, cx);
-                return;
-            }
-            // x86_64 first goes to FEX; LinuxHost turns on after the switch
-            self.linuxhost_after_switch = true;
-            self.request_runtime_switch("fex", cx);
-            return;
-        }
-        if linuxhost {
-            self.set_linuxhost(false, cx);
-            if target == "fex" {
-                return;
-            }
-        }
-        if target == crate::variant::name() {
+        if target == crate::variant::name() || self.runtime_switch.is_some() {
             return;
         }
         live::call(
@@ -281,9 +242,6 @@ impl MetalSharpApp {
                                 toast::success(cx, format!("Now on {}", runtime_long_name(target)));
                                 this.after_backend_started(cx);
                                 this.repair_vcrun(cx);
-                                if std::mem::take(&mut this.linuxhost_after_switch) && target == "fex" {
-                                    this.set_linuxhost(true, cx);
-                                }
                             }
                             Ok(()) => {
                                 // the runtime's setup, which installs it (and converts the Steam prefix where it must)
@@ -325,7 +283,6 @@ impl MetalSharpApp {
     }
 
     fn runtime_switch_failed(&mut self, error: String, cx: &mut Context<Self>) {
-        self.linuxhost_after_switch = false;
         if let Some(switch) = self.runtime_switch.as_mut() {
             switch.error = Some(error);
             switch.stage = RuntimeStage::Confirm;
@@ -333,7 +290,7 @@ impl MetalSharpApp {
         cx.notify();
     }
 
-    /// x86_64 | FEX | LinuxHost, right of the search field in the header (where Library | Collection was).
+    /// FEX | x86_64, right of the search field in the header (where Library | Collection was).
     pub(super) fn render_runtime_toggle(
         &self,
         layout: LibraryLayout,
@@ -341,8 +298,7 @@ impl MetalSharpApp {
     ) -> gpui::Div {
         let glass = self.glass();
         let (fill, border) = self.chrome();
-        // FEX and LinuxHost are one runtime: LinuxHost is lit while its setting is on
-        let active = if crate::variant::is_linuxhost() { "linuxhost" } else { crate::variant::name() };
+        let active = crate::variant::name();
         let segment = |id: &'static str, variant: &'static str| {
             let on = active == variant;
             div()
@@ -385,9 +341,8 @@ impl MetalSharpApp {
                         999.0,
                     ))
             })
-            .child(segment("runtime-toggle-x86_64", "regular"))
             .child(segment("runtime-toggle-fex", "fex"))
-            .child(segment("runtime-toggle-linuxhost", "linuxhost"))
+            .child(segment("runtime-toggle-x86_64", "regular"))
     }
 
     pub(super) fn render_runtime_prompt(
@@ -474,7 +429,6 @@ impl MetalSharpApp {
                     button("runtime-switch-cancel", "Cancel", false).on_click(cx.listener(
                         |this, _, _, cx| {
                             this.runtime_switch = None;
-                            this.linuxhost_after_switch = false;
                             cx.notify();
                         },
                     )),
@@ -550,7 +504,6 @@ impl MetalSharpApp {
                                 .is_some_and(|s| s.stage == RuntimeStage::Confirm)
                             {
                                 this.runtime_switch = None;
-                                this.linuxhost_after_switch = false;
                                 cx.notify();
                             }
                         })),
