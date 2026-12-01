@@ -1,4 +1,5 @@
 #include "metalsharp_backend/streaming.h"
+#include "metalsharp_backend/curl_config.h"
 
 #include "metalsharp_backend/json.h"
 #include "metalsharp_backend/json_writer.h"
@@ -84,26 +85,37 @@ static char* streaming_error(const char* message) {
 /* fork/exec with stdout captured into out (NUL-terminated). args is a
  * NULL-terminated argv where args[0] is the executable path. Returns true
  * when the child exited 0. */
-static bool streaming_exec_capture(char* const args[], char* out, size_t out_size) {
+/* stdin_fd: what the child reads on its standard input (a curl config with its secret options), or -1; it is
+ * closed here either way. */
+static bool streaming_exec_capture_stdin(char* const args[], int stdin_fd, char* out, size_t out_size) {
     int pipefd[2];
     pid_t pid;
     bool exited_ok = false;
-    if (pipe(pipefd) != 0)
+    if (pipe(pipefd) != 0) {
+        if (stdin_fd >= 0)
+            close(stdin_fd);
         return false;
+    }
     pid = fork();
     if (pid < 0) {
         close(pipefd[0]);
         close(pipefd[1]);
+        if (stdin_fd >= 0)
+            close(stdin_fd);
         return false;
     }
     if (pid == 0) {
         close(pipefd[0]);
         dup2(pipefd[1], STDOUT_FILENO);
         close(pipefd[1]);
+        if (stdin_fd >= 0)
+            dup2(stdin_fd, STDIN_FILENO);
         execv(args[0], args);
         _exit(127);
     }
     close(pipefd[1]);
+    if (stdin_fd >= 0)
+        close(stdin_fd);
     if (out && out_size > 0) {
         size_t used = 0;
         ssize_t got;
@@ -126,6 +138,10 @@ static bool streaming_exec_capture(char* const args[], char* out, size_t out_siz
         exited_ok = waited == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0;
     }
     return exited_ok;
+}
+
+static bool streaming_exec_capture(char* const args[], char* out, size_t out_size) {
+    return streaming_exec_capture_stdin(args, -1, out, out_size);
 }
 
 /* ------------------------------------------------------------------ */
@@ -251,28 +267,38 @@ static bool streaming_api(const char* user, const char* pass, bool post, const c
     size_t n = 0;
     char combined[8192];
     bool net_ok;
+    int config_fd;
+    ms_curl_config config;
+    /* the user and password, and the body (which carries the password when it sets one), go to curl on its
+     * standard input, not its command line (issue 857) */
     snprintf(auth_header, sizeof(auth_header), "%s:%s", user, pass);
+    ms_curl_config_init(&config);
+    (void)ms_curl_config_add(&config, "user", auth_header);
+    if (json_body)
+        (void)ms_curl_config_add(&config, "data", json_body);
+    config_fd = ms_curl_config_take_fd(&config);
+    ms_curl_secret_wipe(auth_header, sizeof(auth_header));
+    body[0] = '\0';
+    code[0] = '\0';
+    if (config_fd < 0)
+        return false;
     snprintf(code_format, sizeof(code_format), "\n%%{http_code}");
     args[n++] = (char*)"/usr/bin/curl";
     args[n++] = (char*)"-sk";
     args[n++] = (char*)"-X";
     args[n++] = (char*)(post ? "POST" : "GET");
-    args[n++] = (char*)"-u";
-    args[n++] = auth_header;
+    args[n++] = (char*)"--config";
+    args[n++] = (char*)"-";
     args[n++] = (char*)"-H";
     args[n++] = (char*)"Content-Type: application/json";
     args[n++] = (char*)"--max-time";
     args[n++] = (char*)max_time;
-    if (json_body) {
-        args[n++] = (char*)"--data";
-        args[n++] = (char*)json_body;
-    }
     args[n++] = (char*)"-w";
     args[n++] = code_format;
     args[n++] = (char*)endpoint;
     args[n] = NULL;
     combined[0] = '\0';
-    net_ok = streaming_exec_capture(args, combined, sizeof(combined));
+    net_ok = streaming_exec_capture_stdin(args, config_fd, combined, sizeof(combined));
     body[0] = '\0';
     code[0] = '\0';
     if (combined[0]) {
@@ -435,16 +461,9 @@ static void streaming_install_worker(const char* home) {
 
     streaming_write_progress(home, "downloading", NULL);
     {
-        char* curl_args[] = {(char*)"/usr/bin/curl",
-                             (char*)"-fL",
-                             (char*)"--retry",
-                             (char*)"2",
-                             (char*)"--max-time",
-                             (char*)"1200",
-                             (char*)"-o",
-                             dmg,
-                             (char*)SUNSHINE_DOWNLOAD_URL,
-                             NULL};
+        char* curl_args[] = {(char*)"/usr/bin/curl",       (char*)"-fL",  (char*)"--retry", (char*)"2",
+                             (char*)"--max-time",          (char*)"1200", (char*)"-o",      dmg,
+                             (char*)SUNSHINE_DOWNLOAD_URL, NULL};
         if (!streaming_exec_capture(curl_args, out, sizeof(out)) || !stream_file_nonempty(dmg)) {
             (void)unlink(dmg);
             streaming_write_progress(home, "error", "Could not download Sunshine — check your internet connection");

@@ -1,4 +1,5 @@
 #include "metalsharp_backend/epic.h"
+#include "metalsharp_backend/curl_config.h"
 #include "metalsharp_backend/game_executable.h"
 #include "metalsharp_backend/game_tuning.h"
 #include "metalsharp_backend/json.h"
@@ -282,8 +283,10 @@ done:
     return fd;
 }
 
+/* stdin_fd: what the child reads on its standard input (a curl config with its secret options), or -1; it is
+ * closed here either way. */
 static int epic_run_capture_internal(const char* home, char* const argv[], const char* wine_prefix, char** output,
-                                     const char* log_name, bool serialize_legendary) {
+                                     const char* log_name, bool serialize_legendary, int stdin_fd) {
     int pipe_fds[2] = {-1, -1};
     pid_t child;
     int status = 0, log_fd = -1, lock_fd = -1;
@@ -310,6 +313,8 @@ static int epic_run_capture_internal(const char* home, char* const argv[], const
         dup2(pipe_fds[1], STDOUT_FILENO);
         if (log_fd >= 0)
             dup2(log_fd, STDERR_FILENO);
+        if (stdin_fd >= 0)
+            dup2(stdin_fd, STDIN_FILENO);
         close(pipe_fds[1]);
         if (log_fd >= 0)
             close(log_fd);
@@ -318,6 +323,9 @@ static int epic_run_capture_internal(const char* home, char* const argv[], const
     }
     close(pipe_fds[1]);
     pipe_fds[1] = -1;
+    if (stdin_fd >= 0)
+        close(stdin_fd);
+    stdin_fd = -1;
     if (child < 0)
         goto fail;
     buffer = malloc(capacity);
@@ -370,6 +378,8 @@ wait_fail:
         close(lock_fd);
     return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 fail:
+    if (stdin_fd >= 0)
+        close(stdin_fd);
     if (pipe_fds[0] >= 0)
         close(pipe_fds[0]);
     if (pipe_fds[1] >= 0)
@@ -387,11 +397,16 @@ fail:
 
 static int epic_run_capture(const char* home, char* const argv[], const char* wine_prefix, char** output,
                             const char* log_name) {
-    return epic_run_capture_internal(home, argv, wine_prefix, output, log_name, true);
+    return epic_run_capture_internal(home, argv, wine_prefix, output, log_name, true, -1);
 }
 
 static int epic_run_capture_external(const char* home, char* const argv[], char** output, const char* log_name) {
-    return epic_run_capture_internal(home, argv, NULL, output, log_name, false);
+    return epic_run_capture_internal(home, argv, NULL, output, log_name, false, -1);
+}
+
+static int epic_run_capture_external_stdin(const char* home, char* const argv[], int stdin_fd, char** output,
+                                           const char* log_name) {
+    return epic_run_capture_internal(home, argv, NULL, output, log_name, false, stdin_fd);
 }
 
 static bool legendary_binary_shape(const char* path) {
@@ -1115,11 +1130,19 @@ static char* epic_thegamesdb_artwork_url(const char* home, const char* app_name,
     if (fixture && fixture[0]) {
         response_text = epic_read_text(fixture, 1024 * 1024);
     } else {
+        /* the API key goes to curl on its standard input, not its command line (issue 857) */
         char *key_arg = malloc(strlen(api_key) + 8), *name_arg = malloc(strlen(title) + 6);
-        int status;
+        int status, config_fd = -1;
         if (key_arg && name_arg) {
+            ms_curl_config config;
             sprintf(key_arg, "apikey=%s", api_key);
             sprintf(name_arg, "name=%s", title);
+            ms_curl_config_init(&config);
+            (void)ms_curl_config_add(&config, "data-urlencode", key_arg);
+            config_fd = ms_curl_config_take_fd(&config);
+            ms_curl_secret_wipe(key_arg, strlen(key_arg));
+        }
+        if (config_fd >= 0) {
             char* const argv[] = {"/usr/bin/curl",
                                   "--fail",
                                   "--location",
@@ -1138,8 +1161,8 @@ static char* epic_thegamesdb_artwork_url(const char* home, const char* app_name,
                                   "-A",
                                   "MetalSharp/" MS_BACKEND_VERSION,
                                   "--get",
-                                  "--data-urlencode",
-                                  key_arg,
+                                  "--config",
+                                  "-",
                                   "--data-urlencode",
                                   name_arg,
                                   "--data-urlencode",
@@ -1150,7 +1173,7 @@ static char* epic_thegamesdb_artwork_url(const char* home, const char* app_name,
                                   "filter[platform]=3",
                                   "https://api.thegamesdb.net/v1.1/Games/ByGameName",
                                   NULL};
-            status = epic_run_capture_external(home, argv, &response_text, "thegamesdb-artwork.log");
+            status = epic_run_capture_external_stdin(home, argv, config_fd, &response_text, "thegamesdb-artwork.log");
             if (status != 0) {
                 free(response_text);
                 response_text = NULL;
@@ -2003,7 +2026,7 @@ done:
  * com.epicgames.launcher:, and opened without the Epic entitlement (GTA V showed "Buy now"). Epic games start under
  * Wine's own start.exe, staged in the bottle under the Epic Games Launcher's name and path: start /wait /unix runs
  * the game from its folder and waits for it, so the launch is otherwise the same. */
-#define EPIC_LAUNCHER_PARENT_DIR "drive_c/Program Files (x86)/Epic Games/Launcher/Portal/Binaries/Win64"
+#define EPIC_LAUNCHER_PARENT_DIR    "drive_c/Program Files (x86)/Epic Games/Launcher/Portal/Binaries/Win64"
 #define EPIC_LAUNCHER_PARENT_MARKER "EpicGamesLauncher.metalsharp"
 
 static bool epic_copy_file_atomic(const char* source, const char* destination, mode_t mode) {
@@ -2075,8 +2098,9 @@ static bool epic_stage_launcher_parent(const char* home, const char* prefix) {
     }
     ok = source && epic_mkdir_p(dir) &&
          (access(marker, F_OK) == 0 ||
-          epic_write_text_atomic(marker, "MetalSharp staged EpicGamesLauncher.exe (Wine's start.exe) as the parent "
-                                         "of this bottle's Epic games.\n",
+          epic_write_text_atomic(marker,
+                                 "MetalSharp staged EpicGamesLauncher.exe (Wine's start.exe) as the parent "
+                                 "of this bottle's Epic games.\n",
                                  0644)) &&
          epic_copy_file_atomic(source, target, 0755);
 done:

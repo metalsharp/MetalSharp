@@ -1,6 +1,7 @@
 #include "metalsharp_backend/steam.h"
 
 #include "metalsharp_backend/config.h"
+#include "metalsharp_backend/curl_config.h"
 #include "metalsharp_backend/json.h"
 #include "metalsharp_backend/json_writer.h"
 #include "metalsharp_backend/local_socket.h"
@@ -1082,49 +1083,73 @@ static bool steam_query_value_safe(const char* value) {
 }
 
 static char* fetch_owned_games_json(const char* key, const char* steam_id) {
-    char command[1024];
-    FILE* pipe;
+    char url[512];
     char* output;
     size_t length = 0, capacity = 65536;
-    int status;
+    int status, pipe_fds[2], config_fd;
+    pid_t child, waited;
+    ms_curl_config config;
     if (!steam_query_value_safe(key) || !steam_query_value_safe(steam_id))
         return NULL;
-    snprintf(command, sizeof(command),
-             "curl -sL -m 15 "
-             "'https://api.steampowered.com/IPlayerService/GetOwnedGames/v0001/"
-             "?key=%s&steamid=%s&include_appinfo=1&include_played_free_games=1&format=json'",
+    /* the URL carries the API key: curl reads it from its standard input, not its command line (issue 857) */
+    snprintf(url, sizeof(url),
+             "https://api.steampowered.com/IPlayerService/GetOwnedGames/v0001/"
+             "?key=%s&steamid=%s&include_appinfo=1&include_played_free_games=1&format=json",
              key, steam_id);
-    pipe = popen(command, "r");
-    if (!pipe)
+    ms_curl_config_init(&config);
+    (void)ms_curl_config_add(&config, "url", url);
+    config_fd = ms_curl_config_take_fd(&config);
+    ms_curl_secret_wipe(url, sizeof(url));
+    if (config_fd < 0)
         return NULL;
-    output = malloc(capacity);
-    if (!output) {
-        (void)pclose(pipe);
+    if (pipe(pipe_fds) != 0) {
+        close(config_fd);
         return NULL;
     }
-    while (length + 1 < capacity) {
-        size_t read_count = fread(output + length, 1, capacity - length - 1, pipe);
-        length += read_count;
-        if (read_count == 0)
+    child = fork();
+    if (child == 0) {
+        dup2(config_fd, STDIN_FILENO);
+        dup2(pipe_fds[1], STDOUT_FILENO);
+        close(pipe_fds[0]);
+        close(pipe_fds[1]);
+        execl("/usr/bin/curl", "curl", "-sL", "-m", "15", "--config", "-", (char*)NULL);
+        _exit(127);
+    }
+    close(config_fd);
+    close(pipe_fds[1]);
+    if (child < 0) {
+        close(pipe_fds[0]);
+        return NULL;
+    }
+    output = malloc(capacity);
+    while (output && length + 1 < capacity) {
+        ssize_t read_count = read(pipe_fds[0], output + length, capacity - length - 1);
+        if (read_count < 0 && errno == EINTR)
+            continue;
+        if (read_count <= 0)
             break;
+        length += (size_t)read_count;
         if (length + 1 == capacity) {
             char* resized;
             capacity *= 2;
             resized = realloc(output, capacity);
             if (!resized) {
                 free(output);
-                (void)pclose(pipe);
-                return NULL;
+                output = NULL;
+                break;
             }
             output = resized;
         }
     }
-    status = pclose(pipe);
-    if (status != 0) {
+    close(pipe_fds[0]);
+    do
+        waited = waitpid(child, &status, 0);
+    while (waited < 0 && errno == EINTR);
+    if (!output || waited != child || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
         free(output);
         return NULL;
     }
-    output[length] = '\0';
+    output[length] = 0;
     return output;
 }
 
