@@ -14,7 +14,7 @@ MetalSharp 1.8.0 runs on [MetalSharp Wine 11.12](https://github.com/metalsharp/M
 
 ### Changed
 
-- **MetalSharp Wine 11.0 → 11.12** — both builds carry and download [MetalSharp Wine 11.12](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v11.12) (`MS_WINE_RELEASE_VERSION`, and Release CI's `METALSHARP_WINE_TAG`). On the FEX runtime: the Linux engine behind the EAC switch, Counter-Strike 2 no longer crashing 25 to 45 seconds in, and Phantom Blade Zero no longer hanging at startup. On both: a crash on a GStreamer, CoreAudio or Metal thread is reported as what it was, Blade & Sorcery's shoreline renders whole (Mullion `a5469d53`), WineMetalGL 4.2.0, and smoother SteamVR games (MetalVR `2c1aecf9`). The FEX runtime is larger with the Linux engine in it: allow about 8 GB.
+- **MetalSharp Wine 11.0 → 11.12** — both builds carry and download [MetalSharp Wine 11.12](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v11.12) (`MS_WINE_RELEASE_VERSION`, and Release CI's `METALSHARP_WINE_TAG`). On the FEX runtime: the Linux engine behind the EAC switch, Counter-Strike 2 no longer crashing 25 to 45 seconds in, and Phantom Blade Zero no longer hanging at startup. On both: a crash on a GStreamer, CoreAudio or Metal thread is reported as what it was, Blade & Sorcery's shoreline renders whole (Mullion `a5469d53`), WineMetalGL 4.2.0, and smoother SteamVR games (MetalVR `2c1aecf9`). The FEX runtime carries the Linux engine now: allow about 6 GB.
 
 ### Fixed
 

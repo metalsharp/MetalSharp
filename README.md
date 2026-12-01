@@ -81,7 +81,7 @@ The game shows as running in Steam, and Steam's Stop button, MetalSharp's, and C
 **_For Arm64 Version with FEX (MetalSharp Wine 11.12):_**
 
 - Apple Silicon Mac M1-M5, MacOS 26.4+
-- About ~8 GB Free Space (Extra Prefixes, or 'Bottles' Take up More Space.
+- About ~6 GB Free Space (Extra Prefixes, or 'Bottles' Take up More Space.
 
 ## Links / Docs
 
