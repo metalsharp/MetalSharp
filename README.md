@@ -6,7 +6,7 @@
 
 </p>
 
-<a href="https://github.com/metalsharp/MetalSharp/releases/tag/v1.7.0"><img src="https://img.shields.io/github/v/release/metalsharp/MetalSharp?filter=v1.7.0&style=for-the-badge" alt="Release"></a>
+<a href="https://github.com/metalsharp/MetalSharp/releases/tag/v1.8.0"><img src="https://img.shields.io/github/v/release/metalsharp/MetalSharp?filter=v1.8.0&style=for-the-badge" alt="Release"></a>
 <a href="https://github.com/metalsharp/MetalSharp/releases"><img src="https://img.shields.io/github/downloads/metalsharp/MetalSharp/total?style=for-the-badge" alt="Downloads"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-purple.svg?style=for-the-badge" alt="License"></a>
 <a href="https://discord.gg/H3YrTQ9ZJU"><img src="https://img.shields.io/badge/Discord-Join%20Chat-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
@@ -24,7 +24,7 @@
 
 ## Quick start: 
 
-MetalSharp 1.7.0 ships two different runtimes, both [MetalSharp Wine 11.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v11.0) and both using the same graphics engines; 
+MetalSharp 1.8.0 ships two different runtimes, both [MetalSharp Wine 11.12](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v11.12) and both using the same graphics engines; 
 
 - X86_64 Wine 11.22 under Rosetta 2, for MacOS 15+
 - Arm64/Arm64EC Wine 11.22 with FEX, for MacOS 26.4+
@@ -55,6 +55,21 @@ Download your preferred DMG, and run it. Move MetalSharp into the applications f
 | **_Per-Game Settings_** | Select Launch Method, MetalHUD Options, x87 Acceleration, Frame-rate Limits, And More  |
 | **_VR Support_** | Launch Games With SteamVR For Oculus CV1/S, PSVR2, Quest 2/3/3s/Pro, Valve Index, and HTC Vive | 
 | **_Game Streaming_** | Streams games to a phone or tablet with Sunshine + Moonlight |
+| **_Easy Anti-Cheat Games_** | Runs Games Whose Anti-Cheat Supports Linux, With The Anti-Cheat On, Through MetalSharp Wine's Linux Engine. FEX Version Only |
+
+## Easy Anti-Cheat Games
+
+Some games refuse to run, or to go online, because their anti-cheat doesn't work under Wine on macOS. The FEX version can run such a game on MetalSharp Wine's Linux engine instead, where the anti-cheat takes the path it takes on Linux. ELDEN RING runs this way with Easy Anti-Cheat and goes online, Rocket League starts with it enabled, and Fall Guys plays.
+
+1. Use the FEX version (the Arm64 DMG with FEX).
+2. For a Steam game, start Steam from MetalSharp as usual and stay signed in. It is the normal Windows Steam; the game uses it.
+3. Open the game's **Game Settings > Runtime** and turn on **EAC**.
+4. Press Play. The first launch sets the Linux engine up, which takes a minute or two.
+
+The game shows as running in Steam, and Steam's Stop button, MetalSharp's, and Cmd+Opt+Q all end it. Saves are shared with the game's normal prefix. Turn EAC off again to run the game the usual way.
+
+- It only helps games whose anti-cheat has a Linux version. A game without one (Fortnite) is still refused by its anti-cheat.
+- After force-quitting a game, wait a minute before starting it again: some games' servers refuse the new session until the old one has timed out.
 
 ## Requirements
 
@@ -63,10 +78,10 @@ Download your preferred DMG, and run it. Move MetalSharp into the applications f
 - Apple Silicon Mac M1-M5, MacOS 15+
 - About ~4 GB Free Space (Extra Prefixes, or 'Bottles' Take up More Space. 
 
-**_For Arm64 Version with FEX (MetalSharp Wine 11.0):_**
+**_For Arm64 Version with FEX (MetalSharp Wine 11.12):_**
 
 - Apple Silicon Mac M1-M5, MacOS 26.4+
-- About ~4 GB Free Space (Extra Prefixes, or 'Bottles' Take up More Space.
+- About ~8 GB Free Space (Extra Prefixes, or 'Bottles' Take up More Space.
 
 ## Links / Docs
 
