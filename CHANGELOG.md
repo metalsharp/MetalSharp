@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Epic Games runs on the Epic Games Launcher** — the Epic Games page now installs and runs the Windows Epic Games Launcher (**Install Epic Games** / **Run Epic Games**) instead of the Legendary client. Like Steam, the x86_64 and Arm64 FEX runtimes create and share one prefix (`prefix-epiclauncher`). **Install Epic Games** asks which drive games go on, maps it as `Y:` and makes it the launcher's default install folder, so games can install to an external drive. On the Arm64 FEX build a game's **EAC** switch runs the launcher and game on the Linux engine in a twin prefix that shares the main prefix's saves and installed games.
+
+### Removed
+
+- **Legendary and TheGamesDB** — the Legendary-based Epic library (sign-in, sync, per-game bottles and the `/sharp-library/epic/*` routes) and the TheGamesDB artwork key it used are gone. Uninstalling Epic Games also removes what the Legendary page left in `~/.metalsharp`.
+
 ## v1.8.0 — 2026-12-01
 
 MetalSharp 1.8.0 runs on [MetalSharp Wine 11.12](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v11.12) on both runtimes. On the FEX runtime, games with Easy Anti-Cheat can run with the anti-cheat on: a game's **EAC** switch (Game Settings > Runtime) runs it on MetalSharp Wine's Linux engine. ELDEN RING goes online this way, Rocket League starts with Easy Anti-Cheat enabled, and Fall Guys plays. Counter-Strike 2 no longer crashes half a minute in, and Phantom Blade Zero no longer hangs at startup. Windows programs, the Steam client and store launchers get launch logs of their own, and Report a problem finds every game's logs.

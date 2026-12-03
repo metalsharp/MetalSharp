@@ -207,12 +207,6 @@ impl LibGame {
                     serde_json::json!({"productId": self.external_id, "executablePath": path}),
                 );
             }
-            LibraryPage::Epic => {
-                return (
-                    "/sharp-library/epic/save-executable".into(),
-                    serde_json::json!({"appName": self.external_id, "executablePath": path}),
-                );
-            }
             _ => {}
         }
         match self.launcher_route() {
@@ -239,7 +233,6 @@ impl LibGame {
                 (route, id.clone())
             }
             LibraryPage::Gog => ("gog", self.external_id.clone()),
-            LibraryPage::Epic => ("epic", self.external_id.clone()),
             LibraryPage::WindowsPrograms => ("windows", self.external_id.clone()),
             LibraryPage::GameJolt => ("gamejolt", self.external_id.clone()),
             LibraryPage::Logs => return None,
@@ -255,14 +248,13 @@ impl LibGame {
         let id = |id: &Option<String>| id.clone().filter(|id| !id.is_empty());
         match self.page() {
             LibraryPage::Steam => (self.appid > 0).then(|| ("steam", self.appid.to_string())),
-            // The backend's standalone apps don't start games through the Epic Games Launcher yet.
-            LibraryPage::EpicLauncher => None,
             LibraryPage::Ubisoft | LibraryPage::Rockstar | LibraryPage::BattleNet => {
                 let (route, _, store_id) = self.launcher_route()?;
                 Some((route, id(store_id)?))
             }
+            // The backend's standalone apps start these through the Epic Games Launcher.
+            LibraryPage::EpicLauncher => Some(("epic", id(&self.epiclauncher_id)?)),
             LibraryPage::Gog => Some(("gog", id(&self.external_id)?)),
-            LibraryPage::Epic => Some(("epic", id(&self.external_id)?)),
             LibraryPage::GameJolt => Some(("gamejolt", id(&self.external_id)?)),
             LibraryPage::WindowsPrograms => Some(("windows", id(&self.external_id)?)),
             LibraryPage::Logs => None,
@@ -312,7 +304,6 @@ impl LibGame {
             Some("battlenet") => LibraryPage::BattleNet,
             Some("rockstar") => LibraryPage::Rockstar,
             Some("gog") => LibraryPage::Gog,
-            Some("epic") => LibraryPage::Epic,
             Some("epiclauncher") => LibraryPage::EpicLauncher,
             Some("windows") => LibraryPage::WindowsPrograms,
             Some("gamejolt") => LibraryPage::GameJolt,
@@ -351,8 +342,7 @@ pub enum LibraryPage {
     BattleNet,
     Rockstar,
     Gog,
-    Epic,
-    /// The Epic Games Launcher itself (the Windows app) and the games it installs; Epic is Legendary's library.
+    /// Epic Games: the Epic Games Launcher (the Windows app) and the games it installs.
     EpicLauncher,
     WindowsPrograms,
     /// Game Jolt games, which were a source on the Windows Programs page's Collection (#822).
@@ -361,13 +351,12 @@ pub enum LibraryPage {
 }
 
 impl LibraryPage {
-    pub const LAUNCHERS: [Self; 9] = [
+    pub const LAUNCHERS: [Self; 8] = [
         Self::Steam,
         Self::Ubisoft,
         Self::BattleNet,
         Self::Rockstar,
         Self::Gog,
-        Self::Epic,
         Self::EpicLauncher,
         Self::GameJolt,
         Self::WindowsPrograms,
@@ -379,8 +368,7 @@ impl LibraryPage {
             Self::BattleNet => "Battle.net",
             Self::Rockstar => "Rockstar",
             Self::Gog => "GOG",
-            Self::Epic => "Epic",
-            Self::EpicLauncher => "Epic Games Launcher",
+            Self::EpicLauncher => "Epic Games",
             Self::WindowsPrograms => "Windows Programs",
             Self::GameJolt => "Game Jolt",
             Self::Logs => "Logs",
@@ -393,7 +381,6 @@ impl LibraryPage {
             Self::BattleNet => "icon-battlenet.svg",
             Self::Rockstar => "icon-rockstar.svg",
             Self::Gog => "source-gog.svg",
-            Self::Epic => "source-epic.svg",
             Self::EpicLauncher => "source-epic.svg",
             Self::WindowsPrograms => "icon-windows.svg",
             Self::GameJolt => "icon-bolt.svg",
@@ -407,14 +394,15 @@ impl LibraryPage {
             Self::BattleNet => "battlenet",
             Self::Rockstar => "rockstar",
             Self::Gog => "gog",
-            Self::Epic => "epic",
-            Self::EpicLauncher => "epiclauncher",
+            Self::EpicLauncher => "epic",
             Self::WindowsPrograms => "windows",
             Self::GameJolt => "gamejolt",
             Self::Logs => "logs",
         }
     }
     pub fn from_storage_id(id: &str) -> Option<Self> {
+        // Earlier builds kept the Epic Games Launcher's page under "epiclauncher".
+        let id = if id == "epiclauncher" { "epic" } else { id };
         Self::LAUNCHERS
             .into_iter()
             .chain([Self::Logs])
@@ -424,7 +412,6 @@ impl LibraryPage {
     pub fn sharp_source(self) -> Option<&'static str> {
         match self {
             Self::Gog => Some("gog"),
-            Self::Epic => Some("epic"),
             Self::WindowsPrograms => Some("installers"),
             Self::GameJolt => Some("gamejolt"),
             _ => None,
@@ -546,12 +533,6 @@ pub fn playtime_label(minutes: u64) -> Option<String> {
 pub const PIPELINE_OPTIONS: [(&str, &str); 5] = crate::variant::X86_64_PIPELINE_OPTIONS;
 
 pub fn pipeline_label(id: &str) -> String {
-    // the Linux engine lane is LinuxHost's now: a game saved on it reads as Mullion, what it runs under LinuxHost
-    let id = if id == crate::variant::LINUX_ENGINE_OPTION.0 {
-        "dxmt"
-    } else {
-        id
-    };
     if crate::variant::is_fex() {
         return crate::variant::fex_pipeline_label(id)
             .unwrap_or("Auto")
@@ -860,7 +841,7 @@ mod tests {
         assert_eq!(merged[3].ubisoft_id.as_deref(), Some("5"));
     }
 
-    // The Epic Games Launcher's games: their own page and routes, apart from Legendary's Epic page
+    // Epic Games: the Epic Games Launcher's games use its routes; the page keeps the id "epic"
     #[test]
     fn epic_games_launcher_games_use_its_routes() {
         let fortnite = game(
@@ -879,11 +860,18 @@ mod tests {
             fortnite.tuning_key(),
             Some(("epiclauncher", "Fortnite".to_owned()))
         );
-        assert_eq!(fortnite.packed_app_ref(), None);
         assert_eq!(
-            LibraryPage::from_storage_id("epiclauncher"),
-            Some(LibraryPage::EpicLauncher)
+            fortnite.packed_app_ref(),
+            Some(("epic", "Fortnite".to_owned()))
         );
+        assert_eq!(LibraryPage::EpicLauncher.storage_id(), "epic");
+        assert_eq!(LibraryPage::EpicLauncher.label(), "Epic Games");
+        for id in ["epic", "epiclauncher"] {
+            assert_eq!(
+                LibraryPage::from_storage_id(id),
+                Some(LibraryPage::EpicLauncher)
+            );
+        }
     }
 
     #[test]
@@ -938,7 +926,6 @@ mod tests {
         );
         for (source, provider) in [
             ("gog", "gog"),
-            ("epic", "epic"),
             ("windows", "windows"),
             ("gamejolt", "gamejolt"),
         ] {
@@ -964,7 +951,7 @@ mod tests {
             ("battlenet", LibraryPage::BattleNet),
             ("rockstar", LibraryPage::Rockstar),
             ("gog", LibraryPage::Gog),
-            ("epic", LibraryPage::Epic),
+            ("epiclauncher", LibraryPage::EpicLauncher),
             ("windows", LibraryPage::WindowsPrograms),
             ("gamejolt", LibraryPage::GameJolt),
         ] {
@@ -1186,25 +1173,5 @@ mod tests {
             game_pipeline_options_for(&g, false).len(),
             PIPELINE_OPTIONS.len()
         );
-    }
-    #[test]
-    fn an_epic_game_on_the_linux_engine_keeps_that_lane() {
-        let mut epic = game(
-            json!({"appid":3,"name":"Rocket League","source":"epic","preferred_pipeline":"linux_engine"}),
-        );
-        let mut options: Vec<(String, String)> = crate::variant::FEX_PIPELINE_OPTIONS
-            .iter()
-            .map(|(id, label)| ((*id).to_owned(), (*label).to_owned()))
-            .collect();
-        options.push(("linux_engine".into(), "Linux engine (anti-cheat)".into()));
-        epic.deck_engine_options = Some(options);
-        assert!(
-            game_pipeline_options_for(&epic, true)
-                .iter()
-                .any(|(id, label)| id == "linux_engine" && label == "Linux engine (anti-cheat)")
-        );
-        assert_eq!(effective_pipeline_for(&epic, true), "linux_engine");
-        // LinuxHost runs every lane on the engine: a game saved on the old lane reads as Mullion
-        assert_eq!(pipeline_label("linux_engine"), pipeline_label("dxmt"));
     }
 }

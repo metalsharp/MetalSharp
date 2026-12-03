@@ -370,26 +370,11 @@ impl BackendClient {
     pub fn save_steam_key(&self, key: &str) -> Result<Value, BackendError> {
         self.post("/steam/save-api-key", json!({"key": key.trim()}))
     }
-    pub fn save_gamesdb_key(&self, key: &str) -> Result<(), BackendError> {
-        self.post(
-            "/sharp-library/epic/thegamesdb-api-key",
-            json!({"key": key.trim()}),
-        )
-        .map(|_| ())
-    }
-    pub fn complete_setup(
-        &self,
-        device: &str,
-        steam_key: &str,
-        gamesdb_key: &str,
-    ) -> Result<(), BackendError> {
+    pub fn complete_setup(&self, device: &str, steam_key: &str) -> Result<(), BackendError> {
         // Credentials and wrapper checks must succeed BEFORE marking setup done.
         self.post("/steam/ensure-launch-ready", json!({}))?;
         if !steam_key.trim().is_empty() {
             self.save_steam_key(steam_key)?;
-        }
-        if !gamesdb_key.trim().is_empty() {
-            self.save_gamesdb_key(gamesdb_key)?;
         }
         self.post(
             "/setup/save",
@@ -777,7 +762,7 @@ mod tests {
     fn failed_wrapper_check_does_not_mark_setup_complete_or_send_keys() {
         let (c, t) = server(r#"{"ok":false,"error":"fixture"}"#);
         assert_eq!(
-            c.complete_setup("Fixture", "secret-fixture-key", "secret-fixture-gamesdb")
+            c.complete_setup("Fixture", "secret-fixture-key")
                 .unwrap_err(),
             BackendError::Rejected
         );

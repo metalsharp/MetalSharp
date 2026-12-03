@@ -27,16 +27,14 @@ const GAMEJOLT_TOOLBAR: f32 = 32.0;
 pub enum SharpSource {
     Installers,
     Gog,
-    Epic,
     GameJolt,
 }
 impl SharpSource {
-    pub const ALL: [Self; 4] = [Self::Installers, Self::Gog, Self::Epic, Self::GameJolt];
+    pub const ALL: [Self; 3] = [Self::Installers, Self::Gog, Self::GameJolt];
     pub fn id(self) -> &'static str {
         match self {
             Self::Installers => "installers",
             Self::Gog => "gog",
-            Self::Epic => "epic",
             Self::GameJolt => "gamejolt",
         }
     }
@@ -53,7 +51,6 @@ impl SharpSource {
         match self {
             Self::Installers => "Installers",
             Self::Gog => "GOG",
-            Self::Epic => "Epic",
             Self::GameJolt => "Game Jolt",
         }
     }
@@ -61,7 +58,6 @@ impl SharpSource {
         match self {
             Self::Installers => "Windows applications",
             Self::Gog => "GOG games library",
-            Self::Epic => "Epic games library",
             Self::GameJolt => "Indie games library",
         }
     }
@@ -72,7 +68,6 @@ impl SharpSource {
                 "Install and manage Windows applications outside Steam.",
             ),
             Self::Gog => ("GOG Library", "GOG games library"),
-            Self::Epic => ("Epic Library", "Epic games library"),
             Self::GameJolt => ("Game Jolt Library", "Indie games library"),
         }
     }
@@ -84,16 +79,16 @@ struct PreviewState {
     picker: bool,
     dialog: Option<&'static str>,
     notice: String,
-    samples: [bool; 4],
-    installed: [bool; 4],
-    authenticated: [bool; 4],
-    runtime_ready: [bool; 4],
-    running: [bool; 4],
-    running_app: [Option<&'static str>; 4],
-    game_installed: [HashSet<&'static str>; 4],
-    game_removed: [HashSet<&'static str>; 4],
-    bottle_open: [HashSet<&'static str>; 4],
-    card_engines: [HashMap<&'static str, usize>; 4],
+    samples: [bool; 3],
+    installed: [bool; 3],
+    authenticated: [bool; 3],
+    runtime_ready: [bool; 3],
+    running: [bool; 3],
+    running_app: [Option<&'static str>; 3],
+    game_installed: [HashSet<&'static str>; 3],
+    game_removed: [HashSet<&'static str>; 3],
+    bottle_open: [HashSet<&'static str>; 3],
+    card_engines: [HashMap<&'static str, usize>; 3],
     card_picker: Option<&'static str>,
     selected_card: Option<&'static str>,
     launch_settings_open: bool,
@@ -108,12 +103,12 @@ impl Default for PreviewState {
             picker: false,
             dialog: None,
             notice: "Preview data only · no files, accounts, or services are accessed".into(),
-            samples: [false; 4],
-            installed: [false; 4],
-            authenticated: [false; 4],
-            runtime_ready: [false; 4],
-            running: [false; 4],
-            running_app: [None; 4],
+            samples: [false; 3],
+            installed: [false; 3],
+            authenticated: [false; 3],
+            runtime_ready: [false; 3],
+            running: [false; 3],
+            running_app: [None; 3],
             game_installed: std::array::from_fn(|_| HashSet::new()),
             game_removed: std::array::from_fn(|_| HashSet::new()),
             bottle_open: std::array::from_fn(|_| HashSet::new()),
@@ -224,7 +219,7 @@ pub enum SharpPreviewEvent {
     /// The header's Back to Play: the page's Steam Deck layout.
     BackToPlay,
     /// A Collection card's gear: the game's settings (Graphics, Runtime, Advanced, Presentation), as the Steam
-    /// Collection grid's gear opens them (#833). `source` is the deck's ("gog", "epic", "windows", "gamejolt").
+    /// Collection grid's gear opens them (#833). `source` is the deck's ("gog", "windows", "gamejolt").
     OpenGameSettings { source: &'static str, id: String },
 }
 
@@ -253,12 +248,11 @@ impl SharpPreview {
             sources: &SharpSource::ALL,
         }
     }
-    /// Show one sidebar page's source: "gog", "epic", "gamejolt" (its own page since #822), or "installers"
+    /// Show one sidebar page's source: "gog", "gamejolt" (its own page since #822), or "installers"
     /// (Windows Programs).
     pub fn show_source(&mut self, id: &str, cx: &mut Context<Self>) {
         self.sources = match id {
             "gog" => &[SharpSource::Gog],
-            "epic" => &[SharpSource::Epic],
             "gamejolt" => &[SharpSource::GameJolt],
             _ => &[SharpSource::Installers],
         };
@@ -269,9 +263,6 @@ impl SharpPreview {
         self.state.choose(choice);
         if self.live.is_some() {
             self.state.notice.clear();
-            if choice == SharpSource::Epic {
-                self.refresh_epic(false, cx);
-            }
         }
         cx.notify();
     }
@@ -320,9 +311,6 @@ impl SharpPreview {
                         this.state.choose(choice);
                         if this.live.is_some() {
                             this.state.notice.clear();
-                            if choice == SharpSource::Epic {
-                                this.refresh_epic(false, cx);
-                            }
                         }
                         cx.notify();
                     }))
@@ -563,7 +551,7 @@ impl SharpPreview {
     ) -> gpui::Stateful<gpui::Div> {
         let source = self.state.source;
         let i = source.index();
-        let provider = matches!(source, SharpSource::Gog | SharpSource::Epic);
+        let provider = source == SharpSource::Gog;
         let installed = !provider
             || ((sub.starts_with("Installed") || self.state.game_installed[i].contains(title))
                 && !self.state.game_removed[i].contains(title));
@@ -1036,27 +1024,6 @@ impl Render for SharpPreview {
                 ),
                 ("sync", "↻  Sync GOG", false, true),
             ],
-            SharpSource::Epic => vec![
-                (
-                    if !installed {
-                        "install"
-                    } else if self.state.authenticated[i] {
-                        "logout"
-                    } else {
-                        "login"
-                    },
-                    if !installed {
-                        "Install Epic"
-                    } else if self.state.authenticated[i] {
-                        "Epic Connected"
-                    } else {
-                        "Open Epic"
-                    },
-                    installed,
-                    true,
-                ),
-                ("sync", "↻  Sync Epic", false, true),
-            ],
             SharpSource::GameJolt => vec![
                 ("storage", "Open GameJolt", false, true),
                 ("sync", "↻  Sync GameJolt", false, true),
@@ -1208,21 +1175,6 @@ impl Render for SharpPreview {
                     "Click Sync Library after adding games to your GOG account.",
                     "Sync GOG",
                 )),
-                SharpSource::Epic if !self.state.installed[source.index()] => Some((
-                    "Install Epic Support",
-                    "MetalSharp uses the pinned open-source Legendary client to access your owned library without running the Epic Games Launcher.",
-                    "Install Epic Support",
-                )),
-                SharpSource::Epic if !self.state.authenticated[source.index()] => Some((
-                    "Login to Epic Games",
-                    "Sign in through Epic’s website. MetalSharp stores Legendary account state only under ~/.metalsharp.",
-                    "Login to Epic",
-                )),
-                SharpSource::Epic => Some((
-                    "No installable Epic games found",
-                    "Sync your library after adding games to your Epic account. Third-party launcher-only titles are omitted.",
-                    "Sync Epic",
-                )),
                 SharpSource::GameJolt => Some((
                     "No GameJolt games found",
                     "Place each game in its own folder inside the GameJolt directory, then sync.",
@@ -1288,11 +1240,6 @@ impl Render for SharpPreview {
                         ("Disco Elysium", "Owned · Windows · 12.1 GB", "GOG"),
                         ("Hollow Knight", "Installed · Windows · 9.4 GB", "INSTALLED"),
                     ],
-                    SharpSource::Epic => vec![
-                        ("Hades", "Installed · Bottle initialized", "INSTALLED"),
-                        ("Control", "Owned · 42.6 GB", "EPIC"),
-                        ("Sifu", "Installed · Windows", "INSTALLED"),
-                    ],
                     SharpSource::GameJolt => vec![
                         ("A Short Hike", "Native · Adventure · v1.12", "READY"),
                         ("Celeste Classic", "Native · Platformer", "READY"),
@@ -1301,9 +1248,7 @@ impl Render for SharpPreview {
                 };
                 let names = cards;
                 for (name, desc, badge) in names {
-                    if !matches!(source, SharpSource::Gog | SharpSource::Epic)
-                        && self.state.game_removed[i].contains(name)
-                    {
+                    if source != SharpSource::Gog && self.state.game_removed[i].contains(name) {
                         continue;
                     }
                     grid = grid.child(self.card(name, desc, badge, card_width, cx));
@@ -1684,9 +1629,9 @@ fn dialog_copy(k: &str) -> (&'static str, &'static str, &'static str) {
 mod tests {
     use super::*;
     #[test]
-    fn all_four_sources_are_selectable_and_have_distinct_ids() {
+    fn all_three_sources_are_selectable_and_have_distinct_ids() {
         let ids: std::collections::HashSet<_> = SharpSource::ALL.iter().map(|s| s.id()).collect();
-        assert_eq!(ids.len(), 4);
+        assert_eq!(ids.len(), 3);
         for s in SharpSource::ALL {
             let mut state = PreviewState::default();
             state.choose(s);
@@ -1714,7 +1659,7 @@ mod tests {
         s.act("login");
         s.act("play");
         assert!(s.installed[1] && s.authenticated[1] && s.running[1]);
-        s.choose(SharpSource::Epic);
+        s.choose(SharpSource::GameJolt);
         assert!(!s.installed[2] && !s.authenticated[2] && !s.running[2]);
         s.act("login");
         assert!(s.authenticated[2] && s.authenticated[1]);
@@ -1724,16 +1669,16 @@ mod tests {
     #[test]
     fn game_confirmations_only_change_the_selected_preview_game_and_source() {
         let mut state = PreviewState::default();
-        state.choose(SharpSource::Epic);
-        state.selected_card = Some("Control");
+        state.choose(SharpSource::Gog);
+        state.selected_card = Some("Disco Elysium");
         state.confirm_dialog("game-install");
-        assert!(state.game_installed[2].contains("Control"));
-        assert!(state.game_installed[1].is_empty());
-        assert!(!state.game_installed[2].contains("Hades"));
+        assert!(state.game_installed[1].contains("Disco Elysium"));
+        assert!(state.game_installed[2].is_empty());
+        assert!(!state.game_installed[1].contains("Hollow Knight"));
         assert!(state.selected_card.is_none());
-        state.selected_card = Some("Control");
+        state.selected_card = Some("Disco Elysium");
         state.confirm_dialog("game-remove");
-        assert!(!state.game_installed[2].contains("Control"));
-        assert!(state.game_removed[2].contains("Control"));
+        assert!(!state.game_installed[1].contains("Disco Elysium"));
+        assert!(state.game_removed[1].contains("Disco Elysium"));
     }
 }

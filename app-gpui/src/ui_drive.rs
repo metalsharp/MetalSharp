@@ -1,5 +1,5 @@
 //! "Where should these games go?": before a launcher is installed or the GOG
-//! or Epic prefix is created, the user picks this Mac or an external drive.
+//! prefix is created, the user picks this Mac or an external drive.
 //! The backend then keeps that launcher's games in a "MetalSharp <Name>
 //! Games" folder on the drive.
 use super::*;
@@ -29,10 +29,14 @@ fn text<'a>(value: &'a Value, key: &str) -> &'a str {
 }
 
 pub(super) fn folder_name(page: LibraryPage) -> String {
-    format!("MetalSharp {} Games", page.label())
+    match page {
+        // the page is "Epic Games" already, and the backend's folder is "MetalSharp Epic Games"
+        LibraryPage::EpicLauncher => "MetalSharp Epic Games".to_owned(),
+        _ => format!("MetalSharp {} Games", page.label()),
+    }
 }
 
-/// GOG and Epic downloads go straight into the folder; the other launchers
+/// GOG downloads go straight into the folder; the other launchers
 /// install games themselves, so the folder appears to them as a drive.
 fn drive_description(page: LibraryPage) -> String {
     let folder = folder_name(page);
@@ -42,6 +46,12 @@ fn drive_description(page: LibraryPage) -> String {
         LibraryPage::Rockstar => Some(("the Rockstar Games Launcher", "R:")),
         _ => None,
     };
+    if page == LibraryPage::EpicLauncher {
+        // the backend makes Y: the launcher's default install folder
+        return format!(
+            "MetalSharp creates a \"{folder}\" folder on the drive you pick. In the Epic Games Launcher it is drive Y:, where it installs games by default."
+        );
+    }
     if page == LibraryPage::BattleNet {
         // Battle.net's own app misbehaves when run from an external drive under
         // Wine; only its games go on the chosen drive.
@@ -425,8 +435,8 @@ impl MetalSharpApp {
                 "This removes the Rockstar Games Launcher from the Steam prefix. Steam, and Rockstar games you own on Steam, stay as they are.".to_owned()
             }
             LibraryPage::Gog => "This removes the GOG prefix. Your GOG sign-in stays, so setting it up again skips Login.".to_owned(),
-            LibraryPage::Epic => {
-                "This removes the Epic prefixes and Legendary's sign-in, so the page starts over at Create Prefix.".to_owned()
+            LibraryPage::EpicLauncher => {
+                "This removes the Epic Games Launcher, its Wine prefix and its sign-in. Games in the Epic Games folder stay unless you delete them below.".to_owned()
             }
             _ => format!("This removes {name} and its Wine prefix."),
         };

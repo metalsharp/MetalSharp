@@ -8,6 +8,7 @@
 // clang-format on
 #include "metalsharp_backend/json.h"
 #include <assert.h>
+#include <pwd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -725,6 +726,113 @@ static void test_epic_launcher(const char* home) {
     free(raw);
 }
 
+static char* read_fixture(const char* home, const char* relative) {
+    char* path = ms_store_path_join(home, relative);
+    char* text = path ? ms_store_read_text(path, 1 << 20) : NULL;
+    free(path);
+    return text;
+}
+
+/* An EAC game's start on the Linux engine: the twin is given the game when it lacks it or the prefix's copy was
+ * updated since (its manifest differs), the launcher's list of games fresh, and the prefix's Y:. A twin the engine
+ * has not made yet only gets the drive: the engine gives a new twin everything. */
+static void test_epic_launcher_twin(const char* home) {
+    static const char* const manifests = "drive_c/ProgramData/Epic/EpicGamesLauncher/Data/Manifests/";
+    epic_launcher_game* games = NULL;
+    size_t count;
+    char path[PATH_MAX], volume[PATH_MAX], link[PATH_MAX];
+    ssize_t length;
+    char* text;
+    snprintf(volume, sizeof(volume), "%s/twin-volume", home);
+    assert(ms_store_mkdir_p(volume));
+    snprintf(path, sizeof(path), "%s/prefix-epiclauncher/dosdevices", home);
+    assert(ms_store_mkdir_p(path));
+    snprintf(path, sizeof(path), "%s/prefix-epiclauncher/dosdevices/y:", home);
+    (void)unlink(path);
+    assert(symlink(volume, path) == 0);
+    fixture(home, "prefix-epiclauncher/drive_c/ProgramData/Epic/UnrealEngineLauncher/LauncherInstalled.dat", "list");
+    count = epic_launcher_scan(home, &games);
+    assert(count == 1 && !strcmp(games[0].game.id, "Fortnite"));
+
+    /* Not made yet. */
+    assert(epic_launcher_sync_twin(home, &games[0]));
+    snprintf(path, sizeof(path), "%s/prefix-epiclauncher-linuxhost/dosdevices/y:", home);
+    length = readlink(path, link, sizeof(link) - 1);
+    assert(length > 0 && (link[length] = '\0', !strcmp(link, volume)));
+    assert(!exists(home, "prefix-epiclauncher-linuxhost/drive_c"));
+
+    /* Made, with an older copy of the game and a list naming a game since uninstalled. */
+    fixture(home, "prefix-epiclauncher-linuxhost/system.reg", "WINE REGISTRY Version 2");
+    fixture(home, "prefix-epiclauncher-linuxhost/drive_c/Program Files/Epic Games/Fortnite/old-build.pak", "old");
+    snprintf(path, sizeof(path), "prefix-epiclauncher-linuxhost/%sA1.item", manifests);
+    fixture(home, path, "{\"AppName\":\"Fortnite\",\"AppVersionString\":\"old\"}");
+    snprintf(path, sizeof(path), "prefix-epiclauncher-linuxhost/%sZ9.item", manifests);
+    fixture(home, path, "{\"AppName\":\"Gone\"}");
+    assert(epic_launcher_sync_twin(home, &games[0]));
+    assert(!exists(home, "prefix-epiclauncher-linuxhost/drive_c/Program Files/Epic Games/Fortnite/old-build.pak"));
+    assert(exists(home, "prefix-epiclauncher-linuxhost/drive_c/Program Files/Epic Games/Fortnite/FortniteGame/"
+                        "Binaries/Win64/FortniteLauncher.exe"));
+    snprintf(path, sizeof(path), "prefix-epiclauncher-linuxhost/%sZ9.item", manifests);
+    assert(!exists(home, path));
+    snprintf(path, sizeof(path), "prefix-epiclauncher-linuxhost/%sB2.item", manifests);
+    assert(exists(home, path));
+    text = read_fixture(home, "prefix-epiclauncher-linuxhost/drive_c/ProgramData/Epic/UnrealEngineLauncher/"
+                              "LauncherInstalled.dat");
+    assert(text && !strcmp(text, "list"));
+    free(text);
+
+    /* Up to date: the twin's copy stays (a file only it has is still there). */
+    fixture(home, "prefix-epiclauncher-linuxhost/drive_c/Program Files/Epic Games/Fortnite/twin-only.txt", "kept");
+    assert(epic_launcher_sync_twin(home, &games[0]));
+    assert(exists(home, "prefix-epiclauncher-linuxhost/drive_c/Program Files/Epic Games/Fortnite/twin-only.txt"));
+    free(games);
+}
+
+/* With an Epic games folder saved, the launcher's settings get Y:\ as its default install folder, right after
+ * [Launcher], the rest kept and the file owner-only; one it has already is left alone. */
+static void test_epic_launcher_install_folder(const char* home) {
+    struct passwd* user = getpwuid(getuid());
+    char settings[PATH_MAX], user_home[PATH_MAX];
+    char* text;
+    char* path;
+    int status = 0;
+    struct stat info;
+    assert(user && user->pw_name);
+    snprintf(settings, sizeof(settings),
+             "prefix-epiclauncher/drive_c/users/%s/AppData/Local/EpicGamesLauncher/Saved/Config/WindowsEditor/"
+             "GameUserSettings.ini",
+             user->pw_name);
+    fixture(home, settings, ";METADATA=(Diff=true)\r\n[Launcher]\r\nKeep=1\r\n[RememberMe]\r\nEnable=True\r\n");
+    /* No folder saved: nothing changes. */
+    epic_launcher_default_install_folder(home);
+    text = read_fixture(home, settings);
+    assert(text && !strstr(text, "DefaultAppInstallLocation"));
+    free(text);
+    snprintf(user_home, sizeof(user_home), "%s/user-home", home);
+    assert(ms_store_mkdir_p(user_home) && setenv("HOME", user_home, 1) == 0);
+    {
+        static const char body[] = "{\"launcher\":\"epic\",\"volume\":\"internal\"}";
+        text = ms_library_locations_set_json(home, body, sizeof(body) - 1, &status);
+    }
+    assert(text && status == 200);
+    free(text);
+    epic_launcher_default_install_folder(home);
+    text = read_fixture(home, settings);
+    assert(text && !strcmp(text, ";METADATA=(Diff=true)\r\n[Launcher]\r\nDefaultAppInstallLocation=Y:\\\r\nKeep=1\r\n"
+                                 "[RememberMe]\r\nEnable=True\r\n"));
+    free(text);
+    path = ms_store_path_join(home, settings);
+    assert(path && stat(path, &info) == 0 && (info.st_mode & 077) == 0);
+    free(path);
+    epic_launcher_default_install_folder(home);
+    text = read_fixture(home, settings);
+    {
+        const char* first = text ? strstr(text, "DefaultAppInstallLocation") : NULL;
+        assert(first && !strstr(first + 1, "DefaultAppInstallLocation"));
+    }
+    free(text);
+}
+
 int main(int argc, char** argv) {
     char home[PATH_MAX];
     assert(argc == 2);
@@ -737,6 +845,8 @@ int main(int argc, char** argv) {
     test_battlenet(home);
     test_battlenet_elsewhere(home);
     test_epic_launcher(home);
+    test_epic_launcher_twin(home);
+    test_epic_launcher_install_folder(home);
     printf("store launchers test passed (%s)\n", ms_wine_variant());
     return 0;
 }

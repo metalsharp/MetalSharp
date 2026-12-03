@@ -131,6 +131,11 @@ bool ms_wine_vkd3d_lane_conf_path(const char* home, int index, char* out, size_t
 unsigned ms_wine_fex_remove_old_game_caches(const char* dir, const char* executable);
 
 bool ms_wine_prefix_is_arm64(const char* prefix);
+/* An arm64 prefix the FEX build made that has no x86_64 backup to go back to (one it created, not converted). */
+bool ms_wine_prefix_arm64_without_backup(const char* prefix);
+/* The prefix is no longer recorded as an arm64 (FEX-ready) prefix: once the x86_64 runtime has brought it up to its
+ * own Wine, the FEX build backs it up and converts it again, as it does any x86_64 prefix. */
+void ms_wine_prefix_forget_arm64(const char* prefix);
 /* The build that set up a home: setup.json's `runtime_variant` ("fex" or "regular"). Without one (0.80.x
  * and earlier, or a setup that didn't record it), "fex" when the Steam prefix is MetalSharp Wine's, else
  * "regular". */
@@ -171,7 +176,7 @@ const char* ms_wine_app_variant(void);
 bool ms_wine_routes_lane(const char* pipeline);
 /* MetalSharp Wine's launch model: the FEX runtime, or the x86_64 one laid out from MetalSharp-Wine-x86_64.app. Games
  * take their lane from launch.env, launcher clients keep theirs, and a game is tracked by its process group, which
- * outlives the store tool (gogdl, legendary) that started it. */
+ * outlives the store tool (gogdl) that started it. */
 bool ms_wine_metalsharp_launch_model(void);
 /* The Linux engine: MetalSharp Wine's second Wine, built for x86-64 Linux, which voile-lkd runs in native macOS
  * processes, for games whose anti-cheat supports Linux. The FEX build carries it (Contents/lib/linuxhost, wine

@@ -86,53 +86,6 @@ impl SharpPreview {
                     )),
                 );
             }
-            SharpSource::Epic => {
-                let status = live.epic_status.clone().unwrap_or(Value::Null);
-                if !b(&status, "toolAvailable") {
-                    let busy = live.epic_loading.contains("tool");
-                    controls = controls.child(
-                        button(
-                            self,
-                            "sharp-epic-tool",
-                            if busy {
-                                "Installing…".into()
-                            } else {
-                                "Install Epic".into()
-                            },
-                            false,
-                            !busy,
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if !busy {
-                                this.install_epic_support(cx, false);
-                            }
-                        })),
-                    );
-                } else {
-                    let busy = live.epic_loading.contains("login");
-                    let label = if b(&status, "authenticated") {
-                        let account = s(&status, "account");
-                        if account.is_empty() {
-                            "Epic Connected".to_owned()
-                        } else {
-                            account.to_owned()
-                        }
-                    } else if busy {
-                        "Checking…".to_owned()
-                    } else {
-                        "Open Epic".to_owned()
-                    };
-                    controls = controls.child(
-                        button(self, "sharp-epic-auth", label, true, !busy).on_click(cx.listener(
-                            move |this, _, _, cx| {
-                                if !busy {
-                                    this.epic_auth_button(cx);
-                                }
-                            },
-                        )),
-                    );
-                }
-            }
             SharpSource::GameJolt => {
                 controls = controls.child(
                     button(
@@ -154,14 +107,6 @@ impl SharpPreview {
                     "↻  Sync GOG"
                 },
                 live.gog_loading.contains("sync"),
-            ),
-            SharpSource::Epic => (
-                if live.epic_loading.contains("sync") {
-                    "↻  Sync"
-                } else {
-                    "↻  Sync Epic"
-                },
-                live.epic_loading.contains("sync"),
             ),
             SharpSource::GameJolt => (
                 if live.gj_loading {
@@ -361,7 +306,7 @@ impl SharpPreview {
         self.art_card_frame(key, width, banner, body)
     }
 
-    /// A store's Collection card (GOG, Epic, Game Jolt): its art fills the whole card, and its title and actions sit over the art's foot on a dark
+    /// A store's Collection card (GOG, Game Jolt): its art fills the whole card, and its title and actions sit over the art's foot on a dark
     /// fade. The card is at least 5:4 portrait, and taller when its actions need it.
     fn art_card_frame(
         &self,
@@ -962,146 +907,6 @@ impl SharpPreview {
                         body,
                     );
                     grid = grid.child(self.with_settings_gear(card, "gog", id.clone(), false, cx));
-                }
-                div().w_full().child(grid)
-            }
-            SharpSource::Epic => {
-                let status = live.epic_status.clone().unwrap_or(Value::Null);
-                if !b(&status, "toolAvailable") {
-                    return self.gate(
-                        "Install Epic Support",
-                        "MetalSharp uses the pinned open-source Legendary client to access your owned library without running the Epic Games Launcher.",
-                    );
-                }
-                if !b(&status, "authenticated") {
-                    return self.gate(
-                        "Login to Epic Games",
-                        "Sign in through Epic’s website. MetalSharp stores Legendary account state only under ~/.metalsharp.",
-                    );
-                }
-                if live.epic_games.is_empty() {
-                    return self.gate(
-                        "No installable Epic games found",
-                        "Sync your library after adding games to your Epic account. Third-party launcher-only titles are omitted.",
-                    );
-                }
-                for game in live.epic_games.clone() {
-                    let app = s(&game, "appName").to_owned();
-                    let running = b(&game, "running");
-                    let installed = b(&game, "installed");
-                    let initialized = b(&game, "bottleInitialized");
-                    let tracked = live.epic_progress.get(&app).copied();
-                    let pill = if running {
-                        "Running"
-                    } else if installed {
-                        "Installed"
-                    } else if tracked.is_some() {
-                        "Downloading"
-                    } else {
-                        "Epic"
-                    };
-                    let meta = game
-                        .get("installSize")
-                        .and_then(Value::as_u64)
-                        .filter(|b| *b > 0)
-                        .map(format_bytes)
-                        .unwrap_or_default();
-                    let mut body =
-                        self.card_body(s(&game, "title").to_owned(), pill.into(), meta, tracked);
-                    let g = game.clone();
-                    let primary = if running {
-                        self.action(format!("epic-stop-{app}"), "Stop", true, false, true)
-                            .on_click(
-                                cx.listener(move |this, _, _, cx| {
-                                    this.stop_epic_game(g.clone(), cx)
-                                }),
-                            )
-                    } else if installed && initialized {
-                        let busy = live.epic_loading.contains(&format!("{app}:play"));
-                        self.action(format!("epic-play-{app}"), "Play", true, false, !busy)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                if !busy {
-                                    this.play_epic_game(g.clone(), cx);
-                                }
-                            }))
-                    } else if installed {
-                        let busy = live.epic_loading.contains(&format!("{app}:initialize"));
-                        self.action(
-                            format!("epic-init-{app}"),
-                            "Initialize Bottle",
-                            true,
-                            false,
-                            !busy,
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if !busy {
-                                this.initialize_epic_bottle(g.clone(), cx);
-                            }
-                        }))
-                    } else if tracked.is_some() {
-                        self.action(
-                            format!("epic-cancel-{app}"),
-                            "Stop Download",
-                            false,
-                            false,
-                            true,
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.cancel_epic_install(g.clone(), cx)
-                        }))
-                    } else {
-                        let busy = live.epic_loading.contains(&format!("{app}:install"));
-                        self.action(format!("epic-install-{app}"), "Install", true, false, !busy)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                if !busy {
-                                    this.install_epic_game(g.clone(), cx);
-                                }
-                            }))
-                    };
-                    let lane = installed.then(|| {
-                        let pipeline_app = app.clone();
-                        self.engine_picker(
-                            format!("epic-{app}"),
-                            super::sharp_live::engine_lane(
-                                s(&game, "pipeline"),
-                                super::sharp_live::STORE_AUTO_LANE,
-                            ),
-                            super::sharp_live::epic_engine_options(live.epic_status.as_ref()),
-                            move |this, value, cx| {
-                                this.update_epic_bottle(pipeline_app.clone(), "pipeline", value, cx)
-                            },
-                            cx,
-                        )
-                    });
-                    body = body.child(self.card_actions(lane, primary));
-                    // Epic games' mouse mode, which only this card sets
-                    if installed {
-                        let mouse_app = app.clone();
-                        body = body.child(self.engine_picker(
-                            format!("epic-mouse-{app}"),
-                            match s(&game, "mouseMode") {
-                                "" => "no-recenter".into(),
-                                other => other.into(),
-                            },
-                            vec![
-                                ("no-recenter".into(), "Mouse: No recenter".into()),
-                                ("auto".into(), "Mouse: Auto".into()),
-                            ],
-                            move |this, value, cx| {
-                                this.update_epic_bottle(mouse_app.clone(), "mouseMode", value, cx)
-                            },
-                            cx,
-                        ));
-                    }
-                    let card = self.card_shell(
-                        &format!("epic-{app}"),
-                        card_width,
-                        self.cover_path(&format!("sharp-epic-{app}"), cx),
-                        9.0 / 16.0,
-                        body,
-                    );
-                    grid =
-                        grid.child(self.with_settings_gear(card, "epic", app.clone(), false, cx));
                 }
                 div().w_full().child(grid)
             }

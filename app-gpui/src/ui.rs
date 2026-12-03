@@ -151,9 +151,6 @@ struct SetupCopy {
     api_key: String,
     api_placeholder: String,
     api_hint: String,
-    the_games_db_api_key: String,
-    the_games_db_api_placeholder: String,
-    the_games_db_api_hint: String,
     launch: String,
     back: String,
     next: String,
@@ -186,8 +183,6 @@ struct SetupCopy {
     api_key_save_failed: String,
     #[serde(default)]
     api_key_steam_id_missing: String,
-    #[serde(default)]
-    the_games_db_api_key_save_failed: String,
     #[serde(default)]
     install_failed: String,
     #[serde(default)]
@@ -621,13 +616,13 @@ enum LauncherAction {
     Ubisoft,
     Rockstar,
     BattleNet,
-    /// The Epic Games Launcher (the Windows app), not Legendary's Epic page.
+    /// Epic Games: the Epic Games Launcher (the Windows app).
     EpicLauncher,
     /// Windows Programs: pick an .exe or .msi to install into the Sharp Library.
     InstallProgram,
     /// Game Jolt: its Collection, with the Game Jolt browser games are downloaded from (#822).
     BrowseGameJolt,
-    /// GOG or Epic: the next setup step (Create Prefix, Login), then Sync.
+    /// GOG: the next setup step (Create Prefix, Login), then Sync.
     SharpStore(&'static str),
 }
 
@@ -650,6 +645,8 @@ fn header_launcher_label(action: LauncherAction, label: &'static str) -> &'stati
         "Install"
     } else if label.starts_with("Launch") {
         "Launch"
+    } else if label.starts_with("Run") {
+        "Run"
     } else if label.starts_with("Stop") {
         "Stop"
     } else {
@@ -675,11 +672,10 @@ impl LauncherAction {
             Self::Ubisoft => "Ubisoft Connect",
             Self::Rockstar => "Rockstar Games Launcher",
             Self::BattleNet => "Battle.net",
-            Self::EpicLauncher => "Epic Games Launcher",
+            Self::EpicLauncher => "Epic Games",
             Self::InstallProgram => "Windows program",
             Self::BrowseGameJolt => "Game Jolt",
-            Self::SharpStore("gog") => "GOG",
-            Self::SharpStore(_) => "Epic Games",
+            Self::SharpStore(_) => "GOG",
         }
     }
 }
@@ -692,7 +688,7 @@ enum LibraryTab {
     Logs,
 }
 
-/// Where a Sharp Library entry (`source`, the deck's "gog", "epic", "windows" or "gamejolt", and its id) is in a page's
+/// Where a Sharp Library entry (`source`, the deck's "gog", "windows" or "gamejolt", and its id) is in a page's
 /// games.
 fn deck_game_index(games: &[LibGame], source: &str, id: &str) -> Option<usize> {
     games.iter().position(|game| {
@@ -747,7 +743,7 @@ pub struct MetalSharpApp {
     sharp_preview: Option<gpui::Entity<crate::sharp_preview::SharpPreview>>,
     logs_preview: Option<gpui::Entity<crate::logs_preview::LogsPreview>>,
     search_input: Option<gpui::Entity<crate::search_input::SearchInput>>,
-    setup_inputs: Option<[gpui::Entity<crate::search_input::SearchInput>; 3]>,
+    setup_inputs: Option<[gpui::Entity<crate::search_input::SearchInput>; 2]>,
     search_query: String,
     /// Displayed (installed, ordered) games: live library or bundled samples.
     games: Vec<LibGame>,
@@ -778,9 +774,9 @@ pub struct MetalSharpApp {
     /// The [...] art menu of a Sharp Library entry, opened from the hero or
     /// from the selected dock card.
     art_menu: Option<ArtMenuAnchor>,
-    /// Drive choice shown before a launcher or GOG/Epic prefix is set up.
+    /// Drive choice shown before a launcher or the GOG prefix is set up.
     drive_prompt: Option<drive_impl::DrivePrompt>,
-    /// An installed GOG or Epic game waiting on "Uninstall <game>?".
+    /// An installed GOG or Game Jolt game waiting on "Uninstall <game>?".
     game_uninstall_prompt: Option<LibGame>,
     /// The FEX | x86_64 switch waiting on its prompt, download or restart.
     runtime_switch: Option<runtime_impl::RuntimeSwitch>,
@@ -903,8 +899,7 @@ impl MetalSharpApp {
             };
             let device = make(&self.copy.device_placeholder.clone(), false, cx);
             let steam = make(&self.copy.api_placeholder.clone(), true, cx);
-            let gamesdb = make(&self.copy.the_games_db_api_placeholder.clone(), true, cx);
-            self.setup_inputs = Some([device, steam, gamesdb]);
+            self.setup_inputs = Some([device, steam]);
         }
         if self.tuning_inputs.is_none() {
             let make = |placeholder: &str, cx: &mut Context<Self>| {
@@ -932,7 +927,6 @@ impl MetalSharpApp {
             let placeholders = [
                 self.copy.device_placeholder.clone(),
                 self.copy.api_placeholder.clone(),
-                self.copy.the_games_db_api_placeholder.clone(),
             ];
             for (input, placeholder) in inputs.iter().zip(placeholders) {
                 input.update(cx, |input, _| {
@@ -1833,7 +1827,7 @@ impl MetalSharpApp {
         }
         if let Some(sharp) = &self.sharp_preview {
             let palette = self.palette();
-            // The GOG, Epic and Windows Programs decks also need its data.
+            // The GOG, Game Jolt and Windows Programs decks also need its data.
             let active =
                 self.active_tab == LibraryTab::SharpLibrary || self.page.sharp_source().is_some();
             // App-level overlays cover the page; the native GameJolt view must hide.
@@ -2376,19 +2370,12 @@ impl MetalSharpApp {
                 "source-gamejolt.svg",
                 false,
             )),
-            LibraryPage::Gog | LibraryPage::Epic => {
+            LibraryPage::Gog => {
                 let source = self.page.sharp_source()?;
                 let sharp = self.sharp_preview.as_ref()?;
                 let (label, busy) = match sharp.read(cx).deck_gate(source) {
                     Some(gate) if gate.step != GateStep::Sync => (gate.button, gate.busy),
-                    gate => (
-                        if self.page == LibraryPage::Gog {
-                            "GOG Connected"
-                        } else {
-                            "Epic Connected"
-                        },
-                        gate.is_some_and(|gate| gate.busy),
-                    ),
+                    gate => ("GOG Connected", gate.is_some_and(|gate| gate.busy)),
                 };
                 Some((
                     LauncherAction::SharpStore(source),
@@ -2420,10 +2407,10 @@ impl MetalSharpApp {
                 self.live.epiclauncher,
                 "source-epic.svg",
                 [
-                    "Installing Epic Games Launcher…",
-                    "Stop Epic Games Launcher",
-                    "Launch Epic Games Launcher",
-                    "Install Epic Games Launcher",
+                    "Installing Epic Games…",
+                    "Stop Epic Games",
+                    "Run Epic Games",
+                    "Install Epic Games",
                 ],
             ),
             _ => (
@@ -2463,8 +2450,7 @@ impl MetalSharpApp {
             LibraryPage::BattleNet => "Battle.net",
             LibraryPage::Rockstar => "Rockstar Games Launcher",
             LibraryPage::Gog => "GOG",
-            LibraryPage::Epic => "Epic Games",
-            LibraryPage::EpicLauncher => "Epic Games Launcher",
+            LibraryPage::EpicLauncher => "Epic Games",
             _ => self.page.label(),
         }
     }
@@ -2477,8 +2463,7 @@ impl MetalSharpApp {
                     && !self.live.ubisoft_installing
                     && !self.live.ubisoft_running
             }
-            // The Epic Games Launcher installs its games into its own prefix: no drive to pick.
-            LauncherAction::Rockstar | LauncherAction::BattleNet => {
+            LauncherAction::Rockstar | LauncherAction::BattleNet | LauncherAction::EpicLauncher => {
                 let status = *self.live.launcher_status_mut(action);
                 !status.installed && !status.installing && !status.running
             }
@@ -2545,14 +2530,14 @@ impl MetalSharpApp {
             self.home_tab()
         };
         self.sync_sharp_source(cx);
-        if self.live.enabled && matches!(page, LibraryPage::Gog | LibraryPage::Epic) {
+        if self.live.enabled && page == LibraryPage::Gog {
             self.refresh_library_locations(cx);
         }
         self.save_ui_state(cx);
         cx.notify();
     }
 
-    /// Library/Collection toggle of the Steam, GOG, Epic and Windows Programs pages.
+    /// Library/Collection toggle of the Steam, GOG, Game Jolt and Windows Programs pages.
     fn set_page_collection(&mut self, collection: bool, cx: &mut Context<Self>) {
         self.close_library_menus();
         self.active_tab = match (collection, self.page.sharp_source()) {
@@ -3234,13 +3219,12 @@ impl MetalSharpApp {
             }
             LibraryPage::BattleNet => "Games you install with Battle.net show up here.",
             LibraryPage::EpicLauncher => {
-                "Games you install with the Epic Games Launcher show up here, such as a game's beta that only the launcher offers. With LinuxHost on, the launcher and its games run on the Linux engine."
+                "Games you install with the Epic Games Launcher show up here. Install Epic Games picks the drive they go on."
             }
             LibraryPage::Rockstar => {
                 "Games you install with the Rockstar Games Launcher show up here. Rockstar games you own on Steam stay on the Steam page."
             }
             LibraryPage::Gog => "Install games from your GOG library in Collection.",
-            LibraryPage::Epic => "Install games from your Epic library in Collection.",
             LibraryPage::WindowsPrograms => {
                 "Programs you install with a Windows installer show up here."
             }
@@ -3467,10 +3451,10 @@ impl MetalSharpApp {
         let launching = self.live.launching == Some(game.appid)
             || self.live.deck_busy.contains(&game.appid)
             || install_progress.is_some();
-        // Graphics apply to Steam and the launchers' games, to GOG's and Epic's, and to Windows
+        // Graphics apply to Steam and the launchers' games (Epic Games' too), to GOG's, and to Windows
         // Programs that run on an engine. Every game has its settings (the gear).
         let bottle_settings = game.external_id.is_none();
-        let store_game = matches!(game.page(), LibraryPage::Gog | LibraryPage::Epic);
+        let store_game = game.page() == LibraryPage::Gog;
         let pipeline_picker = !game.has_native_build
             && (bottle_settings
                 || store_game
@@ -3496,8 +3480,7 @@ impl MetalSharpApp {
                 LibraryPage::BattleNet => "Battle.net",
                 LibraryPage::Rockstar => "Rockstar Games Launcher",
                 LibraryPage::Gog => "GOG",
-                LibraryPage::Epic => "Epic Games",
-                LibraryPage::EpicLauncher => "Epic Games Launcher",
+                LibraryPage::EpicLauncher => "Epic Games",
                 LibraryPage::WindowsPrograms => "Windows program",
                 LibraryPage::GameJolt => "Game Jolt",
                 LibraryPage::Steam | LibraryPage::Logs => "Windows · Steam library",
@@ -5005,7 +4988,7 @@ impl MetalSharpApp {
             }))
     }
 
-    /// Whether `game` can leave MetalSharp from its art menu or its settings' Uninstall tab: an installed GOG, Epic
+    /// Whether `game` can leave MetalSharp from its art menu or its settings' Uninstall tab: an installed GOG
     /// or Game Jolt game, or a Windows program, which (with Game Jolt games) leaves only once it is not running
     /// (#809).
     pub(super) fn can_uninstall(&self, game: &LibGame) -> bool {
@@ -5015,17 +4998,14 @@ impl MetalSharpApp {
         );
         matches!(
             game.page(),
-            LibraryPage::Gog
-                | LibraryPage::Epic
-                | LibraryPage::WindowsPrograms
-                | LibraryPage::GameJolt
+            LibraryPage::Gog | LibraryPage::WindowsPrograms | LibraryPage::GameJolt
         ) && game.installed
             && !game.needs_install
             && game.external_id.is_some()
             && !(windows_program && self.is_running(game.appid))
     }
 
-    /// "Uninstall <game>?" for a GOG, Epic or Game Jolt game, or "Remove <program> from the library?" for a Windows
+    /// "Uninstall <game>?" for a GOG or Game Jolt game, or "Remove <program> from the library?" for a Windows
     /// program, centred over the window.
     fn render_game_uninstall_prompt(
         &self,
@@ -5045,11 +5025,6 @@ impl MetalSharpApp {
             Some("gamejolt") => (
                 format!("Uninstall {}?", game.name),
                 "This removes its GameJolt folder and cannot be undone.",
-                "Uninstall",
-            ),
-            Some("epic") => (
-                format!("Uninstall {}?", game.name),
-                "Only the game's files are deleted. Its bottle (saves and settings) and your Epic library stay.",
                 "Uninstall",
             ),
             _ => (
@@ -5238,7 +5213,7 @@ impl MetalSharpApp {
 
     // The game settings popup: crate::ui_game_settings.
 
-    /// A GOG, Epic, Windows Programs or Game Jolt Collection card's gear (#833): select the game in the page's
+    /// A GOG, Windows Programs or Game Jolt Collection card's gear (#833): select the game in the page's
     /// list, as the Steam Collection grid's gear does, and open its settings over the Collection view.
     fn open_deck_game_settings(&mut self, source: &str, id: &str, cx: &mut Context<Self>) {
         // the deck mirrors the Sharp Library when it changes; a card can be newer than this page's list
@@ -6914,7 +6889,7 @@ fn render_welcome_body(copy: &SetupCopy) -> gpui::Div {
 
 fn render_done_body(
     copy: &SetupCopy,
-    fields: Option<[gpui::Entity<crate::search_input::SearchInput>; 3]>,
+    fields: Option<[gpui::Entity<crate::search_input::SearchInput>; 2]>,
     _cx: &mut Context<MetalSharpApp>,
 ) -> gpui::Div {
     let tip = |title: String, text: String| {
@@ -6975,17 +6950,6 @@ fn render_done_body(
                     Some((
                         crate::mini_browser::BrowserPurpose::SteamApiKeyHelp,
                         "https://steamcommunity.com/dev/apikey",
-                    )),
-                ))
-                .child(render_done_form_group(
-                    copy.the_games_db_api_key.clone(),
-                    copy.the_games_db_api_placeholder.clone(),
-                    format!("{} TheGamesDB", copy.the_games_db_api_hint),
-                    "thegamesdb-api-key",
-                    fields.as_ref().map(|fields| fields[2].clone()),
-                    Some((
-                        crate::mini_browser::BrowserPurpose::TheGamesDbHelp,
-                        "https://api.thegamesdb.net/key.php",
                     )),
                 )),
         )
@@ -7204,9 +7168,10 @@ mod tests {
             (LauncherAction::BattleNet, "Launch Battle.net", "Launch"),
             (
                 LauncherAction::EpicLauncher,
-                "Install Epic Games Launcher",
+                "Install Epic Games",
                 "Install",
             ),
+            (LauncherAction::EpicLauncher, "Run Epic Games", "Run"),
             (LauncherAction::Ubisoft, "Stop Ubisoft Connect", "Stop"),
             (LauncherAction::Steam, "Start Steam", "Start Steam"),
             (
@@ -7275,7 +7240,7 @@ mod tests {
         });
     }
 
-    // #833: a GOG, Epic, Windows Programs or Game Jolt Collection card's gear selects that game and opens its settings,
+    // #833: a GOG, Windows Programs or Game Jolt Collection card's gear selects that game and opens its settings,
     // as the Steam Collection grid's gear does
     #[gpui::test]
     fn a_store_collection_card_opens_its_game_settings(cx: &mut gpui::TestAppContext) {
@@ -7289,11 +7254,11 @@ mod tests {
         };
         let games = vec![
             deck("gog", "1207658924", 11),
-            deck("epic", "Fortnite", 12),
+            deck("gog", "1207658925", 12),
             deck("windows", "app-1", 13),
             deck("gamejolt", "gamejolt_1a2b", 14),
         ];
-        assert_eq!(super::deck_game_index(&games, "epic", "Fortnite"), Some(1));
+        assert_eq!(super::deck_game_index(&games, "gog", "1207658925"), Some(1));
         assert_eq!(
             super::deck_game_index(&games, "gamejolt", "gamejolt_1a2b"),
             Some(3)

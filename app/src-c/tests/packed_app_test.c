@@ -3,6 +3,7 @@
  * (METALSHARP_GAME_APP_LAUNCHER) and a fake MetalSharp home for ~/.metalsharp. The bundle's layout
  * and Info.plist, its icon from a PNG (when sips is there), the record, which bundles may be
  * replaced or removed, and what a launch, running check and stop call for each kind of game. */
+#include "metalsharp_backend/epic_launcher.h"
 #include "metalsharp_backend/gamejolt.h"
 #include "metalsharp_backend/json.h"
 #include "metalsharp_backend/packed_app.h"
@@ -340,10 +341,16 @@ static void test_plans(void) {
     assert(ms_packed_app_plan_for(home, "gog", "1", &plan));
     assert(!strcmp(plan.launch_body, "{\"productId\":\"1\",\"engine\":\"auto\"}"));
     ms_packed_app_plan_free(&plan);
+    /* Epic: the Epic Games Launcher starts the game (its AppName), and stops with it. */
     assert(ms_packed_app_plan_for(home, "epic", "Sugar", &plan));
-    assert(!strcmp(plan.launch_route, "/sharp-library/epic/play") &&
-           !strcmp(plan.launch_body, "{\"appName\":\"Sugar\"}"));
-    assert(!strcmp(plan.stop_route, "/sharp-library/epic/stop") && !plan.launcher_stop_route);
+    assert(plan.appid == ms_epic_launcher_appid("Sugar"));
+    {
+        char body[128];
+        snprintf(body, sizeof(body), "{\"appid\":%u,\"epiclauncher_id\":\"Sugar\",\"pipeline\":null}", plan.appid);
+        assert(!strcmp(plan.launch_route, "/epiclauncher/launch-game") && !strcmp(plan.launch_body, body));
+    }
+    assert(!strcmp(plan.stop_route, "/kill") && plan.launcher_stop_route &&
+           !strcmp(plan.launcher_stop_route, "/epiclauncher/stop"));
     ms_packed_app_plan_free(&plan);
 
     /* #864: Windows Programs launch by their library id; Game Jolt with the library's executable and engine. */
@@ -399,10 +406,10 @@ static void test_running_launch_stop_route(void) {
     ms_json_free(json);
     free(out);
 
-    /* Epic's play refuses a game with no bottle: the launch reached it and reports its error. */
+    /* The Epic Games Launcher has no such game: the launch reached its route and reports its error. */
     out = ms_packed_app_launch_json(home, BODY("{\"kind\":\"epic\",\"id\":\"Sugar\"}"), &status);
     json = parse(out);
-    assert(status == 500 && !json_bool(json, "ok") && json_string(json, "error")[0]);
+    assert(status != 200 && !json_bool(json, "ok") && strstr(json_string(json, "error"), "Epic Games Launcher"));
     ms_json_free(json);
     free(out);
     /* GOG with no launcher to stop: the stop succeeds though the game was not running. */

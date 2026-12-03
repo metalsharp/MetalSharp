@@ -27,7 +27,7 @@ typedef struct {
     const char* id;
     const char* label;  /* for messages */
     const char* folder; /* the managed folder's name */
-    const char* prefix; /* the prefix the launcher installs games from, or NULL (gog, epic) */
+    const char* prefix; /* the prefix the launcher installs games from, or NULL (gog) */
     char letter;        /* its drive letter there */
     unsigned flags;     /* MS_LIBRARY_DRIVE_* for that letter */
     /* On an external drive the letter maps the drive's root, so the launcher can browse to any folder on it; its
@@ -44,7 +44,9 @@ static const library_launcher LAUNCHERS[] = {
      * there can be a library on a drive that is not connected, so only MetalSharp's own links go. */
     {"rockstar", "Rockstar", "MetalSharp Rockstar Games", "prefix-steam", 'r', 0, false},
     {"gog", "GOG", "MetalSharp GOG Games", NULL, 0, 0, false},
-    {"epic", "Epic", "MetalSharp Epic Games", NULL, 0, 0, false},
+    /* The Epic Games Launcher (prefix-epiclauncher): Y: is the games folder, the launcher's default install folder. */
+    {"epic", "Epic", "MetalSharp Epic Games", "prefix-epiclauncher", 'y',
+     MS_LIBRARY_DRIVE_LEGACY_VOLUME_ROOT | MS_LIBRARY_DRIVE_REPLACE_BROKEN, false},
 };
 #define LAUNCHER_COUNT (sizeof(LAUNCHERS) / sizeof(LAUNCHERS[0]))
 

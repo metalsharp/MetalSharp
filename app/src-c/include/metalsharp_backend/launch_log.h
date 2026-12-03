@@ -52,8 +52,8 @@ void ms_launch_log_child_output(const char* path, const char* stamp, const char*
                                 const char* pipeline, const char* executable, const char* cwd, char* const argv[],
                                 bool wine_errors);
 
-/* In the forked child just before exec, for a game whose output goes in its store's own log (GOG's gogdl, Epic's
- * legendary): the summary in the launch's log, and where that output is ("  output: <path>"), for Report a problem
+/* In the forked child just before exec, for a game whose output goes in its store's own log (GOG's gogdl): the
+ * summary in the launch's log, and where that output is ("  output: <path>"), for Report a problem
  * to copy it too. */
 void ms_launch_log_child_summary(const char* path, const char* stamp, const char* runtime, unsigned id,
                                  const char* pipeline, const char* executable, const char* cwd, char* const argv[],

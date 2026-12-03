@@ -122,7 +122,7 @@ pub(super) struct LiveState {
     pub fex_welcome_page: Option<usize>,
     pub running: HashMap<u64, u64>,
     pub launching: Option<u64>,
-    /// Installed GOG, Epic, Windows program and GameJolt entries from the
+    /// Installed GOG, Windows program and GameJolt entries from the
     /// Sharp Library, with their running and launching state.
     pub deck_games: Vec<LibGame>,
     /// The runtime (FEX or not) the lists were built for: the Steam library's and launchers' lanes, the deck pages'
@@ -532,11 +532,15 @@ impl MetalSharpApp {
                 .collect();
         }
         if let Some(order) = value.get("cardOrder").and_then(Value::as_object) {
+            // Earlier builds kept the Epic Games page's order under "epiclauncher".
+            let launcher_order = order.contains_key("epiclauncher");
             self.live.card_order = order
                 .iter()
+                .filter(|(page, _)| !(launcher_order && page.as_str() == "epic"))
                 .filter_map(|(page, ids)| {
                     let ids: Vec<u64> = ids.as_array()?.iter().filter_map(Value::as_u64).collect();
-                    (!ids.is_empty()).then(|| (page.clone(), ids))
+                    let page = if page == "epiclauncher" { "epic" } else { page };
+                    (!ids.is_empty()).then(|| (page.to_owned(), ids))
                 })
                 .collect();
         }
@@ -753,7 +757,7 @@ impl MetalSharpApp {
     }
 
     /// Records the backend's runtime from a `/status` reply. The deck pages (Windows programs, GOG,
-    /// Epic, Game Jolt) copy their engine lists and saved lanes when the Sharp Library syncs, and the
+    /// Game Jolt) copy their engine lists and saved lanes when the Sharp Library syncs, and the
     /// backend's lists (the Steam library's, the launchers', Game Jolt's lanes) are the runtime's it
     /// ran on, so a runtime switch (the FEX | x86_64 toggle, or an update to the other build) rebuilds them.
     ///
@@ -1164,7 +1168,6 @@ impl MetalSharpApp {
                         }
                     }
                     post("/games/force-quit", 30_000);
-                    post("/sharp-library/epic/stop-all", 30_000);
                     post("/sharp-library/gog/stop-all", 30_000);
                 })
                 .await;
@@ -1845,7 +1848,7 @@ impl MetalSharpApp {
         }
     }
 
-    /// Download an owned GOG or Epic game into its managed folder.
+    /// Download an owned GOG game into its managed folder.
     pub(super) fn install_deck_game(&mut self, game: LibGame, cx: &mut Context<Self>) {
         let (Some(id), Some(sharp)) = (game.external_id.clone(), self.sharp_preview.clone()) else {
             return;
@@ -2421,7 +2424,7 @@ impl MetalSharpApp {
 
     /// The frame rate lane of the selected game's pipeline: Mullion or VKD3D-Proton, which keep the
     /// limit in different places; other pipelines have none. Mullion's limit is in mullion.conf, which
-    /// every Mullion launch reads, Sharp Library entries' (GOG, Epic, Windows programs, Game Jolt) too;
+    /// every Mullion launch reads, Sharp Library entries' (GOG, Windows programs, Game Jolt) too;
     /// VKD3D-Proton's is set only for the Steam launches' VKD3D_FRAME_RATE.
     pub(super) fn frame_rate_lane(&self) -> Option<&'static str> {
         let lane = if crate::variant::is_fex() {
@@ -3051,9 +3054,9 @@ impl MetalSharpApp {
                             }
                         }
                         toast::success(cx, format!("{}: launch executable saved", game.name));
-                        // GOG's and Epic's entries come from the Sharp Library's lists: reload them
+                        // GOG's entries come from the Sharp Library's lists: reload them
                         // so the deck keeps the new executable.
-                        if matches!(game.page(), LibraryPage::Gog | LibraryPage::Epic) {
+                        if game.page() == LibraryPage::Gog {
                             if let Some(sharp) = this.sharp_preview.clone() {
                                 sharp.update(cx, |sharp, cx| sharp.reload(cx));
                             }
@@ -3082,11 +3085,10 @@ impl MetalSharpApp {
         if !self.live.enabled {
             return;
         }
-        // GOG, Epic and the Windows Programs keep each game's engine in the Sharp Library (GOG's
-        // engines file, Epic's bottle, the app's or Game Jolt game's entry).
+        // GOG and the Windows Programs keep each game's engine in the Sharp Library (GOG's
+        // engines file, the app's or Game Jolt game's entry).
         if let Some(source) = match game.page() {
             LibraryPage::Gog => Some("gog"),
-            LibraryPage::Epic => Some("epic"),
             LibraryPage::WindowsPrograms => Some("windows"),
             LibraryPage::GameJolt => Some("gamejolt"),
             _ => None,
@@ -3838,11 +3840,10 @@ impl MetalSharpApp {
         }
         self.live.setup.finishing = true;
         cx.notify();
-        let (name, key, gamesdb) = match self.setup_inputs.as_ref() {
+        let (name, key) = match self.setup_inputs.as_ref() {
             Some(inputs) => (
                 inputs[0].read(cx).content.trim().to_owned(),
                 inputs[1].read(cx).content.trim().to_owned(),
-                inputs[2].read(cx).content.trim().to_owned(),
             ),
             None => Default::default(),
         };
@@ -3874,14 +3875,14 @@ impl MetalSharpApp {
                     live::DEFAULT_TIMEOUT,
                     move |this, _, cx| {
                         this.live.device_name = name;
-                        this.setup_save_keys(key, gamesdb, cx);
+                        this.setup_save_keys(key, cx);
                     },
                 );
             },
         );
     }
 
-    fn setup_save_keys(&mut self, key: String, gamesdb: String, cx: &mut Context<Self>) {
+    fn setup_save_keys(&mut self, key: String, cx: &mut Context<Self>) {
         if !key.is_empty() {
             let body = json!({"key": key});
             live::call(
@@ -3920,36 +3921,7 @@ impl MetalSharpApp {
                     } else {
                         toast::success(cx, "Steam API key saved");
                     }
-                    this.setup_save_keys(String::new(), gamesdb, cx);
-                },
-            );
-            return;
-        }
-        if !gamesdb.is_empty() {
-            let body = json!({"key": gamesdb});
-            live::call(
-                cx,
-                "POST",
-                "/sharp-library/epic/thegamesdb-api-key",
-                Some(body),
-                live::DEFAULT_TIMEOUT,
-                move |this, result, cx| {
-                    if !result.as_ref().is_some_and(is_ok) {
-                        toast::error(
-                            cx,
-                            error_text(result.as_ref()).unwrap_or_else(|| {
-                                this.copy.the_games_db_api_key_save_failed.clone()
-                            }),
-                        );
-                        this.live.setup.finishing = false;
-                        cx.notify();
-                        return;
-                    }
-                    if let Some(input) = this.setup_inputs.as_ref().map(|i| i[2].clone()) {
-                        input.update(cx, |input, cx| input.clear(cx));
-                    }
-                    toast::success(cx, "TheGamesDB API key saved");
-                    this.setup_save_keys(String::new(), String::new(), cx);
+                    this.setup_save_keys(String::new(), cx);
                 },
             );
             return;

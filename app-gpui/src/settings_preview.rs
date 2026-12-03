@@ -152,7 +152,6 @@ enum SettingsSection {
     Device,
     Library,
     SteamAccount,
-    EpicAccount,
     SteamRuntime,
     Folders,
     Cache,
@@ -167,9 +166,7 @@ impl SettingsSection {
     fn category(self) -> SettingsCategory {
         match self {
             Self::Device | Self::Library => SettingsCategory::General,
-            Self::SteamAccount | Self::EpicAccount | Self::SteamRuntime => {
-                SettingsCategory::Integrations
-            }
+            Self::SteamAccount | Self::SteamRuntime => SettingsCategory::Integrations,
             Self::Folders | Self::Cache => SettingsCategory::Storage,
             Self::Updates => SettingsCategory::Updates,
             Self::Services | Self::Developer | Self::DataAccess | Self::Danger => {
@@ -190,8 +187,6 @@ pub struct SettingsPreview {
     category: SettingsCategory,
     app: AppState,
     steam_key_input: Option<gpui::Entity<crate::search_input::SearchInput>>,
-    gamesdb_key_input: Option<gpui::Entity<crate::search_input::SearchInput>>,
-    gamesdb_configured: bool,
     graphics_logs: bool,
     retina: bool,
     retina_busy: bool,
@@ -367,8 +362,6 @@ impl SettingsPreview {
             category: SettingsCategory::General,
             app: AppState::default(),
             steam_key_input: None,
-            gamesdb_key_input: None,
-            gamesdb_configured: false,
             graphics_logs: false,
             retina: false,
             retina_busy: false,
@@ -412,9 +405,7 @@ impl SettingsPreview {
             })
         };
         let steam_placeholder = self.tr("ui.settings.apiKey").to_string();
-        let gamesdb_placeholder = self.tr("setup.theGamesDbApiPlaceholder").to_string();
         self.steam_key_input = Some(make(&steam_placeholder, cx));
-        self.gamesdb_key_input = Some(make(&gamesdb_placeholder, cx));
     }
 
     /// Returns true when visible state changed.
@@ -443,7 +434,6 @@ impl SettingsPreview {
                     cx.notify();
                 });
             }
-            self.refresh_gamesdb_status(cx);
             self.refresh_config(cx);
             self.refresh_cache_sizes(cx);
             self.refresh_runtime_state(cx);
@@ -548,24 +538,6 @@ impl SettingsPreview {
             .cloned()
             .unwrap_or_else(|| key.to_owned())
             .into()
-    }
-
-    fn refresh_gamesdb_status(&mut self, cx: &mut Context<Self>) {
-        live::call(
-            cx,
-            "GET",
-            "/sharp-library/epic/thegamesdb-api-key",
-            None,
-            live::DEFAULT_TIMEOUT,
-            |this, r, cx| {
-                this.gamesdb_configured = r
-                    .as_ref()
-                    .and_then(|r| r.get("configured"))
-                    .and_then(Value::as_bool)
-                    == Some(true);
-                cx.notify();
-            },
-        );
     }
 
     fn refresh_config(&mut self, cx: &mut Context<Self>) {
@@ -743,42 +715,6 @@ impl SettingsPreview {
                 } else {
                     toast::success(cx, format!("API key saved — synced {total} games"));
                 }
-            },
-        );
-    }
-
-    fn save_gamesdb_key(&mut self, cx: &mut Context<Self>) {
-        let Some(input) = self.gamesdb_key_input.clone() else {
-            return;
-        };
-        let key = input.read(cx).content.trim().to_owned();
-        if key.is_empty() {
-            toast::error(cx, self.tr("ui.settings.theGamesDbKeyRequired").to_string());
-            return;
-        }
-        let failed = self.tr("ui.settings.theGamesDbSaveFailed").to_string();
-        let saved = self.tr("ui.settings.theGamesDbKeySavedToast").to_string();
-        live::call(
-            cx,
-            "POST",
-            "/sharp-library/epic/thegamesdb-api-key",
-            Some(json!({"key": key})),
-            live::DEFAULT_TIMEOUT,
-            move |this, r, cx| {
-                if !r.as_ref().is_some_and(is_ok) {
-                    toast::error(cx, error_text(r.as_ref()).unwrap_or(failed));
-                    return;
-                }
-                this.gamesdb_configured = r
-                    .as_ref()
-                    .and_then(|r| r.get("configured"))
-                    .and_then(Value::as_bool)
-                    == Some(true);
-                if let Some(input) = &this.gamesdb_key_input {
-                    input.update(cx, |input, cx| input.clear(cx));
-                }
-                toast::success(cx, saved);
-                cx.notify();
             },
         );
     }
@@ -1509,7 +1445,7 @@ impl SettingsPreview {
             let failures = cx
                 .background_executor()
                 .spawn(async move {
-                    // Stop every managed Wine session (Steam, Ubisoft, GOG, Epic,
+                    // Stop every managed Wine session (Steam, Ubisoft, GOG, Epic Games,
                     // games) so nothing recreates files in the prefixes.
                     let body = json!({});
                     let _ = live.request(
@@ -1600,20 +1536,13 @@ impl SettingsPreview {
         navigation
     }
 
-    fn credential_control(&self, epic: bool, cx: &mut Context<Self>) -> gpui::Div {
-        let configured = if epic {
-            self.gamesdb_configured
-        } else {
-            self.app
-                .steam_api_key
-                .as_deref()
-                .is_some_and(|k| !k.is_empty())
-        };
-        let input = if epic {
-            self.gamesdb_key_input.clone()
-        } else {
-            self.steam_key_input.clone()
-        };
+    fn credential_control(&self, cx: &mut Context<Self>) -> gpui::Div {
+        let configured = self
+            .app
+            .steam_api_key
+            .as_deref()
+            .is_some_and(|k| !k.is_empty());
+        let input = self.steam_key_input.clone();
         let field = div()
             .min_w_0()
             .flex_1()
@@ -1632,11 +1561,7 @@ impl SettingsPreview {
             Some(input) => field.child(div().w_full().child(input)),
             None => field
                 .text_color(rgba((self.palette.control_text << 8) | 0x99))
-                .child(self.tr(if epic {
-                    "setup.theGamesDbApiPlaceholder"
-                } else {
-                    "ui.settings.apiKey"
-                })),
+                .child(self.tr("ui.settings.apiKey")),
         };
         div()
             .w_full()
@@ -1655,32 +1580,16 @@ impl SettingsPreview {
                     .child(field)
                     .child(
                         self.action_button(
-                            if epic { "epic-save" } else { "steam-save" },
-                            if epic {
-                                self.tr("actions.save")
-                            } else {
-                                format!("{} & Sync", self.tr("actions.save")).into()
-                            },
+                            "steam-save",
+                            format!("{} & Sync", self.tr("actions.save")),
                             true,
                         )
                         .h(px(38.0))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if epic {
-                                this.save_gamesdb_key(cx);
-                            } else {
-                                this.save_api_key(cx);
-                            }
-                        })),
+                        .on_click(cx.listener(|this, _, _, cx| this.save_api_key(cx))),
                     ),
             )
             .child(self.badge(
-                self.tr(if epic {
-                    if configured {
-                        "ui.settings.theGamesDbKeySaved"
-                    } else {
-                        "ui.settings.theGamesDbNoKey"
-                    }
-                } else if configured {
+                self.tr(if configured {
                     "ui.settings.keySaved"
                 } else {
                     "ui.settings.noKey"
@@ -1984,7 +1893,6 @@ impl SettingsPreview {
         &self,
         title: impl Into<gpui::SharedString>,
         desc: impl IntoElement,
-        epic: bool,
         cx: &mut Context<Self>,
     ) -> gpui::Div {
         div()
@@ -2007,7 +1915,7 @@ impl SettingsPreview {
                     .text_color(rgba((self.palette.control_text << 8) | 0xad))
                     .child(desc),
             )
-            .child(div().mt(px(14.0)).child(self.credential_control(epic, cx)))
+            .child(div().mt(px(14.0)).child(self.credential_control(cx)))
     }
 
     fn card(
@@ -2118,7 +2026,6 @@ impl Render for SettingsPreview {
                 crate::mini_browser::BrowserPurpose::SteamApiKeyHelp,
                 "https://steamcommunity.com/dev/apikey",
             ),
-            false,
             cx,
         );
         let device_label = if app.device_name.is_empty() {
@@ -2144,20 +2051,6 @@ impl Render for SettingsPreview {
                 self.tr("language.label"),
                 "Choose the language used in MetalSharp.",
                 self.language_control(cx),
-            )
-            .border_b_0();
-        let epic_row = self
-            .credential_row(
-                self.tr("ui.settings.theGamesDbApiKey"),
-                self.help_desc(
-                    self.tr("ui.settingsDesc.theGamesDbApiKey"),
-                    "settings-thegamesdb-api-key-link",
-                    "TheGamesDB",
-                    crate::mini_browser::BrowserPurpose::TheGamesDbHelp,
-                    "https://api.thegamesdb.net/key.php",
-                ),
-                true,
-                cx,
             )
             .border_b_0();
         let wine_row = self.row(
@@ -2860,14 +2753,6 @@ impl Render for SettingsPreview {
                 ),
             ),
             (
-                SettingsSection::EpicAccount,
-                self.card(
-                    self.tr("settings.epicIntegration"),
-                    div().child(epic_row),
-                    false,
-                ),
-            ),
-            (
                 SettingsSection::SteamRuntime,
                 self.card(
                     self.tr("settings.steam"),
@@ -3184,11 +3069,7 @@ mod tests {
             (Category::General, vec![Section::Device, Section::Library]),
             (
                 Category::Integrations,
-                vec![
-                    Section::SteamAccount,
-                    Section::EpicAccount,
-                    Section::SteamRuntime,
-                ],
+                vec![Section::SteamAccount, Section::SteamRuntime],
             ),
             (Category::Storage, vec![Section::Folders, Section::Cache]),
             (Category::Updates, vec![Section::Updates]),
@@ -3210,7 +3091,7 @@ mod tests {
                 assert_eq!(section.category(), category);
             }
         }
-        assert_eq!(seen.len(), 12);
+        assert_eq!(seen.len(), 11);
         assert_eq!(SettingsPreview::new().category, Category::General);
     }
 
@@ -3237,7 +3118,7 @@ mod tests {
                         && key.as_str() != "settings.library_display"
                 })
                 .count();
-            assert_eq!(original_keys, 81);
+            assert_eq!(original_keys, 72);
             assert!(!preview.tr("settings.title").is_empty());
             for category in SettingsCategory::ALL {
                 assert!(preview.locales["en"].contains_key(category.label_key()));
