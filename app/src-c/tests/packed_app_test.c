@@ -3,10 +3,12 @@
  * (METALSHARP_GAME_APP_LAUNCHER) and a fake MetalSharp home for ~/.metalsharp. The bundle's layout
  * and Info.plist, its icon from a PNG (when sips is there), the record, which bundles may be
  * replaced or removed, and what a launch, running check and stop call for each kind of game. */
+#include "metalsharp_backend/gamejolt.h"
 #include "metalsharp_backend/json.h"
 #include "metalsharp_backend/packed_app.h"
 #include "metalsharp_backend/rockstar.h"
 #include "metalsharp_backend/ubisoft.h"
+#include "metalsharp_backend/wine_runtime.h"
 #include <assert.h>
 #include <dirent.h>
 #include <errno.h>
@@ -342,6 +344,34 @@ static void test_plans(void) {
     assert(!strcmp(plan.launch_route, "/sharp-library/epic/play") &&
            !strcmp(plan.launch_body, "{\"appName\":\"Sugar\"}"));
     assert(!strcmp(plan.stop_route, "/sharp-library/epic/stop") && !plan.launcher_stop_route);
+    ms_packed_app_plan_free(&plan);
+
+    /* #864: Windows Programs launch by their library id; Game Jolt with the library's executable and engine. */
+    assert(ms_packed_app_plan_for(home, "windows", "sharp_17", &plan));
+    assert(!plan.start_steam && !plan.launcher_stop_route);
+    assert(!strcmp(plan.launch_route, "/sharp-library/launch") && !strcmp(plan.launch_body, "{\"id\":\"sharp_17\"}"));
+    assert(!strcmp(plan.stop_route, "/sharp-library/stop") && !strcmp(plan.stop_body, "{\"id\":\"sharp_17\"}"));
+    ms_packed_app_plan_free(&plan);
+    write_text(at("home/GameJolt/Frickbear/Frickbear.exe"), "MZ");
+    {
+        char* library = ms_gamejolt_json(home);
+        ms_json* json = parse(library);
+        const ms_json* game = ms_json_array_get(ms_json_object_get(json, "games"), 0);
+        char id[64];
+        snprintf(id, sizeof(id), "%s", json_string(game, "id"));
+        assert(!strncmp(id, "gamejolt_", 9));
+        assert(ms_packed_app_plan_for(home, "gamejolt", id, &plan));
+        assert(!strcmp(plan.launch_route, "/gamejolt/launch") && !plan.launcher_stop_route);
+        assert(strstr(plan.launch_body, "\"exePath\":") && strstr(plan.launch_body, "Frickbear.exe") &&
+               strstr(plan.launch_body, ms_wine_is_fex() ? "\"engine\":\"dxmt\"" : "\"engine\":\"vkd3d\""));
+        assert(!strcmp(plan.stop_route, "/gamejolt/stop"));
+        ms_packed_app_plan_free(&plan);
+        ms_json_free(json);
+        free(library);
+    }
+    /* A game no longer in the library still has a plan: its launch fails with Game Jolt's own error. */
+    assert(ms_packed_app_plan_for(home, "gamejolt", "gamejolt_0", &plan));
+    assert(!strcmp(plan.launch_body, "{\"id\":\"gamejolt_0\"}"));
     ms_packed_app_plan_free(&plan);
 
     assert(!ms_packed_app_plan_for(home, "steam", "x", &plan));

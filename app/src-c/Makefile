@@ -80,6 +80,7 @@ SOURCES := \
 	runtime/packed_app.c \
 	runtime/rockstar.c \
 	runtime/battlenet.c \
+	runtime/epic_launcher.c \
 	runtime/game.c \
 	runtime/diagnostics.c \
 	runtime/antidebug.c \
@@ -116,7 +117,13 @@ $(TARGET): $(OBJECTS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o "$@" $(OBJECTS)
 	@chmod 755 "$@"
 
-$(BUILD_DIR)/c-backend/%.o: %.c
+# The version and variant are compiled in (-D above): the stamp changes with them, so every object is rebuilt
+# rather than an old one keeping a previous release's version (#862: a backend reporting 1.1.0).
+BUILD_FLAGS_STAMP := $(BUILD_DIR)/c-backend/build-flags
+BUILD_FLAGS := $(VERSION) $(VARIANT)
+$(shell mkdir -p "$(BUILD_DIR)/c-backend" && { [ "$$(cat "$(BUILD_FLAGS_STAMP)" 2>/dev/null)" = "$(BUILD_FLAGS)" ] || printf '%s' "$(BUILD_FLAGS)" > "$(BUILD_FLAGS_STAMP)"; })
+
+$(BUILD_DIR)/c-backend/%.o: %.c $(BUILD_FLAGS_STAMP)
 	@mkdir -p "$(@D)"
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c "$<" -o "$@"
 
@@ -125,9 +132,9 @@ $(BUILD_DIR)/c-backend/%.o: %.c
 $(BUILD_DIR)/runtime-routes-test: tests/runtime_routes_test.c runtime/steam_actions.c runtime/epic.c $(OBJECTS)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o "$@" tests/runtime_routes_test.c $(filter-out $(BUILD_DIR)/c-backend/runtime/main.o $(BUILD_DIR)/c-backend/runtime/steam_actions.o $(BUILD_DIR)/c-backend/runtime/epic.o $(BUILD_DIR)/c-backend/runtime/ubisoft.o,$(OBJECTS))
 
-# rockstar.c and battlenet.c are #included for their static helpers, so their objects are left out.
-$(STORE_LAUNCHERS_TEST): tests/store_launchers_test.c runtime/rockstar.c runtime/battlenet.c $(OBJECTS)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o "$@" tests/store_launchers_test.c $(filter-out $(BUILD_DIR)/c-backend/runtime/main.o $(BUILD_DIR)/c-backend/runtime/rockstar.o $(BUILD_DIR)/c-backend/runtime/battlenet.o,$(OBJECTS))
+# rockstar.c, battlenet.c and epic_launcher.c are #included for their static helpers, so their objects are left out.
+$(STORE_LAUNCHERS_TEST): tests/store_launchers_test.c runtime/rockstar.c runtime/battlenet.c runtime/epic_launcher.c $(OBJECTS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o "$@" tests/store_launchers_test.c $(filter-out $(BUILD_DIR)/c-backend/runtime/main.o $(BUILD_DIR)/c-backend/runtime/rockstar.o $(BUILD_DIR)/c-backend/runtime/battlenet.o $(BUILD_DIR)/c-backend/runtime/epic_launcher.o,$(OBJECTS))
 
 # The backend whole (without main), on fake homes, prefixes and volumes: no Wine is started.
 $(NGX_CORE_TEST): runtime/ngx_core.c runtime/wine_reg.c tests/ngx_core_test.c include/metalsharp_backend/ngx_core.h

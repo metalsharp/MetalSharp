@@ -1160,6 +1160,72 @@ static char* slurp(const char* path) {
     return data;
 }
 
+static void redacts(const char* in, const char* expected) {
+    char out[1024];
+    size_t length = ms_launch_log_redact(in, strlen(in), out);
+    assert(length <= strlen(in));
+    out[length] = '\0';
+    if (strcmp(out, expected)) {
+        fprintf(stderr, "redact: %s\n   got: %s\n  want: %s\n", in, out, expected);
+        assert(0);
+    }
+}
+
+/* launcher secrets never reach a launch log (the Epic Games Launcher prints its session token in a URL) */
+static void test_launch_log_redaction(const char* home) {
+    char path[PATH_MAX];
+    char* text;
+    redacts("LogHttp: DELETE https://account-public-service-prod.ol.epicgames.com/account/api/oauth/sessions/kill/"
+            "eg1~eyJraWQiOiJ0ZXN0LWtleSIsImFsZyI6IlJTMjU2In0.eyJhcHAiOiJsYXVuY2hlciJ9.c2lnbmF0dXJl done",
+            "LogHttp: DELETE https://account-public-service-prod.ol.epicgames.com/account/api/oauth/sessions/kill/"
+            "eg1~[redacted] done");
+    redacts("Authorization: Bearer 0123456789abcdef0123456789abcdef\n", "Authorization: Bearer [redacted]\n");
+    redacts("{\"access_token\": \"0123456789abcdef0123\", \"expires_in\": 7200}",
+            "{\"access_token\": \"[redacted]\", \"expires_in\": 7200}");
+    redacts("Game.exe -AUTH_LOGIN=unused -AUTH_PASSWORD=0123456789abcdef0123456789abcdef -AUTH_TYPE=exchangecode",
+            "Game.exe -AUTH_LOGIN=unused -AUTH_PASSWORD=[redacted] -AUTH_TYPE=exchangecode");
+    redacts("https://example.com/cb?code=abcdef0123456789abcd&state=1",
+            "https://example.com/cb?code=[redacted]&state=1");
+    /* ordinary output is kept */
+    redacts("0024:err:seh:NtRaiseException Unhandled exception code c0000005",
+            "0024:err:seh:NtRaiseException Unhandled exception code c0000005");
+    redacts("exit code=1, OAuth https://account-public-service-prod.ol.epicgames.com/account/api/oauth/token",
+            "exit code=1, OAuth https://account-public-service-prod.ol.epicgames.com/account/api/oauth/token");
+    redacts("LogEOSOverlay: OverlayPath registry key found in HKLM",
+            "LogEOSOverlay: OverlayPath registry key found in HKLM");
+
+    /* end to end: a child's output reaches the log through the filter, redacted */
+    snprintf(path, sizeof(path), "%s/logs/redacted.log", home);
+    {
+        char* argv[] = {"/bin/sh", "-c",
+                        "echo kill/eg1~eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2ln; "
+                        "echo refresh_token=0123456789abcdef0123 >&2; echo plain line",
+                        NULL};
+        pid_t pid = fork();
+        int status = 0;
+        assert(pid >= 0);
+        if (pid == 0) {
+            ms_launch_log_child_output(path, "2026-12-02 06:00:00 MST", "fex", 9, "dxmt", "sh", "/", argv, false);
+            execv(argv[0], argv);
+            _exit(127);
+        }
+        assert(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    }
+    for (int i = 0; i < 200; i++) {
+        text = slurp(path);
+        bool done = text && strstr(text, "plain line");
+        if (done)
+            break;
+        free(text);
+        text = NULL;
+        usleep(10000);
+    }
+    assert(text && strstr(text, "plain line"));
+    assert(strstr(text, "kill/eg1~[redacted]") && strstr(text, "refresh_token=[redacted]"));
+    assert(!strstr(text, "eyJhbGciOiJSUzI1NiJ9") && !strstr(text, "0123456789abcdef0123\n"));
+    free(text);
+}
+
 static void test_launch_logs(const char* home) {
     char windows[256], dpi[64], path[PATH_MAX], record[PATH_MAX];
     char* text;
@@ -1186,6 +1252,15 @@ static void test_launch_logs(const char* home) {
     assert(strstr(text, "Wine settings: Windows Windows 10 Pro (build 19045), DPI 144 (150 %)"));
     assert(strstr(text, "Route changed from vkd3d to dxmt. The last launch, on vkd3d: exit code 1 after 12s"));
     free(text);
+
+    /* #834: a game's launch log names its executable (no folder or .exe) after the id and route */
+    assert(ms_launch_log_begin_named(home, 399988997, "/Games/GameJolt/Frickbear 3/Frickbear3.exe", "wine_bare",
+                                     "regular", path, sizeof(path)));
+    assert(strstr(path, "-399988997-wine_bare-Frickbear3.log"));
+    assert(ms_launch_log_begin_named(home, 7, "C:\\Program Files\\Game\\Game.EXE", "dxmt", "fex", path, sizeof(path)));
+    assert(strstr(path, "-7-dxmt-Game.log"));
+    assert(ms_launch_log_begin_named(home, 8, NULL, "dxmt", "fex", path, sizeof(path)));
+    assert(strstr(path, "-8-dxmt.log"));
 
     /* Wine's lines: a line repeated across threads is kept once, where it first came, with its count */
     {
@@ -1396,6 +1471,7 @@ int main(int argc, char** argv) {
     assert(getenv("GRAPHICS_BACKEND") == NULL);
     assert(getenv("METALSHARP_TEST_SENTINEL") && !strcmp(getenv("METALSHARP_TEST_SENTINEL"), "9123"));
     test_launch_logs(home);
+    test_launch_log_redaction(home);
     test_relaunch_keeps_exit_code(home);
     test_program_launch_log(home);
     test_store_output_launch_log(home);

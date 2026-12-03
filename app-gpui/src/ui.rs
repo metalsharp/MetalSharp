@@ -621,12 +621,40 @@ enum LauncherAction {
     Ubisoft,
     Rockstar,
     BattleNet,
+    /// The Epic Games Launcher (the Windows app), not Legendary's Epic page.
+    EpicLauncher,
     /// Windows Programs: pick an .exe or .msi to install into the Sharp Library.
     InstallProgram,
     /// Game Jolt: its Collection, with the Game Jolt browser games are downloaded from (#822).
     BrowseGameJolt,
     /// GOG or Epic: the next setup step (Create Prefix, Login), then Sync.
     SharpStore(&'static str),
+}
+
+/// The header's launcher button sits over the sidebar's column, which a store launcher's full label
+/// ("Install Rockstar Launcher") outgrew (#862): the header says only the verb, as the page and icon name the launcher.
+/// The empty page's button keeps the whole label.
+fn header_launcher_label(action: LauncherAction, label: &'static str) -> &'static str {
+    if !matches!(
+        action,
+        LauncherAction::Ubisoft
+            | LauncherAction::Rockstar
+            | LauncherAction::BattleNet
+            | LauncherAction::EpicLauncher
+    ) {
+        return label;
+    }
+    if label.starts_with("Installing") {
+        "Installing…"
+    } else if label.starts_with("Install") {
+        "Install"
+    } else if label.starts_with("Launch") {
+        "Launch"
+    } else if label.starts_with("Stop") {
+        "Stop"
+    } else {
+        label
+    }
 }
 
 impl LauncherAction {
@@ -637,6 +665,7 @@ impl LauncherAction {
             Self::Ubisoft => "ubisoft",
             Self::Rockstar => "rockstar",
             Self::BattleNet => "battlenet",
+            Self::EpicLauncher => "epiclauncher",
             Self::InstallProgram | Self::BrowseGameJolt | Self::SharpStore(_) => "sharp-library",
         }
     }
@@ -646,6 +675,7 @@ impl LauncherAction {
             Self::Ubisoft => "Ubisoft Connect",
             Self::Rockstar => "Rockstar Games Launcher",
             Self::BattleNet => "Battle.net",
+            Self::EpicLauncher => "Epic Games Launcher",
             Self::InstallProgram => "Windows program",
             Self::BrowseGameJolt => "Game Jolt",
             Self::SharpStore("gog") => "GOG",
@@ -2328,6 +2358,7 @@ impl MetalSharpApp {
             }
             LibraryPage::Rockstar => Some(self.store_launcher(LauncherAction::Rockstar)),
             LibraryPage::BattleNet => Some(self.store_launcher(LauncherAction::BattleNet)),
+            LibraryPage::EpicLauncher => Some(self.store_launcher(LauncherAction::EpicLauncher)),
             LibraryPage::WindowsPrograms => Some((
                 LauncherAction::InstallProgram,
                 "Install Program",
@@ -2385,6 +2416,16 @@ impl MetalSharpApp {
                     "Install Rockstar Launcher",
                 ],
             ),
+            LauncherAction::EpicLauncher => (
+                self.live.epiclauncher,
+                "source-epic.svg",
+                [
+                    "Installing Epic Games Launcher…",
+                    "Stop Epic Games Launcher",
+                    "Launch Epic Games Launcher",
+                    "Install Epic Games Launcher",
+                ],
+            ),
             _ => (
                 self.live.battlenet,
                 "icon-battlenet.svg",
@@ -2423,6 +2464,7 @@ impl MetalSharpApp {
             LibraryPage::Rockstar => "Rockstar Games Launcher",
             LibraryPage::Gog => "GOG",
             LibraryPage::Epic => "Epic Games",
+            LibraryPage::EpicLauncher => "Epic Games Launcher",
             _ => self.page.label(),
         }
     }
@@ -2435,6 +2477,7 @@ impl MetalSharpApp {
                     && !self.live.ubisoft_installing
                     && !self.live.ubisoft_running
             }
+            // The Epic Games Launcher installs its games into its own prefix: no drive to pick.
             LauncherAction::Rockstar | LauncherAction::BattleNet => {
                 let status = *self.live.launcher_status_mut(action);
                 !status.installed && !status.installing && !status.running
@@ -2453,7 +2496,7 @@ impl MetalSharpApp {
         match action {
             LauncherAction::Steam => self.toggle_steam(false, cx),
             LauncherAction::Ubisoft => self.toggle_ubisoft(cx),
-            LauncherAction::Rockstar | LauncherAction::BattleNet => {
+            LauncherAction::Rockstar | LauncherAction::BattleNet | LauncherAction::EpicLauncher => {
                 self.toggle_store_launcher(action, cx)
             }
             LauncherAction::InstallProgram => {
@@ -2695,6 +2738,7 @@ impl MetalSharpApp {
         cx: &mut Context<Self>,
     ) -> Option<gpui::Div> {
         let (action, label, icon, busy) = self.page_launcher(cx)?;
+        let label = header_launcher_label(action, label);
         let (fill, border) = self.chrome();
         let glass = self.glass();
         let is_steam = self.page_has_options();
@@ -2938,7 +2982,7 @@ impl MetalSharpApp {
                     self.live
                         .backend_version
                         .as_deref()
-                        .unwrap_or(env!("CARGO_PKG_VERSION"))
+                        .unwrap_or_else(|| crate::problem_report::app_version())
                 ),
             )
         } else {
@@ -3189,6 +3233,9 @@ impl MetalSharpApp {
                 "Games you install with Ubisoft Connect show up here. Ubisoft games you own on Steam stay on the Steam page."
             }
             LibraryPage::BattleNet => "Games you install with Battle.net show up here.",
+            LibraryPage::EpicLauncher => {
+                "Games you install with the Epic Games Launcher show up here, such as a game's beta that only the launcher offers. With LinuxHost on, the launcher and its games run on the Linux engine."
+            }
             LibraryPage::Rockstar => {
                 "Games you install with the Rockstar Games Launcher show up here. Rockstar games you own on Steam stay on the Steam page."
             }
@@ -3450,6 +3497,7 @@ impl MetalSharpApp {
                 LibraryPage::Rockstar => "Rockstar Games Launcher",
                 LibraryPage::Gog => "GOG",
                 LibraryPage::Epic => "Epic Games",
+                LibraryPage::EpicLauncher => "Epic Games Launcher",
                 LibraryPage::WindowsPrograms => "Windows program",
                 LibraryPage::GameJolt => "Game Jolt",
                 LibraryPage::Steam | LibraryPage::Logs => "Windows · Steam library",
@@ -4688,7 +4736,11 @@ impl MetalSharpApp {
         self.select_game(matches[next_position], cx);
     }
 
-    fn open_settings_preview(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_settings_preview(
+        &mut self,
+        window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) {
         self.close_library_menus();
         self.streaming_open = false;
         if self.settings_preview.is_none() {
@@ -7132,8 +7184,41 @@ fn render_feature(
 
 #[cfg(test)]
 mod tests {
-    use super::{LANGUAGES, MetalSharpApp, SetupCopy};
+    use super::{LANGUAGES, LauncherAction, MetalSharpApp, SetupCopy, header_launcher_label};
     use std::collections::HashMap;
+
+    // #862: the header's store launcher labels fit the sidebar's column; Steam's and the empty page's stay whole
+    #[test]
+    fn header_launcher_labels_are_short_for_store_launchers() {
+        let cases = [
+            (
+                LauncherAction::Rockstar,
+                "Install Rockstar Launcher",
+                "Install",
+            ),
+            (
+                LauncherAction::Ubisoft,
+                "Installing Ubisoft Connect…",
+                "Installing…",
+            ),
+            (LauncherAction::BattleNet, "Launch Battle.net", "Launch"),
+            (
+                LauncherAction::EpicLauncher,
+                "Install Epic Games Launcher",
+                "Install",
+            ),
+            (LauncherAction::Ubisoft, "Stop Ubisoft Connect", "Stop"),
+            (LauncherAction::Steam, "Start Steam", "Start Steam"),
+            (
+                LauncherAction::InstallProgram,
+                "Install Program",
+                "Install Program",
+            ),
+        ];
+        for (action, label, expected) in cases {
+            assert_eq!(header_launcher_label(action, label), expected);
+        }
+    }
 
     // Game Settings > Advanced draws Report a problem and the Mullion switches, in a test window (TestPlatform: no
     // real window, backend or data home), for a game whose settings have loaded

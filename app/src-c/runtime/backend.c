@@ -9,6 +9,7 @@
 #include "metalsharp_backend/d3dmetal.h"
 #include "metalsharp_backend/diagnostics.h"
 #include "metalsharp_backend/epic.h"
+#include "metalsharp_backend/epic_launcher.h"
 #include "metalsharp_backend/es_bridge.h"
 #include "metalsharp_backend/frame_rate.h"
 #include "metalsharp_backend/game.h"
@@ -1286,6 +1287,20 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
         /* logged once in ten minutes, and on a refresh (#834): the app asks for the library often */
         static time_t library_logged;
         bool refresh = request->query != NULL && strcmp(request->query, "refresh=1") == 0;
+    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/epiclauncher/status") == 0) {
+        body = ms_epic_launcher_status_json(context->metalsharp_home);
+        if (body == NULL)
+            return false;
+        set_json_response(response, 200, body);
+        return true;
+    }
+    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/epiclauncher/library") == 0) {
+        body = ms_epic_launcher_library_json(context->metalsharp_home);
+        if (body == NULL)
+            return false;
+        set_json_response(response, 200, body);
+        return true;
+    }
         time_t now = time(NULL);
         if (refresh || now - library_logged >= 600) {
             library_logged = now;
@@ -2562,6 +2577,49 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
         int status = 500;
         ms_log_event(context->metalsharp_home, "Launching macOS Steam...");
         body = ms_steam_mac_launch_json(context->metalsharp_home, &status);
+    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/epiclauncher/launch") == 0) {
+        int status = 500;
+        body = ms_epic_launcher_launch_json(context->metalsharp_home, &status);
+        if (body == NULL)
+            return false;
+        set_json_response(response, status, body);
+        return true;
+    }
+    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/epiclauncher/stop") == 0) {
+        int status = 500;
+        body = ms_epic_launcher_stop_json(context->metalsharp_home, &status);
+        if (body == NULL)
+            return false;
+        set_json_response(response, status, body);
+        return true;
+    }
+    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/epiclauncher/launch-game") == 0) {
+        int status = 500;
+        body = ms_epic_launcher_launch_game_json(context->metalsharp_home, (const char*)request->body,
+                                                 request->body_length, &status);
+        if (body == NULL)
+            return false;
+        set_json_response(response, status, body);
+        return true;
+    }
+    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/epiclauncher/save-executable") == 0) {
+        int status = 500;
+        body = ms_epic_launcher_save_executable_json(context->metalsharp_home, (const char*)request->body,
+                                                     request->body_length, &status);
+        if (body == NULL)
+            return false;
+        set_json_response(response, status, body);
+        return true;
+    }
+    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/epiclauncher/save-pipeline") == 0) {
+        int status = 500;
+        body = ms_epic_launcher_save_pipeline_json(context->metalsharp_home, (const char*)request->body,
+                                                   request->body_length, &status);
+        if (body == NULL)
+            return false;
+        set_json_response(response, status, body);
+        return true;
+    }
         if (body == NULL)
             return false;
         if (status >= 400)

@@ -3,12 +3,15 @@
  * library_locations.c validates; trees are removed without following links (as rm -rf does). */
 #include "metalsharp_backend/launcher_uninstall.h"
 #include "metalsharp_backend/battlenet.h"
+#include "metalsharp_backend/epic_launcher.h"
 #include "metalsharp_backend/epic.h"
 #include "metalsharp_backend/gog.h"
 #include "metalsharp_backend/json.h"
 #include "metalsharp_backend/json_writer.h"
 #include "metalsharp_backend/library_locations.h"
 #include "metalsharp_backend/rockstar.h"
+#include "metalsharp_backend/steam.h"
+#include "metalsharp_backend/steam_actions.h"
 #include "metalsharp_backend/store_launcher.h"
 #include "metalsharp_backend/ubisoft.h"
 #include "metalsharp_backend/wine_runtime.h"
@@ -32,8 +35,13 @@ typedef struct {
 
 static const uninstall_launcher LAUNCHERS[] = {
     {"ubisoft", "Ubisoft Connect"}, {"battlenet", "Battle.net"}, {"rockstar", "the Rockstar Games Launcher"},
-    {"gog", "GOG"},                 {"epic", "Epic Games"},
+    {"gog", "GOG"},                 {"epic", "Epic Games"},     {"steam", "Wine Steam"},
+    {"epiclauncher", "the Epic Games Launcher"},
 };
+
+/* Wine Steam's folder in prefix-steam; its games (steamapps) and saves (userdata) stay. */
+#define STEAM_FOLDER "prefix-steam/drive_c/Program Files (x86)/Steam"
+static const char* const STEAM_KEEP[] = {"steamapps", "userdata"};
 
 /* The Rockstar Games Launcher's own folders in prefix-steam (Steam and the games stay). */
 static const char* const ROCKSTAR_FOLDERS[] = {
@@ -218,8 +226,9 @@ static bool remove_bottles(uninstall_run* run, const char* name_prefix) {
     return ok;
 }
 
-/* The folder's contents except keep (a shared cache), then the folder when it is empty. */
-static bool remove_contents_except(uninstall_run* run, const char* relative, const char* keep) {
+/* The folder's contents except the keep names, then the folder when it is empty. */
+static bool remove_contents_keeping(uninstall_run* run, const char* relative, const char* const* keep,
+                                    size_t keep_count) {
     char path[PATH_MAX];
     bool exists, ok = true, kept = false;
     DIR* dir;
@@ -237,7 +246,10 @@ static bool remove_contents_except(uninstall_run* run, const char* relative, con
         char child[PATH_MAX];
         if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
             continue;
-        if (!strcmp(entry->d_name, keep)) {
+        bool keep_this = false;
+        for (size_t i = 0; i < keep_count && !keep_this; i++)
+            keep_this = !strcmp(entry->d_name, keep[i]);
+        if (keep_this) {
             kept = true;
             continue;
         }
@@ -248,6 +260,11 @@ static bool remove_contents_except(uninstall_run* run, const char* relative, con
     if (ok && !kept && rmdir(path) == 0)
         (void)note_removed(run, path);
     return ok;
+}
+
+/* The folder's contents except keep (a shared cache), then the folder when it is empty. */
+static bool remove_contents_except(uninstall_run* run, const char* relative, const char* keep) {
+    return remove_contents_keeping(run, relative, &keep, 1);
 }
 
 /* An empty folder (rmdir leaves one with anything in it). */
@@ -356,6 +373,32 @@ static bool stop_rockstar(const char* home, uninstall_run* run) {
     return false;
 }
 
+/* Wine Steam: its stop (which ends its games), then up to 5 s for it to be gone. */
+static bool stop_steam(const char* home, uninstall_run* run) {
+    char* raw = ms_steam_status_json(home);
+    int status = 500;
+    bool installing = json_flag(raw, "installing");
+    free(raw);
+    if (installing) {
+        snprintf(run->error, sizeof(run->error), "Wine Steam is installing. Wait for it to finish, then try again.");
+        return false;
+    }
+    raw = ms_steam_stop_json(home, &status);
+    free(raw);
+    for (unsigned attempt = 0; status < 400 && attempt < 50; attempt++) {
+        bool running;
+        raw = ms_steam_status_json(home);
+        running = json_flag(raw, "running");
+        free(raw);
+        if (!running)
+            return true;
+        sleep_ms(100);
+    }
+    snprintf(run->error, sizeof(run->error),
+             "Wine Steam or one of its games is still running and could not be stopped. Quit it, then try again.");
+    return false;
+}
+
 static bool stop_gog(const char* home, uninstall_run* run) {
     char* raw = ms_gog_action_json(home, "stop-all", NULL, 0);
     bool ok = response_ok(raw);
@@ -429,6 +472,13 @@ static bool remove_ubisoft(uninstall_run* run) {
            remove_bottles(run, "ubisoft_") && remove_relative(run, "config/game-executables/ubisoft");
 }
 
+/* The launcher's prefix with its games, its Linux engine twin, its cache, and what MetalSharp kept for its games. */
+static bool remove_epic_launcher(uninstall_run* run) {
+    return remove_relative(run, "prefix-epiclauncher") && remove_relative(run, "prefix-epiclauncher-linuxhost") &&
+           remove_relative(run, "cache/epiclauncher") && remove_bottles(run, "epiclauncher_") &&
+           remove_relative(run, "config/game-executables/epiclauncher");
+}
+
 static bool remove_battlenet(uninstall_run* run) {
     return remove_relative(run, "prefix-battlenet") && remove_relative(run, "cache/battlenet") &&
            remove_bottles(run, "battlenet_") && remove_relative(run, "config/game-executables/battlenet");
@@ -478,6 +528,12 @@ static bool remove_epic(uninstall_run* run) {
     return (tool_override && tool_override[0]) || remove_relative(run, "tools/legendary");
 }
 
+/* The Steam client; its games and saves stay, and so does the prefix (the Rockstar Games Launcher and Steam's
+ * games' own data live in it). */
+static bool remove_steam(uninstall_run* run) {
+    return remove_contents_keeping(run, STEAM_FOLDER, STEAM_KEEP, sizeof(STEAM_KEEP) / sizeof(STEAM_KEEP[0]));
+}
+
 /* ---- the route ---- */
 
 static char* failure(const char* message, const uninstall_run* run, bool with_path) {
@@ -519,14 +575,14 @@ char* ms_launcher_uninstall_json(const char* home, const char* body, size_t body
     *status = 400;
     if (!request || ms_json_type_of(request) != MS_JSON_OBJECT ||
         !ms_json_as_string(ms_json_object_get(request, "launcher"), &id)) {
-        result = failure("launcher must be ubisoft, battlenet, rockstar, gog or epic", NULL, false);
+        result = failure("launcher must be ubisoft, battlenet, rockstar, gog, epic, epiclauncher or steam", NULL, false);
         goto done;
     }
     for (size_t i = 0; i < sizeof(LAUNCHERS) / sizeof(LAUNCHERS[0]) && !launcher; i++)
         if (!strcmp(LAUNCHERS[i].id, id))
             launcher = &LAUNCHERS[i];
     if (!launcher) {
-        result = failure("launcher must be ubisoft, battlenet, rockstar, gog or epic", NULL, false);
+        result = failure("launcher must be ubisoft, battlenet, rockstar, gog, epic, epiclauncher or steam", NULL, false);
         goto done;
     }
     if (!delete_value || ms_json_type_of(delete_value) != MS_JSON_BOOL ||
@@ -541,6 +597,18 @@ char* ms_launcher_uninstall_json(const char* home, const char* body, size_t body
         goto done;
     }
 
+    /* Wine Steam's games are in its own folder and always stay. */
+    if (delete_games && !strcmp(launcher->id, "steam")) {
+        *status = 400;
+        result = failure("Wine Steam's games stay: delete_games must be false", NULL, false);
+        goto done;
+    }
+    /* The Epic Games Launcher's games are in its prefix, and go with it: there is no separate games folder. */
+    if (delete_games && !strcmp(launcher->id, "epiclauncher")) {
+        *status = 400;
+        result = failure("The Epic Games Launcher's games are in its prefix: delete_games must be false", NULL, false);
+        goto done;
+    }
     /* The games folder is checked before anything is stopped or removed. */
     if (delete_games) {
         games = ms_library_location_check_deletable(home, launcher->id, games_path, sizeof(games_path), check_error,
@@ -563,10 +631,15 @@ char* ms_launcher_uninstall_json(const char* home, const char* body, size_t body
     else if (!strcmp(launcher->id, "battlenet"))
         ok = stop_prefixed(home, &run, "battlenet", ms_battlenet_status_json, ms_battlenet_stop_json,
                            "prefix-battlenet", "Battle.net");
+    else if (!strcmp(launcher->id, "epiclauncher"))
+        ok = stop_prefixed(home, &run, "epiclauncher", ms_epic_launcher_status_json, ms_epic_launcher_stop_json,
+                           "prefix-epiclauncher", "the Epic Games Launcher");
     else if (!strcmp(launcher->id, "rockstar"))
         ok = stop_rockstar(home, &run);
     else if (!strcmp(launcher->id, "gog"))
         ok = stop_gog(home, &run);
+    else if (!strcmp(launcher->id, "steam"))
+        ok = stop_steam(home, &run);
     else
         ok = stop_epic(home, &run);
     if (!ok) {
@@ -579,10 +652,14 @@ char* ms_launcher_uninstall_json(const char* home, const char* body, size_t body
         ok = remove_ubisoft(&run);
     else if (!strcmp(launcher->id, "battlenet"))
         ok = remove_battlenet(&run);
+    else if (!strcmp(launcher->id, "epiclauncher"))
+        ok = remove_epic_launcher(&run);
     else if (!strcmp(launcher->id, "rockstar"))
         ok = remove_rockstar(home, &run);
     else if (!strcmp(launcher->id, "gog"))
         ok = remove_gog(home, &run);
+    else if (!strcmp(launcher->id, "steam"))
+        ok = remove_steam(&run);
     else
         ok = remove_epic(&run);
     /* The prefix that held the drive letter is gone: forget the mapping (the location stays). */

@@ -3,9 +3,10 @@
 #define _DARWIN_C_SOURCE 1
 #endif
 #endif
-#include "metalsharp_backend/game_tuning.h"
 #include "metalsharp_backend/process.h"
 #include "metalsharp_backend/battlenet.h"
+#include "metalsharp_backend/epic_launcher.h"
+#include "metalsharp_backend/game_tuning.h"
 #include "metalsharp_backend/json.h"
 #include "metalsharp_backend/json_writer.h"
 #include "metalsharp_backend/launch_log.h"
@@ -596,6 +597,17 @@ static bool process_group_active(pid_t pid) {
     return kill(-pid, 0) == 0 || errno == EPERM;
 }
 
+/* A game on MetalSharp Wine's Linux engine gets SIGTERM first: the engine's launcher then ends its session itself
+ * (its wineserver saves the twin prefix's registry, and its display, input and socket folders go), which SIGKILL
+ * skipped, leaving them behind for the next launch. What is still there after grace_ms is killed. */
+static bool stop_game_process_gracefully(pid_t pid, unsigned grace_ms) {
+    if (!signal_game_process(pid, SIGTERM))
+        return false;
+    for (unsigned waited = 0; waited < grace_ms && process_group_active(pid); waited += 100)
+        usleep(100000);
+    return !process_group_active(pid) || signal_game_process(pid, SIGKILL);
+}
+
 static bool active(pid_t pid) {
     int status;
     pid_t waited;
@@ -803,6 +815,7 @@ char* ms_process_running_json(const char* home) {
     ms_ubisoft_register_running_games(home);
     ms_rockstar_register_running_games(home);
     ms_battlenet_register_running_games(home);
+    ms_epic_launcher_register_running_games(home);
     if (eve_pid > 0)
         ms_process_register_game(8500, eve_pid);
     if (marvel_rivals_pid > 0)
@@ -1036,7 +1049,15 @@ char* ms_process_kill_json(const char* home, const char* body, size_t len, int* 
     }
     if (status)
         *status = 500;
-    if (!(registered ? signal_game_process(pid, SIGKILL) : (kill(pid, SIGKILL) == 0 || errno == ESRCH))) {
+    /* On the Linux engine: the EAC switch, or LinuxHost for every launch. */
+    bool linux_engine = ms_wine_linuxhost_on(home);
+    if (aid && !linux_engine) {
+        char tuning_id[32];
+        snprintf(tuning_id, sizeof(tuning_id), "%llu", aid);
+        linux_engine = ms_game_tuning_eac(home, "steam", tuning_id);
+    }
+    if (!(registered ? (linux_engine ? stop_game_process_gracefully(pid, 2000) : signal_game_process(pid, SIGKILL))
+                     : (kill(pid, SIGKILL) == 0 || errno == ESRCH))) {
         if (aid > 0) {
             size_t fallback_count = kill_non_steam_wine_executables(home, NULL);
             if (fallback_count > 0) {
@@ -1064,14 +1085,11 @@ char* ms_process_kill_json(const char* home, const char* body, size_t len, int* 
     }
     if (wine_fallback)
         (void)kill_non_steam_wine_executables(home, NULL);
-    if (aid) {
-        /* a game on the Linux engine (the EAC switch): its helpers, and the Steam bridge, so Steam shows it stopped */
-        char tuning_id[32];
-        snprintf(tuning_id, sizeof(tuning_id), "%llu", aid);
-        if (ms_game_tuning_eac(home, "steam", tuning_id))
-            end_linux_engine_sessions(home);
+    /* a game on the Linux engine: its helpers, and the Steam bridge, so Steam shows it stopped */
+    if (linux_engine)
+        end_linux_engine_sessions(home);
+    if (aid)
         forget((unsigned)aid);
-    }
     pthread_mutex_unlock(&g_running_mutex);
     ms_json_writer_init(&w);
     ms_json_writer_object_begin(&w);
@@ -1091,32 +1109,52 @@ char* ms_process_kill_json(const char* home, const char* body, size_t len, int* 
  * killed: the engine's helpers, which stay if they left the group, and the Steam side of the Steam bridge, a Wine
  * program in the Steam prefix which Steam counts as the game. Ending that one is what makes Steam show the game
  * stopped, as its own Stop button does. */
+/* pkill -<signal> -f pattern; with signal 0 (pgrep), whether a process matches. */
+static bool pkill_pattern(const char* signal_name, const char* pattern) {
+    int wait_status = 0;
+    pid_t child = fork();
+    if (child == 0) {
+        int null_fd = open("/dev/null", O_WRONLY);
+        if (null_fd >= 0) {
+            (void)dup2(null_fd, STDOUT_FILENO);
+            (void)dup2(null_fd, STDERR_FILENO);
+        }
+        if (signal_name)
+            execl("/usr/bin/pkill", "pkill", signal_name, "-f", pattern, (char*)NULL);
+        else
+            execl("/usr/bin/pgrep", "pgrep", "-f", pattern, (char*)NULL);
+        _exit(127);
+    }
+    if (child < 0)
+        return false;
+    while (waitpid(child, &wait_status, 0) < 0 && errno == EINTR) {
+    }
+    return WIFEXITED(wait_status) && WEXITSTATUS(wait_status) == 0;
+}
+
 static void end_linux_engine_sessions(const char* home) {
     const char* patterns[3];
     char engine[PATH_MAX];
+    bool any = false;
     if (!home || snprintf(engine, sizeof(engine), "%s/runtime/MetalSharp-Wine.app/Contents/lib/linuxhost/", home) >=
                      (int)sizeof(engine))
         return;
     patterns[0] = "steambridge.exe host [0-9]+ --once";
     patterns[1] = engine;
     patterns[2] = NULL;
-    for (size_t i = 0; patterns[i]; i++) {
-        pid_t child = fork();
-        if (child == 0) {
-            int null_fd = open("/dev/null", O_WRONLY);
-            if (null_fd >= 0) {
-                (void)dup2(null_fd, STDOUT_FILENO);
-                (void)dup2(null_fd, STDERR_FILENO);
-            }
-            execl("/usr/bin/pkill", "pkill", "-KILL", "-f", patterns[i], (char*)NULL);
-            _exit(127);
-        }
-        if (child > 0) {
-            int wait_status;
-            while (waitpid(child, &wait_status, 0) < 0 && errno == EINTR) {
-            }
-        }
+    /* SIGTERM first, so the engine's launcher runs its cleanup; then up to 2 s before SIGKILL. */
+    for (size_t i = 0; patterns[i]; i++)
+        any |= pkill_pattern("-TERM", patterns[i]);
+    for (unsigned waited = 0; any && waited < 2000; waited += 100) {
+        bool left = false;
+        for (size_t i = 0; patterns[i] && !left; i++)
+            left = pkill_pattern(NULL, patterns[i]);
+        if (!left)
+            return;
+        usleep(100000);
     }
+    for (size_t i = 0; any && patterns[i]; i++)
+        (void)pkill_pattern("-KILL", patterns[i]);
 }
 
 char* ms_process_force_quit_json(const char* home, int* status) {

@@ -988,7 +988,7 @@ impl MetalSharpApp {
                 .live
                 .backend_version
                 .clone()
-                .unwrap_or_else(crate::problem_report::bundle_version),
+                .unwrap_or_else(|| crate::problem_report::app_version().to_owned()),
             folders,
             source: game.source.clone().unwrap_or_default(),
             pipeline: self.live.selected_pipeline.clone(),

@@ -181,6 +181,20 @@ pub fn bundle_version() -> String {
         .unwrap_or_default()
 }
 
+/// MetalSharp's release version before the backend has said: the bundle's, read once, else the app's own (#862: the
+/// status bar showed Cargo's stale 1.1.0 until the backend answered).
+pub fn app_version() -> &'static str {
+    static VERSION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    VERSION.get_or_init(|| {
+        let bundle = bundle_version();
+        if bundle.is_empty() {
+            env!("CARGO_PKG_VERSION").to_owned()
+        } else {
+            bundle
+        }
+    })
+}
+
 /// What a command prints, trimmed; empty when it does not run.
 fn output(program: &str, args: &[&str]) -> String {
     Command::new(program)
@@ -267,6 +281,7 @@ fn launcher_of(source: &str) -> Option<&'static str> {
         "battlenet" => Some("Battle.net"),
         "rockstar" => Some("Rockstar Games Launcher"),
         "ubisoft" => Some("Ubisoft Connect"),
+        "epiclauncher" => Some("Epic Games Launcher"),
         _ => None,
     }
 }

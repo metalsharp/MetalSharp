@@ -88,6 +88,8 @@ pub struct LibGame {
     #[serde(default, deserialize_with = "lenient_string")]
     pub battlenet_id: Option<String>,
     #[serde(default, deserialize_with = "lenient_string")]
+    pub epiclauncher_id: Option<String>,
+    #[serde(default, deserialize_with = "lenient_string")]
     pub game_dir: Option<String>,
     #[serde(default, deserialize_with = "lenient_string")]
     pub last_played_at: Option<String>,
@@ -178,7 +180,10 @@ impl LibGame {
     pub fn is_launcher_game(&self) -> bool {
         matches!(
             self.page(),
-            LibraryPage::Ubisoft | LibraryPage::Rockstar | LibraryPage::BattleNet
+            LibraryPage::Ubisoft
+                | LibraryPage::Rockstar
+                | LibraryPage::BattleNet
+                | LibraryPage::EpicLauncher
         )
     }
     /// The launcher's route prefix and this game's id field and value.
@@ -187,6 +192,9 @@ impl LibGame {
             LibraryPage::Ubisoft => Some(("ubisoft", "ubisoft_id", &self.ubisoft_id)),
             LibraryPage::Rockstar => Some(("rockstar", "rockstar_id", &self.rockstar_id)),
             LibraryPage::BattleNet => Some(("battlenet", "battlenet_id", &self.battlenet_id)),
+            LibraryPage::EpicLauncher => {
+                Some(("epiclauncher", "epiclauncher_id", &self.epiclauncher_id))
+            }
             _ => None,
         }
     }
@@ -223,7 +231,10 @@ impl LibGame {
     pub fn tuning_key(&self) -> Option<(&'static str, String)> {
         let (provider, id) = match self.page() {
             LibraryPage::Steam => ("steam", (self.appid != 0).then(|| self.appid.to_string())),
-            LibraryPage::Ubisoft | LibraryPage::Rockstar | LibraryPage::BattleNet => {
+            LibraryPage::Ubisoft
+            | LibraryPage::Rockstar
+            | LibraryPage::BattleNet
+            | LibraryPage::EpicLauncher => {
                 let (route, _, id) = self.launcher_route()?;
                 (route, id.clone())
             }
@@ -236,7 +247,7 @@ impl LibGame {
         id.filter(|id| !id.is_empty()).map(|id| (provider, id))
     }
     /// The backend's name for this game as a standalone app (`/pack-app/*`): its kind and id.
-    /// None for a game that is not installed, a native macOS build, or a Windows program.
+    /// None for a game that is not installed or a native macOS build.
     pub fn packed_app_ref(&self) -> Option<(&'static str, String)> {
         if !self.installed || self.needs_install || self.has_native_build {
             return None;
@@ -244,13 +255,17 @@ impl LibGame {
         let id = |id: &Option<String>| id.clone().filter(|id| !id.is_empty());
         match self.page() {
             LibraryPage::Steam => (self.appid > 0).then(|| ("steam", self.appid.to_string())),
+            // The backend's standalone apps don't start games through the Epic Games Launcher yet.
+            LibraryPage::EpicLauncher => None,
             LibraryPage::Ubisoft | LibraryPage::Rockstar | LibraryPage::BattleNet => {
                 let (route, _, store_id) = self.launcher_route()?;
                 Some((route, id(store_id)?))
             }
             LibraryPage::Gog => Some(("gog", id(&self.external_id)?)),
             LibraryPage::Epic => Some(("epic", id(&self.external_id)?)),
-            LibraryPage::WindowsPrograms | LibraryPage::GameJolt | LibraryPage::Logs => None,
+            LibraryPage::GameJolt => Some(("gamejolt", id(&self.external_id)?)),
+            LibraryPage::WindowsPrograms => Some(("windows", id(&self.external_id)?)),
+            LibraryPage::Logs => None,
         }
     }
     /// A non-Steam game the user added to Wine Steam (shortcuts.vdf).
@@ -298,6 +313,7 @@ impl LibGame {
             Some("rockstar") => LibraryPage::Rockstar,
             Some("gog") => LibraryPage::Gog,
             Some("epic") => LibraryPage::Epic,
+            Some("epiclauncher") => LibraryPage::EpicLauncher,
             Some("windows") => LibraryPage::WindowsPrograms,
             Some("gamejolt") => LibraryPage::GameJolt,
             _ => LibraryPage::Steam,
@@ -336,6 +352,8 @@ pub enum LibraryPage {
     Rockstar,
     Gog,
     Epic,
+    /// The Epic Games Launcher itself (the Windows app) and the games it installs; Epic is Legendary's library.
+    EpicLauncher,
     WindowsPrograms,
     /// Game Jolt games, which were a source on the Windows Programs page's Collection (#822).
     GameJolt,
@@ -343,13 +361,14 @@ pub enum LibraryPage {
 }
 
 impl LibraryPage {
-    pub const LAUNCHERS: [Self; 8] = [
+    pub const LAUNCHERS: [Self; 9] = [
         Self::Steam,
         Self::Ubisoft,
         Self::BattleNet,
         Self::Rockstar,
         Self::Gog,
         Self::Epic,
+        Self::EpicLauncher,
         Self::GameJolt,
         Self::WindowsPrograms,
     ];
@@ -361,6 +380,7 @@ impl LibraryPage {
             Self::Rockstar => "Rockstar",
             Self::Gog => "GOG",
             Self::Epic => "Epic",
+            Self::EpicLauncher => "Epic Games Launcher",
             Self::WindowsPrograms => "Windows Programs",
             Self::GameJolt => "Game Jolt",
             Self::Logs => "Logs",
@@ -374,6 +394,7 @@ impl LibraryPage {
             Self::Rockstar => "icon-rockstar.svg",
             Self::Gog => "source-gog.svg",
             Self::Epic => "source-epic.svg",
+            Self::EpicLauncher => "source-epic.svg",
             Self::WindowsPrograms => "icon-windows.svg",
             Self::GameJolt => "icon-bolt.svg",
             Self::Logs => "icon-logs.svg",
@@ -387,6 +408,7 @@ impl LibraryPage {
             Self::Rockstar => "rockstar",
             Self::Gog => "gog",
             Self::Epic => "epic",
+            Self::EpicLauncher => "epiclauncher",
             Self::WindowsPrograms => "windows",
             Self::GameJolt => "gamejolt",
             Self::Logs => "logs",
@@ -758,8 +780,17 @@ mod tests {
         gog.external_id = Some("1207658924".into());
         assert_eq!(gog.packed_app_ref(), Some(("gog", "1207658924".to_owned())));
         let mut windows = game(json!({"appid": 10, "installed": true, "source": "windows"}));
-        windows.external_id = Some("app".into());
-        assert_eq!(windows.packed_app_ref(), None);
+        windows.external_id = Some("sharp_17".into());
+        assert_eq!(
+            windows.packed_app_ref(),
+            Some(("windows", "sharp_17".to_owned()))
+        );
+        let mut gamejolt = game(json!({"appid": 14, "installed": true, "source": "gamejolt"}));
+        gamejolt.external_id = Some("gamejolt_1a2b".into());
+        assert_eq!(
+            gamejolt.packed_app_ref(),
+            Some(("gamejolt", "gamejolt_1a2b".to_owned()))
+        );
         let native = game(json!({"appid": 11, "installed": true, "has_native_build": true}));
         assert_eq!(native.packed_app_ref(), None);
         let not_installed = game(json!({"appid": 12, "installed": false}));
@@ -827,6 +858,32 @@ mod tests {
         );
         assert_ne!(merged[1].key(), merged[4].key());
         assert_eq!(merged[3].ubisoft_id.as_deref(), Some("5"));
+    }
+
+    // The Epic Games Launcher's games: their own page and routes, apart from Legendary's Epic page
+    #[test]
+    fn epic_games_launcher_games_use_its_routes() {
+        let fortnite = game(
+            json!({"appid": 268435457u64, "installed": true, "source": "epiclauncher",
+            "epiclauncher_id": "Fortnite"}),
+        );
+        assert_eq!(fortnite.page(), LibraryPage::EpicLauncher);
+        assert!(fortnite.is_launcher_game());
+        let (path, body, _) = pipeline_save_request(&fortnite, "dxvk");
+        assert_eq!(path, "/epiclauncher/save-pipeline");
+        assert_eq!(
+            body,
+            json!({"epiclauncher_id": "Fortnite", "pipeline": "dxvk"})
+        );
+        assert_eq!(
+            fortnite.tuning_key(),
+            Some(("epiclauncher", "Fortnite".to_owned()))
+        );
+        assert_eq!(fortnite.packed_app_ref(), None);
+        assert_eq!(
+            LibraryPage::from_storage_id("epiclauncher"),
+            Some(LibraryPage::EpicLauncher)
+        );
     }
 
     #[test]

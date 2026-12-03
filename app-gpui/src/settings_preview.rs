@@ -104,6 +104,8 @@ enum ConfirmAction {
     MoveData,
     /// One Wine runtime, "fex" or "regular", uninstalled (the other stays).
     UninstallRuntime(&'static str),
+    /// Wine Steam's client deleted; its games and saves stay (#863).
+    DeleteWineSteam,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -207,6 +209,9 @@ pub struct SettingsPreview {
     /// /runtime/state: which Wine runtimes are installed, and the active one.
     runtime_state: Option<Value>,
     uninstalling_runtime: bool,
+    /// Wine Steam is installing from Settings (#863), or its client is being deleted.
+    steam_installing: bool,
+    steam_deleting: bool,
     confirm: Option<ConfirmAction>,
     /// Data Location: where the data folder is, the drives it can move to, and its size once counted.
     data_location: Option<crate::data_location::Location>,
@@ -378,6 +383,8 @@ impl SettingsPreview {
             cache_lanes: None,
             runtime_state: None,
             uninstalling_runtime: false,
+            steam_installing: false,
+            steam_deleting: false,
             confirm: None,
             data_location: None,
             data_drives: Vec::new(),
@@ -856,6 +863,109 @@ impl SettingsPreview {
                         cx.emit(SettingsPreviewEvent::RefreshLaunchers);
                     },
                 );
+            },
+        );
+    }
+
+    /// Installs Wine Steam without the setup wizard (#863): /steam/install, then /steam/status until it is in.
+    fn install_wine_steam(&mut self, cx: &mut Context<Self>) {
+        if self.steam_installing || self.app.wine_steam_installed {
+            return;
+        }
+        self.steam_installing = true;
+        toast::info(cx, "Installing Wine Steam…");
+        cx.notify();
+        live::call(
+            cx,
+            "POST",
+            "/steam/install",
+            None,
+            live::DEFAULT_TIMEOUT,
+            |this, r, cx| {
+                if r.as_ref().is_some_and(is_ok) {
+                    this.poll_wine_steam_install(std::time::Instant::now(), cx);
+                } else {
+                    this.steam_installing = false;
+                    toast::error(
+                        cx,
+                        error_text(r.as_ref())
+                            .unwrap_or_else(|| "Could not install Wine Steam".into()),
+                    );
+                    cx.notify();
+                }
+            },
+        );
+    }
+
+    fn poll_wine_steam_install(&mut self, started: std::time::Instant, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_secs(2))
+                .await;
+            let _ = this.update(cx, move |_, cx| {
+                live::call(
+                    cx,
+                    "GET",
+                    "/steam/status",
+                    None,
+                    live::DEFAULT_TIMEOUT,
+                    move |this, r, cx| {
+                        let flag = |key: &str| {
+                            r.as_ref().and_then(|r| r.get(key)).and_then(Value::as_bool)
+                                == Some(true)
+                        };
+                        if flag("installed") && !flag("installing") {
+                            this.steam_installing = false;
+                            this.app.wine_steam_installed = true;
+                            toast::success(cx, "Wine Steam is installed");
+                            cx.emit(SettingsPreviewEvent::RefreshLaunchers);
+                            cx.notify();
+                        } else if !flag("installing")
+                            && started.elapsed() > std::time::Duration::from_secs(20)
+                            || started.elapsed() > std::time::Duration::from_secs(900)
+                        {
+                            this.steam_installing = false;
+                            toast::error(cx, "Wine Steam did not finish installing");
+                            cx.notify();
+                        } else {
+                            this.poll_wine_steam_install(started, cx);
+                        }
+                    },
+                );
+            });
+        })
+        .detach();
+    }
+
+    /// Settings > Advanced > Danger Zone's "Delete Wine Steam" (#863): its client goes, its games and saves stay.
+    fn delete_wine_steam(&mut self, cx: &mut Context<Self>) {
+        if self.steam_deleting {
+            return;
+        }
+        self.steam_deleting = true;
+        toast::info(cx, "Deleting Wine Steam…");
+        cx.notify();
+        live::call(
+            cx,
+            "POST",
+            "/launchers/uninstall",
+            Some(json!({"launcher": "steam", "delete_games": false})),
+            std::time::Duration::from_secs(120),
+            |this, r, cx| {
+                this.steam_deleting = false;
+                if r.as_ref().is_some_and(is_ok) {
+                    this.app.wine_steam_installed = false;
+                    this.app.wine_steam_running = false;
+                    toast::success(cx, "Wine Steam is deleted. Its games and saves stay.");
+                } else {
+                    toast::error(
+                        cx,
+                        error_text(r.as_ref())
+                            .unwrap_or_else(|| "Could not delete Wine Steam".into()),
+                    );
+                }
+                cx.emit(SettingsPreviewEvent::RefreshLaunchers);
+                cx.notify();
             },
         );
     }
@@ -1673,6 +1783,11 @@ impl SettingsPreview {
                     format!("Uninstall {name}").into(),
                 )
             }
+            ConfirmAction::DeleteWineSteam => (
+                "Delete Wine Steam?".into(),
+                "Stop Wine Steam and its games, then delete the Steam client from MetalSharp's Steam prefix? Installed games (steamapps) and saves (userdata) stay, and so does the Rockstar Games Launcher. Install Steam again from Settings > Integrations.".into(),
+                "Delete Wine Steam".into(),
+            ),
             ConfirmAction::SwitchToMac => (
                 "Switch Steam Client".into(),
                 "Stop Wine Steam and start Mac Steam?".into(),
@@ -1761,6 +1876,9 @@ impl SettingsPreview {
                                             ConfirmAction::Uninstall => this.uninstall(cx),
                                             ConfirmAction::UninstallRuntime(variant) => {
                                                 this.uninstall_runtime(variant, cx)
+                                            }
+                                            ConfirmAction::DeleteWineSteam => {
+                                                this.delete_wine_steam(cx)
                                             }
                                             ConfirmAction::SwitchToMac => {
                                                 this.switch_to_mac_steam(cx)
@@ -2069,11 +2187,31 @@ impl Render for SettingsPreview {
                     )
                 }),
         );
+        let installing = self.steam_installing;
         let setup_row = self.row(
             "Missing Windows Steam?",
-            "Re-run the setup wizard to install or repair the Steam runtime",
-            self.action_button("run-setup", "Run Setup Wizard", true)
-                .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsPreviewEvent::ReopenSetup))),
+            "Install Wine Steam here, or re-run the setup wizard to install or repair the Steam runtime",
+            div()
+                .flex()
+                .gap(px(8.))
+                .child(
+                    self.action_button(
+                        "install-wine-steam",
+                        if installing {
+                            "Installing…"
+                        } else {
+                            "Install Steam"
+                        },
+                        true,
+                    )
+                    .opacity(if installing { 0.5 } else { 1.0 })
+                    .on_click(cx.listener(|this, _, _, cx| this.install_wine_steam(cx))),
+                )
+                .child(
+                    self.action_button("run-setup", "Run Setup Wizard", false).on_click(
+                        cx.listener(|_, _, _, cx| cx.emit(SettingsPreviewEvent::ReopenSetup)),
+                    ),
+                ),
         );
         let mac_row = self.row(
             self.tr("ui.settings.steamMac"),
@@ -2650,6 +2788,21 @@ impl Render for SettingsPreview {
             )
         })
         .collect();
+        let delete_steam = app.wine_steam_installed.then(|| {
+            self.row(
+                "Delete Wine Steam",
+                "Delete the Windows Steam client from MetalSharp's Steam prefix, keeping its installed games and saves",
+                self.action_button("delete-wine-steam", "Delete Wine Steam", false)
+                    .bg(rgba(crate::page_palette::tca(0xff5c5c1f)))
+                    .border_color(rgba(crate::page_palette::tca(0xff5c5c8c)))
+                    .text_color(rgb(if p.light { 0xa33131 } else { 0xff8585 }))
+                    .opacity(if self.steam_deleting { 0.5 } else { 1.0 })
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        s.confirm = Some(ConfirmAction::DeleteWineSteam);
+                        cx.notify()
+                    })),
+            )
+        });
         let uninstall = self.row(
             self.tr("ui.settings.uninstall"),
             self.tr("ui.settingsDesc.uninstall"),
@@ -2773,6 +2926,7 @@ impl Render for SettingsPreview {
                     div()
                         .child(kill)
                         .children(runtime_uninstalls)
+                        .children(delete_steam)
                         .child(uninstall.border_b_0()),
                     true,
                 ),

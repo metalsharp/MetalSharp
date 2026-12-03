@@ -104,6 +104,7 @@ pub(super) struct LiveState {
     pub ubisoft_installing: bool,
     pub rockstar: LauncherStatus,
     pub battlenet: LauncherStatus,
+    pub epiclauncher: LauncherStatus,
     pub library: Vec<LibGame>,
     pub library_loaded: bool,
     pub installed_count: usize,
@@ -338,6 +339,7 @@ impl LiveState {
     pub(super) fn launcher_status_mut(&mut self, launcher: LauncherAction) -> &mut LauncherStatus {
         match launcher {
             LauncherAction::Rockstar => &mut self.rockstar,
+            LauncherAction::EpicLauncher => &mut self.epiclauncher,
             _ => &mut self.battlenet,
         }
     }
@@ -374,6 +376,7 @@ impl Default for LiveState {
             ubisoft_installing: false,
             rockstar: LauncherStatus::default(),
             battlenet: LauncherStatus::default(),
+            epiclauncher: LauncherStatus::default(),
             library: Vec::new(),
             library_loaded: false,
             installed_count: 0,
@@ -1212,7 +1215,11 @@ impl MetalSharpApp {
                 }
             },
         );
-        for launcher in [LauncherAction::Rockstar, LauncherAction::BattleNet] {
+        for launcher in [
+            LauncherAction::Rockstar,
+            LauncherAction::BattleNet,
+            LauncherAction::EpicLauncher,
+        ] {
             live::call(
                 cx,
                 "GET",
@@ -1371,13 +1378,18 @@ impl MetalSharpApp {
                                 let u = scope.spawn(|| get("/ubisoft/library"));
                                 let r = scope.spawn(|| get("/rockstar/library"));
                                 let b = scope.spawn(|| get("/battlenet/library"));
+                                let e = scope.spawn(|| get("/epiclauncher/library"));
                                 let join = |handle: std::thread::ScopedJoinHandle<'_, _>| {
                                     handle.join().ok().flatten()
                                 };
                                 (
                                     join(s),
                                     join(u),
-                                    [("rockstar", join(r)), ("battlenet", join(b))],
+                                    [
+                                        ("rockstar", join(r)),
+                                        ("battlenet", join(b)),
+                                        ("epiclauncher", join(e)),
+                                    ],
                                 )
                             })
                         })
