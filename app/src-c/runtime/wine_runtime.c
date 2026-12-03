@@ -171,6 +171,32 @@ bool ms_wine_linuxhost_available(const char* home) {
            access(front, X_OK) == 0 && access(wine, X_OK) == 0;
 }
 
+/* Whether the installed MetalSharp Wine hands a launcher's EAC game to the Linux engine (its ntdll reads
+ * METALSHARP_LINUXHOST_HANDOFF from the game's launch.env): the runtime's own word, whatever its release, local builds
+ * included. Without it, a game the launcher starts would run on Wine, where Easy Anti-Cheat does not. */
+bool ms_wine_linuxhost_handoff_available(const char* home) {
+    static const char marker[] = "METALSHARP_LINUXHOST_HANDOFF";
+    char path[PATH_MAX], buffer[65536 + sizeof(marker)];
+    size_t kept = 0, got;
+    bool found = false;
+    FILE* file;
+    if (!ms_wine_linuxhost_available(home) ||
+        !format_path(path, sizeof(path), "%s/%s", home,
+                     "runtime/MetalSharp-Wine.app/Contents/lib/wine/aarch64-unix/ntdll.so") ||
+        !(file = fopen(path, "rb")))
+        return false;
+    /* read in pieces, each searched with the end of the one before, so a marker across two pieces is found too */
+    while (!found && (got = fread(buffer + kept, 1, sizeof(buffer) - kept, file)) > 0) {
+        size_t length = kept + got;
+        for (size_t i = 0; !found && i + sizeof(marker) - 1 <= length; i++)
+            found = buffer[i] == marker[0] && !memcmp(buffer + i, marker, sizeof(marker) - 1);
+        kept = length < sizeof(marker) - 1 ? length : sizeof(marker) - 1;
+        memmove(buffer, buffer + length - kept, kept);
+    }
+    fclose(file);
+    return found;
+}
+
 bool ms_wine_linuxhost_on(const char* home) {
     char path[PATH_MAX];
     return ms_wine_is_fex() && linuxhost_file(home, path, sizeof(path)) && access(path, F_OK) == 0 &&

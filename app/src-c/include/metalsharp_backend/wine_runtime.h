@@ -190,6 +190,9 @@ bool ms_linux_engine_available(const char* home);
  * (wine-linuxhost), through the facade, which reads <home>/config/linuxhost. Available when the installed MetalSharp
  * Wine carries the engine; on only while FEX is the active runtime. POST /runtime/linuxhost {"on": bool}. */
 bool ms_wine_linuxhost_available(const char* home);
+/* Whether the installed MetalSharp Wine hands an EAC game a launcher starts on Wine to the Linux engine (its ntdll
+ * knows METALSHARP_LINUXHOST_HANDOFF, which the game's launch.env sets). */
+bool ms_wine_linuxhost_handoff_available(const char* home);
 bool ms_wine_linuxhost_on(const char* home);
 bool ms_wine_set_linuxhost(const char* home, bool on, char* error, size_t error_size);
 char* ms_wine_linuxhost_json(const char* home, const char* body, size_t body_length);

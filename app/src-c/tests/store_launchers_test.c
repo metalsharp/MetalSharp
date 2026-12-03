@@ -733,59 +733,57 @@ static char* read_fixture(const char* home, const char* relative) {
     return text;
 }
 
-/* An EAC game's start on the Linux engine: the twin is given the game when it lacks it or the prefix's copy was
- * updated since (its manifest differs), the launcher's list of games fresh, and the prefix's Y:. A twin the engine
- * has not made yet only gets the drive: the engine gives a new twin everything. */
-static void test_epic_launcher_twin(const char* home) {
-    static const char* const manifests = "drive_c/ProgramData/Epic/EpicGamesLauncher/Data/Manifests/";
-    epic_launcher_game* games = NULL;
-    size_t count;
-    char path[PATH_MAX], volume[PATH_MAX], link[PATH_MAX];
-    ssize_t length;
+/* The handoff is the installed runtime's when its ntdll knows METALSHARP_LINUXHOST_HANDOFF, wherever the word falls in
+ * the file (across two of the pieces it is read in, too), and only with the Linux engine there. */
+static void test_epic_launcher_handoff_available(const char* home) {
+    static const char app[] = "handoff-home/runtime/MetalSharp-Wine.app/Contents";
+    char runtime_home[PATH_MAX], path[PATH_MAX];
+    char* bytes = malloc(70000);
+    FILE* file;
+    assert(bytes);
+    snprintf(runtime_home, sizeof(runtime_home), "%s/handoff-home", home);
+    snprintf(path, sizeof(path), "%s/lib/wine/aarch64-unix/ntdll.so", app);
+    fixture(home, path, "an older ntdll");
+    assert(!ms_wine_linuxhost_handoff_available(runtime_home)); /* no engine yet */
+    snprintf(path, sizeof(path), "%s/lib/linuxhost/bin/linuxhost", app);
+    fixture(home, path, "#!/bin/sh\n");
+    snprintf(path, sizeof(path), "%s/%s/lib/linuxhost/bin/linuxhost", home, app);
+    assert(chmod(path, 0755) == 0);
+    snprintf(path, sizeof(path), "%s/MacOS/wine-linuxhost", app);
+    fixture(home, path, "#!/bin/sh\n");
+    snprintf(path, sizeof(path), "%s/%s/MacOS/wine-linuxhost", home, app);
+    assert(chmod(path, 0755) == 0);
+    assert(!ms_wine_linuxhost_handoff_available(runtime_home)); /* an ntdll without it */
+    memset(bytes, 'x', 70000);
+    memcpy(bytes + 65536 + 28 - 10, "METALSHARP_LINUXHOST_HANDOFF", 28); /* across the first read */
+    snprintf(path, sizeof(path), "%s/%s/lib/wine/aarch64-unix/ntdll.so", home, app);
+    assert((file = fopen(path, "wb")) && fwrite(bytes, 1, 70000, file) == 70000 && fclose(file) == 0);
+    assert(ms_wine_linuxhost_handoff_available(runtime_home));
+    free(bytes);
+}
+
+/* An EAC game's launch.env, beside the program the launcher starts, asks MetalSharp Wine to hand it to the Linux
+ * engine, with its install folder; what MetalSharp wrote there stays. */
+static void test_epic_launcher_handoff(const char* home) {
+    char executable[PATH_MAX], install[PATH_MAX];
     char* text;
-    snprintf(volume, sizeof(volume), "%s/twin-volume", home);
-    assert(ms_store_mkdir_p(volume));
-    snprintf(path, sizeof(path), "%s/prefix-epiclauncher/dosdevices", home);
-    assert(ms_store_mkdir_p(path));
-    snprintf(path, sizeof(path), "%s/prefix-epiclauncher/dosdevices/y:", home);
-    (void)unlink(path);
-    assert(symlink(volume, path) == 0);
-    fixture(home, "prefix-epiclauncher/drive_c/ProgramData/Epic/UnrealEngineLauncher/LauncherInstalled.dat", "list");
-    count = epic_launcher_scan(home, &games);
-    assert(count == 1 && !strcmp(games[0].game.id, "Fortnite"));
-
-    /* Not made yet. */
-    assert(epic_launcher_sync_twin(home, &games[0]));
-    snprintf(path, sizeof(path), "%s/prefix-epiclauncher-linuxhost/dosdevices/y:", home);
-    length = readlink(path, link, sizeof(link) - 1);
-    assert(length > 0 && (link[length] = '\0', !strcmp(link, volume)));
-    assert(!exists(home, "prefix-epiclauncher-linuxhost/drive_c"));
-
-    /* Made, with an older copy of the game and a list naming a game since uninstalled. */
-    fixture(home, "prefix-epiclauncher-linuxhost/system.reg", "WINE REGISTRY Version 2");
-    fixture(home, "prefix-epiclauncher-linuxhost/drive_c/Program Files/Epic Games/Fortnite/old-build.pak", "old");
-    snprintf(path, sizeof(path), "prefix-epiclauncher-linuxhost/%sA1.item", manifests);
-    fixture(home, path, "{\"AppName\":\"Fortnite\",\"AppVersionString\":\"old\"}");
-    snprintf(path, sizeof(path), "prefix-epiclauncher-linuxhost/%sZ9.item", manifests);
-    fixture(home, path, "{\"AppName\":\"Gone\"}");
-    assert(epic_launcher_sync_twin(home, &games[0]));
-    assert(!exists(home, "prefix-epiclauncher-linuxhost/drive_c/Program Files/Epic Games/Fortnite/old-build.pak"));
-    assert(exists(home, "prefix-epiclauncher-linuxhost/drive_c/Program Files/Epic Games/Fortnite/FortniteGame/"
-                        "Binaries/Win64/FortniteLauncher.exe"));
-    snprintf(path, sizeof(path), "prefix-epiclauncher-linuxhost/%sZ9.item", manifests);
-    assert(!exists(home, path));
-    snprintf(path, sizeof(path), "prefix-epiclauncher-linuxhost/%sB2.item", manifests);
-    assert(exists(home, path));
-    text = read_fixture(home, "prefix-epiclauncher-linuxhost/drive_c/ProgramData/Epic/UnrealEngineLauncher/"
-                              "LauncherInstalled.dat");
-    assert(text && !strcmp(text, "list"));
+    fixture(home, "handoff/Game/Binaries/Win64/.metalsharp/launch.env", "GRAPHICS_BACKEND=dxmt\n");
+    snprintf(executable, sizeof(executable), "%s/handoff/Game/Binaries/Win64/Launcher.exe", home);
+    snprintf(install, sizeof(install), "%s/handoff/Game", home);
+    assert(epic_launcher_write_handoff(executable, install));
+    text = read_fixture(home, "handoff/Game/Binaries/Win64/.metalsharp/launch.env");
+    assert(text && !strncmp(text, "GRAPHICS_BACKEND=dxmt\n", 22) &&
+           strstr(text, "\nMETALSHARP_LINUXHOST_HANDOFF=1\n") && strstr(text, "\nLINUXHOST_EAC=1\n") &&
+           strstr(text, "\nLINUXHOST_TWIN_PREFIX=1\n"));
+    {
+        const char* dir = strstr(text, "\nMETALSHARP_INSTALL_DIR=");
+        assert(dir && !strncmp(dir + 24, install, strlen(install)) && dir[24 + strlen(install)] == '\n');
+    }
     free(text);
-
-    /* Up to date: the twin's copy stays (a file only it has is still there). */
-    fixture(home, "prefix-epiclauncher-linuxhost/drive_c/Program Files/Epic Games/Fortnite/twin-only.txt", "kept");
-    assert(epic_launcher_sync_twin(home, &games[0]));
-    assert(exists(home, "prefix-epiclauncher-linuxhost/drive_c/Program Files/Epic Games/Fortnite/twin-only.txt"));
-    free(games);
+    /* No folder to name, or one that would break the file: nothing is written. */
+    assert(!epic_launcher_write_handoff(executable, NULL));
+    assert(!epic_launcher_write_handoff(executable, "/Volumes/a\nLD_PRELOAD=x"));
+    assert(!epic_launcher_write_handoff("Launcher.exe", install));
 }
 
 /* With an Epic games folder saved, the launcher's settings get Y:\ as its default install folder, right after
@@ -845,8 +843,9 @@ int main(int argc, char** argv) {
     test_battlenet(home);
     test_battlenet_elsewhere(home);
     test_epic_launcher(home);
-    test_epic_launcher_twin(home);
     test_epic_launcher_install_folder(home);
+    test_epic_launcher_handoff(home);
+    test_epic_launcher_handoff_available(home);
     printf("store launchers test passed (%s)\n", ms_wine_variant());
     return 0;
 }

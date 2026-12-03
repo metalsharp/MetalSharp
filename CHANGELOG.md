@@ -4,7 +4,7 @@
 
 ### Changed
 
-- **Epic Games runs on the Epic Games Launcher** — the Epic Games page now installs and runs the Windows Epic Games Launcher (**Install Epic Games** / **Run Epic Games**) instead of the Legendary client. Like Steam, the x86_64 and Arm64 FEX runtimes create and share one prefix (`prefix-epiclauncher`). **Install Epic Games** asks which drive games go on, maps it as `Y:` and makes it the launcher's default install folder, so games can install to an external drive. On the Arm64 FEX build a game's **EAC** switch runs the launcher and game on the Linux engine in a twin prefix that shares the main prefix's saves and installed games.
+- **Epic Games runs on the Epic Games Launcher** — the Epic Games page now installs and runs the Windows Epic Games Launcher (**Install Epic Games** / **Run Epic Games**) instead of the Legendary client. Like Steam, the x86_64 and Arm64 FEX runtimes create and share one prefix (`prefix-epiclauncher`). **Install Epic Games** asks which drive games go on, maps it as `Y:` and makes it the launcher's default install folder, so games can install to an external drive. On the Arm64 FEX build, a game's **EAC** switch runs the game itself on the Linux engine. The launcher stays on Wine, signed in, and MetalSharp Wine hands the game it starts, with the launcher's sign-in, to the engine, from wherever it is installed. This needs a MetalSharp Wine that does the handoff. With an older one, MetalSharp says so instead of starting the game without its anti-cheat.
 
 ### Removed
 

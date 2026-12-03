@@ -7,10 +7,10 @@
  * (library_locations.c, "MetalSharp Epic Games" on the drive the user picked) is the prefix's Y:, and the launcher's
  * default install folder.
  *
- * A game whose EAC switch is on (Game Settings > Runtime; the FEX build with MetalSharp Wine's Linux engine) starts
- * on the Linux engine, where Easy Anti-Cheat's Linux support runs: the launcher runs there for it, in the prefix's
- * Linux engine twin (prefix-epiclauncher-linuxhost), which shares the prefix's user folders and is given the game
- * and the launcher's list of games before each such start. */
+ * A game whose EAC switch is on (Game Settings > Runtime; the FEX build with MetalSharp Wine's Linux engine) runs on
+ * the Linux engine, where Easy Anti-Cheat's Linux support runs. The launcher stays on Wine, signed in, and starts it
+ * as any other; the game's launch.env asks MetalSharp Wine to hand the game, with the sign-in the launcher gave it, to
+ * the engine (METALSHARP_LINUXHOST_HANDOFF), whose /opt/game is the game's install folder, wherever it is. */
 #include "metalsharp_backend/epic_launcher.h"
 #include "metalsharp_backend/game_tuning.h"
 #include "metalsharp_backend/json.h"
@@ -41,7 +41,6 @@
     "EpicGamesLauncherInstaller.msi"
 #define EPIC_LAUNCHER_CACHE_DIR "cache/epiclauncher"
 #define EPIC_LAUNCHER_PREFIX    "prefix-epiclauncher"
-#define EPIC_LAUNCHER_TWIN      EPIC_LAUNCHER_PREFIX "-linuxhost"
 #define EPIC_LAUNCHER_MANIFESTS "drive_c/ProgramData/Epic/EpicGamesLauncher/Data/Manifests"
 #define EPIC_LAUNCHER_PIPELINE  "dxmt"
 
@@ -63,8 +62,7 @@ unsigned ms_epic_launcher_appid(const char* id) {
     return epic_launcher_appid(id);
 }
 
-/* The prefix: the launcher and its games are found there on both runtimes. On the Linux engine, Wine is given it too
- * and the facade picks its twin itself. */
+/* The prefix: the launcher and its games are found there on both runtimes. */
 static char* epic_launcher_prefix(const char* home) {
     return ms_store_path_join(home, EPIC_LAUNCHER_PREFIX);
 }
@@ -273,10 +271,8 @@ static bool epic_launcher_write_cache(const char* home, const char* name, const 
     return file != NULL;
 }
 
-/* client.pid: the launcher MetalSharp started on Wine; linuxhost.pid: the Linux engine session it started for a game
- * whose EAC switch is on (the launcher, then that game, run there). */
-#define EPIC_LAUNCHER_CLIENT_PID    "client.pid"
-#define EPIC_LAUNCHER_LINUXHOST_PID "linuxhost.pid"
+/* client.pid: the launcher MetalSharp started on Wine. */
+#define EPIC_LAUNCHER_CLIENT_PID "client.pid"
 
 static pid_t epic_launcher_read_pid_file(const char* home, const char* name) {
     char* path = epic_launcher_cache_file(home, name);
@@ -294,13 +290,6 @@ static void epic_launcher_clear_pid_file(const char* home, const char* name) {
     free(path);
 }
 
-/* The Linux engine session MetalSharp started, while it lasts (its Windows processes are not the host's Wine
- * processes, so the session's front end stands for them). */
-static pid_t epic_launcher_linuxhost_session(const char* home) {
-    pid_t session = epic_launcher_read_pid_file(home, EPIC_LAUNCHER_LINUXHOST_PID);
-    return session > 1 && (kill(session, 0) == 0 || errno == EPERM) ? session : 0;
-}
-
 /* Ends a process group MetalSharp started: politely, then for good. */
 static void epic_launcher_end_group(pid_t leader) {
     if (leader <= 1 || kill(leader, 0) != 0)
@@ -310,12 +299,6 @@ static void epic_launcher_end_group(pid_t leader) {
         usleep(100000);
     if (kill(leader, 0) == 0)
         (void)kill(-leader, SIGKILL);
-}
-
-/* The Linux engine session ends with its group: its wineserver and the twin's processes with it. */
-static void epic_launcher_stop_linuxhost(const char* home) {
-    epic_launcher_end_group(epic_launcher_linuxhost_session(home));
-    epic_launcher_clear_pid_file(home, EPIC_LAUNCHER_LINUXHOST_PID);
 }
 
 typedef struct {
@@ -341,12 +324,6 @@ static pid_t epic_launcher_wine_client_pid(const char* home) {
     return pid;
 }
 
-/* The running launcher: on Wine, else the Linux engine session started for an EAC game. */
-static pid_t epic_launcher_client_pid(const char* home) {
-    pid_t pid = epic_launcher_wine_client_pid(home);
-    return pid > 0 ? pid : epic_launcher_linuxhost_session(home);
-}
-
 /* The launcher on Wine and what it started: the prefix's wineserver, and the group MetalSharp started it in. */
 static bool epic_launcher_stop_wine(const char* home) {
     char* prefix = epic_launcher_prefix(home);
@@ -357,11 +334,6 @@ static bool epic_launcher_stop_wine(const char* home) {
         epic_launcher_clear_pid_file(home, EPIC_LAUNCHER_CLIENT_PID);
     }
     return ok;
-}
-
-static bool epic_launcher_stop_prefix(const char* home) {
-    epic_launcher_stop_linuxhost(home);
-    return epic_launcher_stop_wine(home);
 }
 
 /* --- Starting the launcher and games ---------------------------------------------------------- */
@@ -387,6 +359,10 @@ static void epic_launcher_apply_game_env(const char* home, const void* context) 
     const epic_launcher_game_env* env = context;
     ms_steam_apply_graphics_route(home, env->pipeline);
     ms_game_tuning_apply_child(home, EPIC_LAUNCHER_PROVIDER.source, env->game_id);
+    /* What runs here is the launcher, handed the launch link: it stays on Wine even for an EAC game, whose launch.env
+     * sends the game itself to the Linux engine. */
+    unsetenv("MS_LINUXHOST");
+    unsetenv("LINUXHOST_EAC");
 }
 
 /* The launcher's settings file in the prefix (the user's profile is the Mac user's name there), malloc'd. */
@@ -544,12 +520,9 @@ static bool epic_launcher_start_client(const char* home) {
     pid_t pid = 0;
     char log[PATH_MAX];
     char text[32];
-    /* A client left from the prefix's earlier session can stall, as Battle.net's did: it starts fresh. The Linux
-     * engine's launcher (an EAC game's) goes too: the two share the user's folders, the launcher's sign-in there. */
+    /* A client left from the prefix's earlier session can stall, as Battle.net's did: it starts fresh. */
     if (ms_wine_is_fex())
-        (void)epic_launcher_stop_prefix(home);
-    else
-        epic_launcher_stop_linuxhost(home);
+        (void)epic_launcher_stop_wine(home);
     epic_launcher_hide_eos_overlay(home);
     if (!epic_launcher_run(home, NULL, epic_launcher_apply_env, epic_launcher_lane(), epic_launcher_lane(),
                            ms_launch_log_program_id("Epic Games Launcher"), "Epic Games Launcher", &pid, log,
@@ -562,125 +535,30 @@ static bool epic_launcher_start_client(const char* home) {
 
 /* --- The Linux engine (a game's EAC switch) ------------------------------------------------------ */
 
-/* Runs a tool (cp, rm) to its end; true when it exits 0. */
-static bool epic_launcher_run_tool(char* const argv[]) {
-    int status = 0;
-    pid_t pid = fork(), waited;
-    if (pid == 0) {
-        int null = open("/dev/null", O_RDWR);
-        if (null >= 0) {
-            (void)dup2(null, STDOUT_FILENO);
-            (void)dup2(null, STDERR_FILENO);
-        }
-        execv(argv[0], argv);
-        _exit(127);
+/* The game's launch.env (rewritten at each launch, so the switch turned off leaves nothing) asks MetalSharp Wine to
+ * hand the game to the Linux engine when the launcher starts it: LINUXHOST_EAC starts it through Easy Anti-Cheat's
+ * launcher when it has one, LINUXHOST_TWIN_PREFIX runs it in the prefix's Linux engine twin, and its install folder
+ * is the engine's /opt/game. Only the folder of the program the launcher starts is read. */
+static bool epic_launcher_write_handoff(const char* executable, const char* install_dir) {
+    char* dir = executable ? strdup(executable) : NULL;
+    char* slash = dir ? strrchr(dir, '/') : NULL;
+    char* path = NULL;
+    FILE* file = NULL;
+    bool ok = false;
+    if (slash && install_dir && !strchr(install_dir, '\n')) {
+        *slash = '\0';
+        path = ms_store_path_join(dir, ".metalsharp/launch.env");
+        file = path ? fopen(path, "a") : NULL;
+        ok = file && fprintf(file,
+                             "# MetalSharp: Easy Anti-Cheat is on: MetalSharp Wine hands the game to the Linux engine\n"
+                             "METALSHARP_LINUXHOST_HANDOFF=1\nLINUXHOST_EAC=1\nLINUXHOST_TWIN_PREFIX=1\n"
+                             "METALSHARP_INSTALL_DIR=%s\n",
+                             install_dir) > 0;
+        if (file && fclose(file) != 0)
+            ok = false;
     }
-    if (pid < 0)
-        return false;
-    do
-        waited = waitpid(pid, &status, 0);
-    while (waited < 0 && errno == EINTR);
-    return waited == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0;
-}
-
-/* source cloned to target (APFS clones, a copy elsewhere); target's parent is made. */
-static bool epic_launcher_clone(const char* source, const char* target) {
-    char* parent = strdup(target);
-    bool ok = parent && strrchr(parent, '/') && (*strrchr(parent, '/') = '\0', ms_store_mkdir_p(parent));
-    if (ok) {
-        char* clone[] = {"/bin/cp", "-cR", (char*)source, parent, NULL};
-        char* copy[] = {"/bin/cp", "-R", (char*)source, parent, NULL};
-        ok = epic_launcher_run_tool(clone) || epic_launcher_run_tool(copy);
-    }
-    free(parent);
-    return ok;
-}
-
-/* A folder of the twin's drive_c, removed; nothing outside it. */
-static bool epic_launcher_remove_twin_folder(const char* twin, const char* path) {
-    char* drive_c = ms_store_path_join(twin, "drive_c/");
-    bool inside = drive_c && !strncmp(path, drive_c, strlen(drive_c)) && path[strlen(drive_c)] && !strstr(path, "/..");
-    free(drive_c);
-    if (!inside)
-        return false;
-    char* argv[] = {"/bin/rm", "-rf", (char*)path, NULL};
-    return epic_launcher_run_tool(argv) && !ms_store_is_dir(path);
-}
-
-/* The twin's drive letter is the prefix's: Y:, the Epic games folder (or the drive mapped there). */
-static void epic_launcher_mirror_drive(const char* prefix, const char* twin) {
-    char *source = ms_store_path_join(prefix, "dosdevices/y:"), *dosdevices = ms_store_path_join(twin, "dosdevices");
-    char *target = dosdevices ? ms_store_path_join(dosdevices, "y:") : NULL, link[PATH_MAX], current[PATH_MAX];
-    ssize_t length = source ? readlink(source, link, sizeof(link) - 1) : -1;
-    if (length > 0 && target && ms_store_mkdir_p(dosdevices)) {
-        ssize_t have = readlink(target, current, sizeof(current) - 1);
-        link[length] = '\0';
-        if (have >= 0)
-            current[have] = '\0';
-        if (have < 0 || strcmp(current, link)) {
-            (void)unlink(target);
-            (void)symlink(link, target);
-        }
-    }
-    free(source);
-    free(dosdevices);
-    free(target);
-}
-
-/* The twin, before an EAC game starts there. The engine gives a new twin what the prefix has installed, but a
- * folder only when the twin lacks it: the game, installed or updated in the prefix since, and the launcher's list of
- * games (its manifests and LauncherInstalled.dat) are brought over here. A game in the Epic games folder (Y:) is the
- * same folder in both. */
-static bool epic_launcher_sync_twin(const char* home, const epic_launcher_game* game) {
-    static const char* const lists[] = {EPIC_LAUNCHER_MANIFESTS,
-                                        "drive_c/ProgramData/Epic/UnrealEngineLauncher/LauncherInstalled.dat"};
-    char* prefix = epic_launcher_prefix(home);
-    char* twin = ms_store_path_join(home, EPIC_LAUNCHER_TWIN);
-    char* reg = twin ? ms_store_path_join(twin, "system.reg") : NULL;
-    char* drive_c = prefix ? ms_store_path_join(prefix, "drive_c/") : NULL;
-    bool ok = prefix && twin && reg && drive_c;
-    if (ok)
-        epic_launcher_mirror_drive(prefix, twin);
-    /* A twin the engine has not made yet gets everything when it is made. */
-    if (!ok || !ms_store_is_file(reg))
-        goto done;
-    if (!strncmp(game->game.path, drive_c, strlen(drive_c))) {
-        const char* relative = game->game.path + strlen(prefix);
-        char* copy = ms_store_path_join(twin, relative + 1);
-        char* name = strrchr(game->manifest, '/');
-        char* twin_manifests = ms_store_path_join(twin, EPIC_LAUNCHER_MANIFESTS);
-        char* twin_manifest = twin_manifests && name ? ms_store_path_join(twin_manifests, name + 1) : NULL;
-        char* had = twin_manifest ? ms_store_read_text(twin_manifest, 4 * 1024 * 1024) : NULL;
-        char* has = ms_store_read_text(game->manifest, 4 * 1024 * 1024);
-        /* Updated in the prefix since the twin's copy: its manifest says so. */
-        bool stale = !had || !has || strcmp(had, has);
-        ok = copy != NULL;
-        if (ok && ms_store_is_dir(copy) && stale)
-            ok = epic_launcher_remove_twin_folder(twin, copy);
-        if (ok && !ms_store_is_dir(copy))
-            ok = epic_launcher_clone(game->game.path, copy);
-        free(copy);
-        free(twin_manifests);
-        free(twin_manifest);
-        free(had);
-        free(has);
-    }
-    for (size_t i = 0; ok && i < sizeof(lists) / sizeof(lists[0]); i++) {
-        char* source = ms_store_path_join(prefix, lists[i]);
-        char* target = ms_store_path_join(twin, lists[i]);
-        ok = source && target;
-        if (ok && (ms_store_is_dir(target) || ms_store_is_file(target)))
-            ok = epic_launcher_remove_twin_folder(twin, target);
-        if (ok && (ms_store_is_dir(source) || ms_store_is_file(source)))
-            ok = epic_launcher_clone(source, target);
-        free(source);
-        free(target);
-    }
-done:
-    free(prefix);
-    free(twin);
-    free(reg);
-    free(drive_c);
+    free(dir);
+    free(path);
     return ok;
 }
 
@@ -725,7 +603,7 @@ static void* epic_launcher_install_worker(void* opaque) {
         }
         free(launcher);
     }
-    if (ok && epic_launcher_client_pid(home) <= 0 && !epic_launcher_start_client(home)) {
+    if (ok && epic_launcher_wine_client_pid(home) <= 0 && !epic_launcher_start_client(home)) {
         ok = false;
         snprintf(error, sizeof(error), "The Epic Games Launcher installed, but could not be launched");
     }
@@ -790,7 +668,7 @@ char* ms_epic_launcher_status_json(const char* home) {
     active = epic_launcher_install_active;
     pthread_mutex_unlock(&epic_launcher_install_lock);
     out = ms_store_status_json(home, EPIC_LAUNCHER_CACHE_DIR, launcher != NULL,
-                               launcher && epic_launcher_client_pid(home) > 0, active, prefix);
+                               launcher && epic_launcher_wine_client_pid(home) > 0, active, prefix);
     free(launcher);
     free(prefix);
     return out;
@@ -821,7 +699,7 @@ char* ms_epic_launcher_launch_json(const char* home, int* status) {
 }
 
 char* ms_epic_launcher_stop_json(const char* home, int* status) {
-    bool ok = epic_launcher_stop_prefix(home);
+    bool ok = epic_launcher_stop_wine(home);
     if (status)
         *status = ok ? 200 : 500;
     return ok ? strdup("{\"ok\":true,\"running\":false}")
@@ -946,30 +824,22 @@ char* ms_epic_launcher_launch_game_json(const char* home, const char* body, size
             ms_game_tuning_prepare_launch(home, "epiclauncher", game->id, tuning_prefix, game->path, executable);
         free(tuning_prefix);
     }
-    if (ms_game_tuning_eac(home, EPIC_LAUNCHER_PROVIDER.source, game->id)) {
-        /* The EAC switch: the launcher starts the game on the Linux engine, in the prefix's twin. The launcher on
-         * Wine stops first (the two share the user's folders, the launcher's sign-in there); a Linux engine session
-         * already running takes the link itself. */
-        bool running = epic_launcher_linuxhost_session(home) > 0;
-        const epic_launcher_game* found = NULL;
-        for (size_t i = 0; i < count && !found; i++)
-            if (!strcmp(games[i].game.id, game->id))
-                found = &games[i];
-        if (!found || !epic_launcher_stop_wine(home) || !epic_launcher_sync_twin(home, found)) {
-            snprintf(failure, sizeof(failure), "Could not prepare the Linux engine's prefix for %s", game->name);
+    /* The EAC switch: the game goes on to the Linux engine when the launcher starts it (its launch.env says so), with
+     * a MetalSharp Wine that does that; one that doesn't would run it on Wine, where Easy Anti-Cheat does not. */
+    if (ms_game_tuning_eac(home, EPIC_LAUNCHER_PROVIDER.source, game->id) && ms_wine_is_fex()) {
+        if (!ms_wine_linuxhost_handoff_available(home)) {
+            code = 409;
+            snprintf(failure, sizeof(failure),
+                     "Easy Anti-Cheat for Epic games needs a newer MetalSharp Wine; turn EAC off for %s or update",
+                     game->name);
             goto done;
         }
-        if (!epic_launcher_run(home, uri, epic_launcher_apply_game_env, &env, pipeline, appid, NULL, &pid, launch_log,
-                               sizeof(launch_log))) {
-            snprintf(failure, sizeof(failure), "Could not start %s on the Linux engine", game->name);
+        if (!epic_launcher_write_handoff(executable, game->path)) {
+            snprintf(failure, sizeof(failure), "Could not set up %s for the Linux engine", game->name);
             goto done;
         }
-        if (!running) {
-            char text[32];
-            snprintf(text, sizeof(text), "%ld", (long)pid);
-            (void)epic_launcher_write_cache(home, EPIC_LAUNCHER_LINUXHOST_PID, text);
-        }
-    } else {
+    }
+    {
         /* The game takes its sign-in from the launcher, so the launcher runs first. */
         if (epic_launcher_wine_client_pid(home) <= 0) {
             if (!epic_launcher_start_client(home)) {
