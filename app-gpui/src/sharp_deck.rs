@@ -1,4 +1,4 @@
-//! Installed Sharp Library games for the app's GOG, Epic and Windows Programs
+//! Installed Sharp Library games for the app's GOG and Windows Programs
 //! pages. Play and Stop go through the same Sharp Library actions as the
 //! Collection view, so launches, engines and running state stay in one place.
 use super::*;
@@ -7,21 +7,21 @@ use serde_json::Value;
 /// One launchable entry on a deck page.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DeckGame {
-    /// "gog", "epic", "windows" or "gamejolt" (`LibGame::source`).
+    /// "gog", "windows" or "gamejolt" (`LibGame::source`).
     pub source: &'static str,
     pub id: String,
     pub name: String,
     pub running: bool,
     pub busy: bool,
-    /// Owned GOG and Epic games are listed before they are installed.
+    /// Owned GOG games are listed before they are installed.
     pub installed: bool,
     /// Download progress, 0–100, while installing.
     pub progress: Option<f64>,
     /// Artwork cache key the Sharp Library already resolves for its cards.
     pub art_key: String,
-    /// The graphics engine chosen for it (GOG, Epic), for the hero's picker.
+    /// The graphics engine chosen for it (GOG), for the hero's picker.
     pub engine: Option<String>,
-    /// Its saved or detected launch executable (GOG, Epic), for the game settings panel.
+    /// Its saved or detected launch executable (GOG), for the game settings panel.
     pub executable: Option<String>,
     /// The engines the hero's picker offers for it; None hides the picker (a native game).
     pub engine_options: Option<Vec<(String, String)>>,
@@ -50,7 +50,7 @@ fn preference_request_key(key: &str) -> Option<&'static str> {
     }
 }
 
-/// GOG's and Epic's graphics engines on this build, as the Collection view lists them.
+/// GOG's graphics engines on this build, as the Collection view lists them.
 pub fn sharp_engine_options() -> Vec<(String, String)> {
     super::sharp_live::engine_options()
 }
@@ -158,7 +158,7 @@ impl SharpPreview {
                 settings: None,
             });
         }
-        // Every owned GOG and Epic game, installed or not, like the
+        // Every owned GOG game, installed or not, like the
         // Sharp Library view; Play installs the ones that aren't.
         for game in &live.gog_games {
             let id = text(game, "productId");
@@ -190,35 +190,6 @@ impl SharpPreview {
                 settings: None,
             });
         }
-        for game in &live.epic_games {
-            let id = text(game, "appName");
-            let busy = [":play", ":install"]
-                .iter()
-                .any(|step| live.epic_loading.contains(&format!("{id}{step}")));
-            games.push(DeckGame {
-                source: "epic",
-                id: id.to_owned(),
-                name: text(game, "title").to_owned(),
-                running: flag(game, "running"),
-                busy,
-                installed: flag(game, "installed"),
-                progress: live.epic_progress.get(id).copied(),
-                art_key: format!("sharp-epic-{id}"),
-                engine: Some(super::sharp_live::engine_lane(
-                    text(game, "pipeline"),
-                    super::sharp_live::STORE_AUTO_LANE,
-                )),
-                executable: Some(text(game, "executable"))
-                    .filter(|path| !path.is_empty())
-                    .map(str::to_owned),
-                engine_options: Some(super::sharp_live::epic_engine_options(
-                    live.epic_status.as_ref(),
-                )),
-                playtime_seconds: 0,
-                last_played_at: None,
-                settings: None,
-            });
-        }
         games.retain(|game| !game.id.is_empty());
         games
     }
@@ -229,13 +200,12 @@ impl SharpPreview {
             "windows" => (&live.apps, "id"),
             "gamejolt" => (&live.gj_games, "id"),
             "gog" => (&live.gog_games, "productId"),
-            "epic" => (&live.epic_games, "appName"),
             _ => return None,
         };
         list.iter().find(|entry| text(entry, key) == id).cloned()
     }
 
-    /// The setup step a GOG or Epic page shows in its middle until the
+    /// The setup step a GOG page shows in its middle until the
     /// account's games can be listed: Create Prefix, then Login, then Sync.
     pub fn deck_gate(&self, source: &str) -> Option<DeckGate> {
         let live = self.live.as_ref()?;
@@ -279,36 +249,6 @@ impl SharpPreview {
                     None
                 }
             }
-            "epic" => {
-                let status = live.epic_status.as_ref()?;
-                if !flag(status, "toolAvailable") {
-                    Some(DeckGate {
-                        heading: "Create the Epic prefix",
-                        description: "Sets up the open-source Legendary client MetalSharp uses for your Epic library; each game gets its own prefix when installed.",
-                        button: "Create Prefix",
-                        busy: live.epic_loading.contains("tool"),
-                        step: GateStep::Prefix,
-                    })
-                } else if !flag(status, "authenticated") {
-                    Some(DeckGate {
-                        heading: "Log in to Epic Games",
-                        description: "Sign in through Epic's website. MetalSharp stores the account state only under ~/.metalsharp.",
-                        button: "Login",
-                        busy: live.epic_loading.contains("login"),
-                        step: GateStep::Login,
-                    })
-                } else if live.epic_games.is_empty() {
-                    Some(DeckGate {
-                        heading: "No Epic games yet",
-                        description: "Sync after adding games to your Epic account. Third-party launcher-only titles are left out.",
-                        button: "Sync Library",
-                        busy: live.epic_loading.contains("sync"),
-                        step: GateStep::Sync,
-                    })
-                } else {
-                    None
-                }
-            }
             _ => None,
         }
     }
@@ -318,16 +258,13 @@ impl SharpPreview {
             ("gog", GateStep::Prefix) => self.initialize_gog_prefix(cx),
             ("gog", GateStep::Login) => self.gog_auth_button(cx),
             ("gog", GateStep::Sync) => self.sync_gog(cx),
-            ("epic", GateStep::Prefix) => self.install_epic_support(cx, false),
-            ("epic", GateStep::Login) => self.epic_auth_button(cx),
-            ("epic", GateStep::Sync) => self.sync_epic(cx),
             _ => {}
         }
         cx.notify();
     }
 
-    /// The hero's graphics picker on a deck page (GOG, Epic, Windows Programs): saves the engine like the
-    /// Collection view. An installed Epic game without its bottle yet gets one with the engine.
+    /// The hero's graphics picker on a deck page (GOG, Windows Programs, Game Jolt): saves the engine like the
+    /// Collection view.
     pub fn deck_set_engine(
         &mut self,
         source: &str,
@@ -339,19 +276,6 @@ impl SharpPreview {
             "windows" => self.set_app_engine(id.to_owned(), engine, cx),
             "gamejolt" => self.set_gamejolt_engine(id.to_owned(), engine, cx),
             "gog" => self.set_gog_engine(id.to_owned(), engine, cx),
-            "epic" => {
-                self.update_epic_bottle(id.to_owned(), "pipeline", engine, cx);
-                let pending = self.live.as_ref().and_then(|live| {
-                    live.epic_games
-                        .iter()
-                        .find(|g| text(g, "appName") == id)
-                        .filter(|g| flag(g, "installed") && !flag(g, "bottleInitialized"))
-                        .cloned()
-                });
-                if let Some(game) = pending {
-                    self.initialize_epic_bottle(game, cx);
-                }
-            }
             _ => {}
         }
     }
@@ -478,7 +402,7 @@ impl SharpPreview {
         );
     }
 
-    /// Uninstall an installed GOG or Epic game: only its files go (its prefix or bottle, saves and
+    /// Uninstall an installed GOG game: only its files go (its prefix, saves and
     /// library entry stay).
     pub fn deck_uninstall(
         &mut self,
@@ -489,7 +413,6 @@ impl SharpPreview {
     ) {
         match source {
             "gog" => self.uninstall_gog_game(id.to_owned(), title, cx),
-            "epic" => self.uninstall_epic_game(id.to_owned(), title, cx),
             // A Windows program leaves the library; its files and the prefix stay, as from the Collection view.
             "windows" => self.uninstall_app(id.to_owned(), title, cx),
             // A Game Jolt game's folder goes, as from the Collection view.
@@ -520,14 +443,13 @@ impl SharpPreview {
         self.install_exe(cx);
     }
 
-    /// Download an owned GOG or Epic game (asks for its folder).
+    /// Download an owned GOG game (asks for its folder).
     pub fn deck_install(&mut self, source: &str, id: &str, cx: &mut Context<Self>) {
         let Some(entry) = self.deck_entry(source, id) else {
             return;
         };
         match source {
             "gog" => self.install_gog_game(entry, cx),
-            "epic" => self.install_epic_game(entry, cx),
             _ => {}
         }
     }
@@ -544,8 +466,6 @@ impl SharpPreview {
             ("gamejolt", true) => self.stop_gamejolt(entry, cx),
             ("gog", false) => self.play_gog_game(entry, cx),
             ("gog", true) => self.stop_gog_game(entry, cx),
-            ("epic", false) => self.play_epic_game(entry, cx),
-            ("epic", true) => self.stop_epic_game(entry, cx),
             _ => {}
         }
     }

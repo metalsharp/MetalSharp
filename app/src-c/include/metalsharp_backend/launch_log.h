@@ -18,6 +18,10 @@ bool ms_launch_log_begin(const char* home, unsigned appid, const char* route, co
  * ("Windows program", "Steam client", "Battle.net"), and the Wine settings are read from `prefix` (NULL for the Steam
  * prefix). `bottle`, when not NULL, is the bottle the program runs in, for Report a problem to find that bottle's
  * logs. */
+/* As ms_launch_log_begin, with the executable's name (no folder or .exe) at the end of the file's name (#834):
+ * logs/launches/<time>-<appid>-<route>-<name>.log. */
+bool ms_launch_log_begin_named(const char* home, unsigned appid, const char* executable, const char* route,
+                               const char* runtime, char* path, size_t path_size);
 bool ms_launch_log_begin_program(const char* home, unsigned appid, const char* program, const char* route,
                                  const char* runtime, const char* prefix, const char* bottle, char* path,
                                  size_t path_size);
@@ -36,15 +40,20 @@ bool ms_launch_log_summary_variable(const char* entry);
 void ms_launch_log_write_summary(int fd, const char* stamp, const char* runtime, unsigned id, const char* pipeline,
                                  const char* env_pipeline, const char* executable, const char* cwd, char* const argv[]);
 
-/* In the forked child just before exec: the summary in the launch's log, then the program's output after it. With
+/* Copies `length` bytes of program output to `out` (room for `length`), with tokens, session codes, passwords and
+ * other secrets replaced by "[redacted]"; returns the bytes written, never more than `length`. */
+size_t ms_launch_log_redact(const char* in, size_t length, char* out);
+
+/* In the forked child just before exec: the summary in the launch's log, then the program's output after it, through a
+ * small filter process that redacts secrets (ms_launch_log_redact) a line at a time. With
  * `wine_errors`, Wine's errors are in it too (fixmes and warnings stay off unless WINEDEBUG was set); without, a
  * WINEDEBUG of -all is kept. */
 void ms_launch_log_child_output(const char* path, const char* stamp, const char* runtime, unsigned id,
                                 const char* pipeline, const char* executable, const char* cwd, char* const argv[],
                                 bool wine_errors);
 
-/* In the forked child just before exec, for a game whose output goes in its store's own log (GOG's gogdl, Epic's
- * legendary): the summary in the launch's log, and where that output is ("  output: <path>"), for Report a problem
+/* In the forked child just before exec, for a game whose output goes in its store's own log (GOG's gogdl): the
+ * summary in the launch's log, and where that output is ("  output: <path>"), for Report a problem
  * to copy it too. */
 void ms_launch_log_child_summary(const char* path, const char* stamp, const char* runtime, unsigned id,
                                  const char* pipeline, const char* executable, const char* cwd, char* const argv[],

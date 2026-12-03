@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/event.h>
 #include <sys/stat.h>
 #include <sys/sysctl.h>
@@ -224,9 +225,43 @@ bool ms_launch_log_begin(const char* home, unsigned appid, const char* route, co
     return ms_launch_log_begin_program(home, appid, NULL, route, runtime, NULL, NULL, path, path_size);
 }
 
+static bool launch_log_begin(const char* home, unsigned appid, const char* program, const char* route,
+                             const char* runtime, const char* prefix_path, const char* bottle, const char* executable,
+                             char* path, size_t path_size);
+
 bool ms_launch_log_begin_program(const char* home, unsigned appid, const char* program, const char* route,
                                  const char* runtime, const char* prefix_path, const char* bottle, char* path,
                                  size_t path_size) {
+    return launch_log_begin(home, appid, program, route, runtime, prefix_path, bottle, NULL, path, path_size);
+}
+
+bool ms_launch_log_begin_named(const char* home, unsigned appid, const char* executable, const char* route,
+                               const char* runtime, char* path, size_t path_size) {
+    return launch_log_begin(home, appid, NULL, route, runtime, NULL, NULL, executable, path, path_size);
+}
+
+/* The executable's name without its folder or .exe, for the launch log's name: "Frickbear3", "hl2". */
+static void executable_word(const char* executable, char* output, size_t capacity) {
+    const char* name = executable ? executable : "";
+    const char *slash = strrchr(name, '/'), *backslash = strrchr(name, '\\');
+    char stem[64];
+    size_t length;
+    if (slash && (!backslash || slash > backslash))
+        name = slash + 1;
+    else if (backslash)
+        name = backslash + 1;
+    snprintf(stem, sizeof(stem), "%s", name);
+    length = strlen(stem);
+    if (length > 4 && !strcasecmp(stem + length - 4, ".exe"))
+        stem[length - 4] = '\0';
+    output[0] = '\0';
+    if (stem[0])
+        file_word(stem, output, capacity);
+}
+
+static bool launch_log_begin(const char* home, unsigned appid, const char* program, const char* route,
+                             const char* runtime, const char* prefix_path, const char* bottle, const char* executable,
+                             char* path, size_t path_size) {
     char directory[PATH_MAX], stamp[64], word[64], chip[256], os_version[64], os_build[64], text[8192];
     char windows[256], dpi[64], prefix[PATH_MAX], last_path[PATH_MAX], last[1024] = "";
     uint64_t memory = 0;
@@ -243,7 +278,14 @@ bool ms_launch_log_begin_program(const char* home, unsigned appid, const char* p
         !strftime(stamp, sizeof(stamp), "%Y-%m-%d_%H-%M-%S", &local))
         return false;
     file_word(route, word, sizeof(word));
-    length = snprintf(path, path_size, "%s/%s-%u-%s.log", directory, stamp, appid, word);
+    {
+        /* #834: the game's executable at the end, so the folder says whose each log is (the id stays where the
+         * report's matching reads it). */
+        char name[64];
+        executable_word(executable, name, sizeof(name));
+        length = name[0] ? snprintf(path, path_size, "%s/%s-%u-%s-%s.log", directory, stamp, appid, word, name)
+                         : snprintf(path, path_size, "%s/%s-%u-%s.log", directory, stamp, appid, word);
+    }
     if (length <= 0 || (size_t)length >= path_size || !(file = fopen(path, "w"))) {
         path[0] = '\0';
         return false;
@@ -582,6 +624,160 @@ bool ms_launch_log_summary_variable(const char* entry) {
     return wanted;
 }
 
+/* Secrets in what a program prints: a value of 16 or more characters after a name ending in token, code, password,
+ * secret, auth or bearer (`access_token=…`, `"refresh_token": "…"`, `-AUTH_PASSWORD=…`, `Bearer …`), an Epic
+ * session token (`eg1~…`) and a JSON web token (`eyJ…`). Each becomes "[redacted]", so the output is never longer
+ * than the input. Async-signal-safe: it runs in a forked child of the threaded backend. */
+#define REDACTED       "[redacted]"
+#define REDACT_MINIMUM 16
+
+static bool redact_value_char(char c) {
+    return c && c != ' ' && c != '\t' && c != '\r' && c != '\n' && c != '&' && c != '"' && c != '\'' && c != ',' &&
+           c != ';' && c != '<' && c != '>' && c != ')' && c != ']' && c != '}';
+}
+
+static bool redact_token_char(char c) {
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '_' ||
+           c == '-' || c == '~' || c == '+' || c == '/' || c == '=';
+}
+
+static bool redact_name_end(const char* in, size_t at) {
+    if (at > 0 && (in[at - 1] == '"' || in[at - 1] == '\'')) /* a JSON key: "access_token": */
+        at--;
+    static const char* const names[] = {"token", "code", "password", "passwd", "secret", "auth"};
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        size_t length = 0;
+        while (names[i][length])
+            length++;
+        if (at >= length && !strncasecmp(in + at - length, names[i], length))
+            return true;
+    }
+    return false;
+}
+
+static size_t redact_run(const char* in, size_t length, size_t at, bool (*member)(char)) {
+    size_t end = at;
+    while (end < length && member(in[end]))
+        end++;
+    return end - at;
+}
+
+size_t ms_launch_log_redact(const char* in, size_t length, char* out) {
+    size_t read = 0, written = 0;
+    while (read < length) {
+        size_t value = 0, keep = 0;
+        if (length - read > 4 && !strncmp(in + read, "eg1~", 4)) {
+            keep = 4;
+            value = redact_run(in, length, read + keep, redact_token_char);
+        } else if (length - read > 3 && !strncmp(in + read, "eyJ", 3) &&
+                   (read == 0 || !redact_token_char(in[read - 1]))) {
+            value = redact_run(in, length, read, redact_token_char);
+        } else if (((in[read] == '=' || in[read] == ':') && redact_name_end(in, read)) ||
+                   (in[read] == ' ' && read >= 6 && !strncasecmp(in + read - 6, "bearer", 6))) {
+            /* the separator and any quote or space after it stay */
+            keep = 1;
+            while (read + keep < length &&
+                   (in[read + keep] == ' ' || in[read + keep] == '"' || in[read + keep] == '\''))
+                keep++;
+            value = redact_run(in, length, read + keep, redact_value_char);
+        }
+        if (value >= REDACT_MINIMUM) {
+            for (size_t i = 0; i < keep; i++)
+                out[written++] = in[read + i];
+            for (size_t i = 0; i < sizeof(REDACTED) - 1; i++)
+                out[written++] = REDACTED[i];
+            read += keep + value;
+            continue;
+        }
+        out[written++] = in[read++];
+    }
+    return written;
+}
+
+static void write_redacted(int fd, const char* text, size_t length) {
+    char clean[4096];
+    while (length > 0) {
+        size_t chunk = length < sizeof(clean) ? length : sizeof(clean);
+        (void)!write(fd, clean, ms_launch_log_redact(text, chunk, clean));
+        text += chunk;
+        length -= chunk;
+    }
+}
+
+/* Copies the pipe into the log a line at a time, redacted, until every writer has closed it. It outlives a signal to
+ * the game's process group, so a Wine process still writing never meets a closed pipe. */
+static void redact_filter(int input, int log) {
+    char buffer[16384];
+    size_t used = 0;
+    for (int signal_number = 1; signal_number < NSIG; signal_number++)
+        if (signal_number != SIGKILL && signal_number != SIGSTOP)
+            (void)signal(signal_number, signal_number == SIGCHLD ? SIG_DFL : SIG_IGN);
+    for (;;) {
+        ssize_t received = read(input, buffer + used, sizeof(buffer) - used);
+        size_t line_end;
+        if (received < 0 && errno == EINTR)
+            continue;
+        if (received <= 0)
+            break;
+        used += (size_t)received;
+        line_end = used;
+        while (line_end > 0 && buffer[line_end - 1] != '\n')
+            line_end--;
+        if (line_end == 0 && used < sizeof(buffer))
+            continue; /* the line is not done */
+        if (line_end == 0)
+            line_end = used; /* a line longer than the buffer goes in parts */
+        write_redacted(log, buffer, line_end);
+        memmove(buffer, buffer + line_end, used - line_end);
+        used -= line_end;
+    }
+    write_redacted(log, buffer, used);
+    _exit(0);
+}
+
+/* Output to the log through a redacting filter process; false leaves the descriptors as they were. The filter is
+ * forked twice, so it is no child of the program (launchd reaps it), and sits in its own process group, out of the
+ * game's: stopping a game, or waiting for its group to empty, never counts it. */
+static bool child_output_redacted(int log) {
+    int pipe_ends[2], status;
+    pid_t middle, waited;
+    if (pipe(pipe_ends) != 0)
+        return false;
+    middle = fork();
+    if (middle < 0) {
+        close(pipe_ends[0]);
+        close(pipe_ends[1]);
+        return false;
+    }
+    if (middle == 0) {
+        pid_t filter = fork();
+        if (filter != 0)
+            _exit(filter < 0 ? 1 : 0);
+        (void)setpgid(0, 0);
+        long maximum = sysconf(_SC_OPEN_MAX);
+        if (maximum < 0 || maximum > 65536)
+            maximum = 65536;
+        for (int fd = 0; fd < (int)maximum; fd++)
+            if (fd != pipe_ends[0] && fd != log)
+                close(fd);
+        redact_filter(pipe_ends[0], log);
+    }
+    do
+        waited = waitpid(middle, &status, 0);
+    while (waited < 0 && errno == EINTR);
+    close(pipe_ends[0]);
+    /* with SIGCHLD ignored the middle process is reaped for us (ECHILD) */
+    if (waited < 0 ? errno != ECHILD : !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        close(pipe_ends[1]);
+        return false;
+    }
+    (void)dup2(pipe_ends[1], STDERR_FILENO);
+    (void)dup2(pipe_ends[1], STDOUT_FILENO);
+    if (pipe_ends[1] != STDERR_FILENO && pipe_ends[1] != STDOUT_FILENO)
+        close(pipe_ends[1]);
+    return true;
+}
+
 extern char** environ;
 
 void ms_launch_log_write_summary(int fd, const char* stamp, const char* runtime, unsigned id, const char* pipeline,
@@ -609,7 +805,7 @@ void ms_launch_log_write_summary(int fd, const char* stamp, const char* runtime,
     for (size_t i = 0; argv && argv[i]; i++) {
         length = snprintf(line, sizeof(line), " %s", argv[i]);
         if (length > 0)
-            (void)!write(fd, line, (size_t)length < sizeof(line) ? (size_t)length : sizeof(line) - 1);
+            write_redacted(fd, line, (size_t)length < sizeof(line) ? (size_t)length : sizeof(line) - 1);
     }
     (void)!write(fd, "\n", 1);
     for (char** entry = environ; entry && *entry; entry++) {
@@ -638,8 +834,10 @@ void ms_launch_log_child_output(const char* path, const char* stamp, const char*
         setenv("WINEDEBUG", "fixme-all,warn-all", 1);
     ms_launch_log_write_summary(fd, stamp, runtime, id, pipeline, pipeline, executable, cwd, argv);
     (void)!write(fd, "\n--- Wine ---\n", 14);
-    (void)dup2(fd, STDERR_FILENO);
-    (void)dup2(fd, STDOUT_FILENO);
+    if (!child_output_redacted(fd)) {
+        (void)dup2(fd, STDERR_FILENO);
+        (void)dup2(fd, STDOUT_FILENO);
+    }
     close(fd);
 }
 

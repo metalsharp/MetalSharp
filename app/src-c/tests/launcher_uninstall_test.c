@@ -4,12 +4,12 @@
  * it must leave (Steam's prefix, other launchers, links out of the trees), and when the games folder
  * may be deleted. */
 #include "metalsharp_backend/battlenet.h"
-#include "metalsharp_backend/epic.h"
 #include "metalsharp_backend/gog.h"
 #include "metalsharp_backend/json.h"
 #include "metalsharp_backend/launcher_uninstall.h"
 #include "metalsharp_backend/library_locations.h"
 #include "metalsharp_backend/rockstar.h"
+#include "metalsharp_backend/steam.h"
 #include "metalsharp_backend/ubisoft.h"
 #include "metalsharp_backend/wine_runtime.h"
 #include <assert.h>
@@ -183,7 +183,8 @@ static void test_bad_requests(void) {
         "",
         "[]",
         "{}",
-        "{\"launcher\":\"steam\",\"delete_games\":false}",
+        "{\"launcher\":\"origin\",\"delete_games\":false}",
+        "{\"launcher\":\"steam\",\"delete_games\":true}",
         "{\"launcher\":7,\"delete_games\":false}",
         "{\"launcher\":\"ubisoft\"}",
         "{\"launcher\":\"ubisoft\",\"delete_games\":\"yes\"}",
@@ -428,39 +429,83 @@ static void test_gog(void) {
     }
 }
 
-static void test_epic(void) {
-    char* home = new_home("epic", false);
+/* Epic: the Epic Games Launcher's prefix (with its games), its Linux engine twin, its cache and its games' settings
+ * go, with what the Legendary-based Epic page of earlier versions left (its sign-in, bottles, library and tool).
+ * epiclauncher, the launcher's id before it became the Epic page, is the same launcher. */
+static void test_epic(const char* id) {
+    char* home = new_home(id, false);
+    char body[96];
     reply r;
-    char* raw;
     shared_sentinels(home);
+    home_file(home, "prefix-epiclauncher/system.reg");
+    home_file(home, "prefix-epiclauncher/drive_c/Program Files/Epic Games/Fortnite/game.pak");
+    home_file(home, "prefix-epiclauncher-linuxhost/system.reg");
+    home_file(home, "cache/epiclauncher/state.json");
+    home_file(home, "bottles/epiclauncher_268435457/bottle.json");
+    home_file(home, "config/game-executables/epiclauncher/Fortnite.txt");
     home_file(home, "bottles/epic_Fortnite/prefix/system.reg");
-    home_file(home, "bottles/epic_Fortnite/bottle.json");
     home_file(home, "epic/legendary/user.json");
-    home_file(home, "epic/legendary/installed.json");
-    home_file(home, "epic/legendary/metadata/Fortnite.json");
     home_file(home, "epic/library.json");
     home_file(home, "epic/logs/legendary.log");
     home_file(home, "tools/legendary/legendary-0.21.0");
     home_file(home, "tools/gogdl");
     home_file(home, "config/game-executables/epic/Fortnite.txt");
-    r = uninstall(home, "{\"launcher\":\"epic\",\"delete_games\":false}");
+    snprintf(body, sizeof(body), "{\"launcher\":\"%s\",\"delete_games\":false}", id);
+    r = uninstall(home, body);
     assert(r.status == 200);
+    assert(removed_has(&r, in_home(home, "prefix-epiclauncher")));
+    assert(removed_has(&r, in_home(home, "prefix-epiclauncher-linuxhost")));
+    assert(removed_has(&r, in_home(home, "cache/epiclauncher")));
+    assert(removed_has(&r, in_home(home, "bottles/epiclauncher_268435457")));
+    assert(removed_has(&r, in_home(home, "config/game-executables/epiclauncher")));
     assert(removed_has(&r, in_home(home, "bottles/epic_Fortnite")));
     assert(removed_has(&r, in_home(home, "epic/legendary")));
     assert(removed_has(&r, in_home(home, "epic/library.json")));
     assert(removed_has(&r, in_home(home, "config/game-executables/epic")));
     assert(removed_has(&r, in_home(home, "tools/legendary")));
-    assert(removed_count(&r) == 5 && kept_is(&r, NULL));
+    assert(removed_count(&r) == 10 && kept_is(&r, NULL));
     done(&r);
     assert(home_has(home, "epic/logs/legendary.log"));
     assert(home_has(home, "tools/gogdl"));
     assert_shared_sentinels(home);
-    raw = ms_epic_status_json(home);
-    assert(raw && strstr(raw, "\"toolAvailable\":false") && strstr(raw, "\"authenticated\":false"));
-    free(raw);
 }
 
 /* delete_games with a folder that fails a check: 409 and nothing removed. */
+/* #863: Wine Steam's client goes; its games, saves, the prefix and the Rockstar Games Launcher in it stay. */
+static void test_steam(void) {
+    char* home = new_home("steam", false);
+    reply r;
+    shared_sentinels(home);
+    home_file(home, "prefix-steam/user.reg");
+    home_file(home, "prefix-steam/drive_c/Program Files (x86)/Steam/Steam.exe");
+    home_file(home, "prefix-steam/drive_c/Program Files (x86)/Steam/steamui.dll");
+    home_file(home, "prefix-steam/drive_c/Program Files (x86)/Steam/package/steam_client_win64.manifest");
+    home_file(home, "prefix-steam/drive_c/Program Files (x86)/Steam/steamapps/common/Portal/hl2.exe");
+    home_file(home, "prefix-steam/drive_c/Program Files (x86)/Steam/userdata/1/7/remote/save.dat");
+    home_file(home, "prefix-steam/drive_c/Program Files/Rockstar Games/Launcher/Launcher.exe");
+
+    r = uninstall(home, "{\"launcher\":\"steam\",\"delete_games\":false}");
+    assert(r.status == 200);
+    assert(removed_has(&r, in_home(home, "prefix-steam/drive_c/Program Files (x86)/Steam/steamui.dll")));
+    assert(removed_has(&r, in_home(home, "prefix-steam/drive_c/Program Files (x86)/Steam/package")));
+    assert(removed_count(&r) == 3);
+    done(&r);
+    assert(!home_has(home, "prefix-steam/drive_c/Program Files (x86)/Steam/Steam.exe"));
+    assert(home_has(home, "prefix-steam/drive_c/Program Files (x86)/Steam/steamapps/common/Portal/hl2.exe"));
+    assert(home_has(home, "prefix-steam/drive_c/Program Files (x86)/Steam/userdata/1/7/remote/save.dat"));
+    assert(home_has(home, "prefix-steam/drive_c/Program Files/Rockstar Games/Launcher/Launcher.exe"));
+    assert(home_has(home, "prefix-steam/user.reg"));
+    assert(!flag(ms_steam_status_json(home), "installed"));
+    /* The other launchers' shared things (shared_sentinels, less Steam itself). */
+    assert(home_has(home, "prefix-steam/system.reg") && home_has(home, "bottles/steam_1245620/bottle.json") &&
+           home_has(home, "config/game-executables/steam/1245620.txt") && home_has(home, "setup.json"));
+
+    /* Nothing there: nothing removed. */
+    r = uninstall(home, "{\"launcher\":\"steam\",\"delete_games\":false}");
+    assert(r.status == 200 && removed_count(&r) == 0);
+    done(&r);
+}
+
 static void refused(const char* name, const char* launcher, const char* volume, const char* path) {
     char* home = new_home(name, false);
     char body[128];
@@ -573,7 +618,6 @@ int main(int argc, char** argv) {
     make_dir("volumes");
     assert(setenv("HOME", at("user"), 1) == 0);
     assert(setenv(MS_LIBRARY_VOLUMES_ROOT_ENV, at("volumes"), 1) == 0);
-    assert(unsetenv("METALSHARP_EPIC_LEGENDARY_BIN") == 0);
     assert(unsetenv("METALSHARP_GOGDL_BIN") == 0);
     test_bad_requests();
     test_ubisoft();
@@ -581,7 +625,9 @@ int main(int argc, char** argv) {
     test_rockstar();
     test_rockstar_keeps_user_drive();
     test_gog();
-    test_epic();
+    test_epic("epic");
+    test_epic("epiclauncher");
+    test_steam();
     test_games_folder_checks();
     test_still_running();
     test_links_inside_home();

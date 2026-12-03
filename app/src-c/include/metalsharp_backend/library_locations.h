@@ -119,7 +119,7 @@ char* ms_library_locations_json(const char* home);
 /* POST /library-locations/set. */
 char* ms_library_locations_set_json(const char* home, const char* body, size_t body_length, int* status);
 
-/* An install request for "gog" or "epic" with installPath filled in from the saved location when it
+/* An install request for "gog" with installPath filled in from the saved location when it
  * has none (malloc'd, *out_length). NULL with *status and *failure (a JSON body) when there is no
  * usable location (409, needs_location). */
 char* ms_library_install_request(const char* home, const char* launcher, const char* body, size_t body_length,

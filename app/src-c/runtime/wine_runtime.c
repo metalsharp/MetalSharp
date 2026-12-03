@@ -171,6 +171,32 @@ bool ms_wine_linuxhost_available(const char* home) {
            access(front, X_OK) == 0 && access(wine, X_OK) == 0;
 }
 
+/* Whether the installed MetalSharp Wine hands a launcher's EAC game to the Linux engine (its ntdll reads
+ * METALSHARP_LINUXHOST_HANDOFF from the game's launch.env): the runtime's own word, whatever its release, local builds
+ * included. Without it, a game the launcher starts would run on Wine, where Easy Anti-Cheat does not. */
+bool ms_wine_linuxhost_handoff_available(const char* home) {
+    static const char marker[] = "METALSHARP_LINUXHOST_HANDOFF";
+    char path[PATH_MAX], buffer[65536 + sizeof(marker)];
+    size_t kept = 0, got;
+    bool found = false;
+    FILE* file;
+    if (!ms_wine_linuxhost_available(home) ||
+        !format_path(path, sizeof(path), "%s/%s", home,
+                     "runtime/MetalSharp-Wine.app/Contents/lib/wine/aarch64-unix/ntdll.so") ||
+        !(file = fopen(path, "rb")))
+        return false;
+    /* read in pieces, each searched with the end of the one before, so a marker across two pieces is found too */
+    while (!found && (got = fread(buffer + kept, 1, sizeof(buffer) - kept, file)) > 0) {
+        size_t length = kept + got;
+        for (size_t i = 0; !found && i + sizeof(marker) - 1 <= length; i++)
+            found = buffer[i] == marker[0] && !memcmp(buffer + i, marker, sizeof(marker) - 1);
+        kept = length < sizeof(marker) - 1 ? length : sizeof(marker) - 1;
+        memmove(buffer, buffer + length - kept, kept);
+    }
+    fclose(file);
+    return found;
+}
+
 bool ms_wine_linuxhost_on(const char* home) {
     char path[PATH_MAX];
     return ms_wine_is_fex() && linuxhost_file(home, path, sizeof(path)) && access(path, F_OK) == 0 &&
@@ -1503,6 +1529,21 @@ bool ms_wine_prefix_is_arm64(const char* prefix) {
     return !strncmp(text, "arm64", 5);
 }
 
+bool ms_wine_prefix_arm64_without_backup(const char* prefix) {
+    char backup[PATH_MAX], done_marker[PATH_MAX];
+    return ms_wine_prefix_is_arm64(prefix) && prefix_file(prefix, X86_64_BACKUP, backup, sizeof(backup)) &&
+           format_path(done_marker, sizeof(done_marker), "%s/%s", backup, ".complete") &&
+           access(done_marker, F_OK) != 0;
+}
+
+void ms_wine_prefix_forget_arm64(const char* prefix) {
+    char path[PATH_MAX];
+    if (prefix_file(prefix, ".metalsharp-prefix-ready", path, sizeof(path)))
+        (void)unlink(path);
+    if (prefix_file(prefix, ".metalsharp-wine-arch", path, sizeof(path)))
+        (void)unlink(path);
+}
+
 static bool is_prefix(const char* prefix) {
     char path[PATH_MAX];
     return prefix_file(prefix, "system.reg", path, sizeof(path)) && access(path, R_OK) == 0;
@@ -1552,7 +1593,8 @@ bool ms_wine_fex_convert_prefix(const char* home, const char* prefix, char* erro
 /* Calls visit for each MetalSharp prefix under home; stops at none. */
 static unsigned each_prefix(const char* home, bool (*visit)(const char* home, const char* prefix, void* context),
                             void* context) {
-    static const char* const fixed[] = {"prefix-steam", "prefix-ubisoft", "prefix-battlenet", "sharp-prefix"};
+    static const char* const fixed[] = {"prefix-steam", "prefix-ubisoft", "prefix-battlenet", "prefix-epiclauncher",
+                                        "sharp-prefix"};
     char path[PATH_MAX];
     unsigned failed = 0;
     DIR* bottles;

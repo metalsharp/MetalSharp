@@ -64,11 +64,9 @@ fn network_rules_json() -> String {
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum BrowserPurpose {
     GogAuth,
-    EpicAuth,
     GameJolt,
     SteamApiKeyHelp,
     SteamStore,
-    TheGamesDbHelp,
 }
 impl BrowserPurpose {
     fn allows_host(self, host: &str) -> bool {
@@ -82,32 +80,6 @@ impl BrowserPurpose {
             // auth.gog.com redirects to login.gog.com (2FA and "forgot password"
             // stay there); the code comes back on embed.gog.com.
             Self::GogAuth => suffix(&["gog.com"]),
-            // Epic plus every "Sign in with ..." provider it offers (Facebook,
-            // Google, Xbox, PlayStation, Nintendo, Steam, Apple, LEGO), including
-            // the hosts each provider redirects through.
-            Self::EpicAuth => {
-                exact(&["legendary.gl"])
-                    || suffix(&[
-                        "epicgames.com",
-                        "google.com",
-                        "youtube.com",
-                        "facebook.com",
-                        "apple.com",
-                        "live.com",
-                        "microsoftonline.com",
-                        "microsoft.com",
-                        "xbox.com",
-                        "xboxlive.com",
-                        "playstation.com",
-                        "sonyentertainmentnetwork.com",
-                        "sony.com",
-                        "nintendo.net",
-                        "nintendo.com",
-                        "steamcommunity.com",
-                        "steampowered.com",
-                        "lego.com",
-                    ])
-            }
             // Store pages plus the GameJolt download/CDN hosts that serve builds, and "Sign in with Google",
             // which leaves Game Jolt for Google's sign-in and comes back on gamejolt.com/x/social/callback.
             Self::GameJolt => {
@@ -120,9 +92,6 @@ impl BrowserPurpose {
                 "www.steampowered.com",
                 "store.steampowered.com",
             ]),
-            Self::TheGamesDbHelp => {
-                exact(&["thegamesdb.net", "www.thegamesdb.net", "api.thegamesdb.net"])
-            }
         }
     }
 }
@@ -222,7 +191,6 @@ pub fn sign_in_popup_allows(purpose: BrowserPurpose, raw: &str) -> bool {
             BrowserPurpose::GogAuth => GOG_PROVIDERS
                 .iter()
                 .any(|d| host == *d || host.strip_suffix(d).is_some_and(|p| p.ends_with('.'))),
-            BrowserPurpose::EpicAuth => purpose.allows_host(&host),
             _ => false,
         }
 }
@@ -324,7 +292,6 @@ impl MiniBrowserRequest {
 #[derive(Clone, Eq, PartialEq)]
 pub enum MiniBrowserResult {
     GogCode(String),
-    EpicCode(String),
     Error(MiniBrowserError),
     Cancelled,
 }
@@ -333,67 +300,18 @@ pub enum MiniBrowserError {
     Gog(String),
     NavigationFailed,
     InvalidCallback,
-    EpicDenied,
     PrivacyPolicyUnavailable,
 }
 impl std::fmt::Debug for MiniBrowserResult {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
             Self::GogCode(_) => "GogCode([redacted])",
-            Self::EpicCode(_) => "EpicCode([redacted])",
             Self::Error(_) => "Error([redacted])",
             Self::Cancelled => "Cancelled",
         })
     }
 }
 
-/// Only Epic's documented JSON redirect endpoint may be inspected. Federation
-/// hosts and arbitrary pages on approved domains must never yield login results.
-fn epic_result_endpoint(raw: &str) -> bool {
-    validate_navigation(BrowserPurpose::EpicAuth, raw).is_ok_and(|url| {
-        matches!(url.host_str(), Some("www.epicgames.com" | "epicgames.com"))
-            && url.path() == "/id/api/redirect"
-            && url.fragment().is_none()
-    })
-}
-#[derive(serde::Deserialize)]
-struct EpicDocument {
-    #[serde(rename = "authorizationCode")]
-    authorization_code: Option<String>,
-    code: Option<String>,
-    error: Option<String>,
-}
-fn parse_epic_document(raw_url: &str, text: &str) -> Result<MiniBrowserResult, CallbackError> {
-    if !epic_result_endpoint(raw_url) {
-        return Err(CallbackError::NotExactCallback);
-    }
-    if text.len() > 16384 {
-        return Err(CallbackError::InvalidValue);
-    }
-    let document: EpicDocument =
-        serde_json::from_str(text).map_err(|_| CallbackError::InvalidValue)?;
-    let count = usize::from(document.authorization_code.is_some())
-        + usize::from(document.code.is_some())
-        + usize::from(document.error.is_some());
-    if count == 0 {
-        return Err(CallbackError::MissingResult);
-    }
-    if count != 1 {
-        return Err(CallbackError::AmbiguousResult);
-    }
-    let code = document.authorization_code.or(document.code);
-    if let Some(code) = code {
-        if code.is_empty()
-            || code.len() > 4096
-            || code.chars().any(|c| c.is_control() || c.is_whitespace())
-        {
-            return Err(CallbackError::InvalidValue);
-        }
-        Ok(MiniBrowserResult::EpicCode(code))
-    } else {
-        Ok(MiniBrowserResult::Error(MiniBrowserError::EpicDenied))
-    }
-}
 pub type MiniBrowserCompletion = Box<dyn FnOnce(MiniBrowserResult) + 'static>;
 
 /// GameJolt browser downloads (Electron `persist:gamejolt` `will-download`).
@@ -515,7 +433,6 @@ mod native {
         completion: Mutex<Option<MiniBrowserCompletion>>,
         callback: GogCallbackParser,
         navigation_epoch: Cell<u64>,
-        epic_inspection_pending: Cell<bool>,
         fixture_initial_url: Option<String>,
         fixture_started: Cell<bool>,
         history_buttons: RefCell<[Option<Retained<NSButton>>; 2]>,
@@ -534,7 +451,6 @@ mod native {
             fn windowWillClose(&self, _notification: &objc2_foundation::NSNotification) {
                 self.finish(MiniBrowserResult::Cancelled);
                 self.ivars().navigation_epoch.set(self.ivars().navigation_epoch.get().wrapping_add(1));
-                self.ivars().epic_inspection_pending.set(false);
                 if let Some(web) = self.ivars().web_view.borrow_mut().take() {
                     unsafe {
                         web.stopLoading();
@@ -770,7 +686,6 @@ mod native {
                 _navigation: Option<&WKNavigation>,
             ) {
                 self.update_url(web_view);
-                self.inspect_epic_result(web_view);
                 #[cfg(feature="browser-fixture")]
                 if self.ivars().fixture_initial_url.is_some() {println!("OFFLINE_BROWSER_FIXTURE_READY");} else {println!("NATIVE_BROWSER_NAVIGATION_FINISHED");}
             }
@@ -968,7 +883,6 @@ mod native {
                         BrowserPurpose::GameJolt
                             | BrowserPurpose::SteamApiKeyHelp
                             | BrowserPurpose::SteamStore
-                            | BrowserPurpose::TheGamesDbHelp
                     ) {
                         None
                     } else {
@@ -977,7 +891,6 @@ mod native {
                 ),
                 callback: GogCallbackParser::default(),
                 navigation_epoch: Cell::new(0),
-                epic_inspection_pending: Cell::new(false),
                 fixture_initial_url: fixture.then(|| request.initial_url.to_string()),
                 fixture_started: Cell::new(false),
                 history_buttons: RefCell::default(),
@@ -995,10 +908,7 @@ mod native {
         }
         fn auth_window(&self) -> bool {
             self.ivars().fixture_initial_url.is_none()
-                && matches!(
-                    self.ivars().purpose.get(),
-                    Some(BrowserPurpose::GogAuth | BrowserPurpose::EpicAuth)
-                )
+                && self.ivars().purpose.get() == Some(&BrowserPurpose::GogAuth)
         }
         fn create_popup(
             &self,
@@ -1009,7 +919,7 @@ mod native {
             let purpose = *self.ivars().purpose.get().unwrap();
             if self.ivars().popup.get()
                 || self.ivars().fixture_initial_url.is_some()
-                || !matches!(purpose, BrowserPurpose::GogAuth | BrowserPurpose::EpicAuth)
+                || purpose != BrowserPurpose::GogAuth
             {
                 return None;
             }
@@ -1044,7 +954,6 @@ mod native {
                     BrowserPurpose::GameJolt
                         | BrowserPurpose::SteamApiKeyHelp
                         | BrowserPurpose::SteamStore
-                        | BrowserPurpose::TheGamesDbHelp
                 )
             ) {
                 return;
@@ -1097,10 +1006,7 @@ mod native {
                 if let Some(header) = self.ivars().header.borrow().as_ref() {
                     // OAuth query/fragment values can contain codes, tokens and
                     // state. Show the origin/path, not transient account secrets.
-                    let display = if matches!(
-                        self.ivars().purpose.get(),
-                        Some(BrowserPurpose::GogAuth | BrowserPurpose::EpicAuth)
-                    ) {
+                    let display = if self.ivars().purpose.get() == Some(&BrowserPurpose::GogAuth) {
                         Url::parse(&url.to_string())
                             .map(|mut url| {
                                 url.set_query(None);
@@ -1113,102 +1019,6 @@ mod native {
                     };
                     header.setStringValue(&NSString::from_str(&display));
                 }
-            }
-        }
-        fn inspect_epic_result(&self, web_view: &WKWebView) {
-            if self.ivars().purpose.get() != Some(&BrowserPurpose::EpicAuth)
-                || self.ivars().epic_inspection_pending.get()
-                || self.ivars().window.borrow().is_none()
-            {
-                return;
-            }
-            let Some(before) = unsafe { web_view.URL() }
-                .and_then(|url| url.absoluteString())
-                .map(|url| url.to_string())
-            else {
-                return;
-            };
-            if !epic_result_endpoint(&before) {
-                return;
-            }
-            let Some(delegate) = DELEGATES.with(|items| {
-                items
-                    .borrow()
-                    .iter()
-                    .find(|item| std::ptr::eq(&***item, self))
-                    .cloned()
-            }) else {
-                return;
-            };
-            // SAFETY: WebKit supplied a live main-thread object. The retained
-            // reference keeps it alive until its copied completion block finishes.
-            let Some(web) =
-                (unsafe { Retained::retain(web_view as *const WKWebView as *mut WKWebView) })
-            else {
-                return;
-            };
-            let epoch = self.ivars().navigation_epoch.get();
-            self.ivars().epic_inspection_pending.set(true);
-            let completion = RcBlock::new(
-                move |object: *mut AnyObject, error: *mut objc2_foundation::NSError| {
-                    delegate.ivars().epic_inspection_pending.set(false);
-                    if !error.is_null()
-                        || delegate.ivars().window.borrow().is_none()
-                        || delegate.ivars().navigation_epoch.get() != epoch
-                    {
-                        return;
-                    }
-                    let current = unsafe { web.URL() }
-                        .and_then(|url| url.absoluteString())
-                        .map(|url| url.to_string());
-                    if current.as_deref() != Some(before.as_str()) {
-                        return;
-                    }
-                    // SAFETY: The result pointer is valid only for this callback.
-                    let Some(result) = (unsafe { object.as_ref() })
-                        .and_then(|value| value.downcast_ref::<NSString>())
-                    else {
-                        return;
-                    };
-                    #[derive(serde::Deserialize)]
-                    struct Envelope {
-                        href: String,
-                        text: Option<String>,
-                    }
-                    let raw = result.to_string();
-                    if raw.len() > 32768 {
-                        return;
-                    }
-                    let Ok(envelope) = serde_json::from_str::<Envelope>(&raw) else {
-                        return;
-                    };
-                    if envelope.href != before {
-                        return;
-                    }
-                    let Some(text) = envelope.text else {
-                        return;
-                    };
-                    match parse_epic_document(&before, &text) {
-                        Ok(result) => {
-                            delegate.finish(result);
-                            delegate.close();
-                        }
-                        Err(_) => {
-                            delegate.finish(MiniBrowserResult::Error(
-                                MiniBrowserError::InvalidCallback,
-                            ));
-                            delegate.close();
-                        }
-                    }
-                },
-            );
-            // User-approved, fixed read-only extractor. No network request, DOM
-            // mutation, user-supplied script, injected object or app/Node bridge.
-            let script = NSString::from_str(
-                "JSON.stringify({href:location.href,text:document.body && document.body.innerText.length <= 16384 ? document.body.innerText : null})",
-            );
-            unsafe {
-                web_view.evaluateJavaScript_completionHandler(&script, Some(&completion));
             }
         }
         fn close(&self) {
@@ -1352,8 +1162,6 @@ mod native {
                 "D193A9F3-1A0B-4731-89F0-A4F964B5FF17"
             }
             BrowserPurpose::GogAuth => "E08B96B5-FF6C-4BAD-AB75-2D46E0C99E4B",
-            BrowserPurpose::EpicAuth => "D6C35A0C-B3BE-4271-A3CE-05E8E37CFB22",
-            BrowserPurpose::TheGamesDbHelp => "B65C38C2-26AF-42F4-A270-5841858F08D2",
         };
         NSUUID::initWithUUIDString(NSUUID::alloc(), &objc2_foundation::NSString::from_str(uuid))
             .ok_or_else(|| anyhow::anyhow!("persistent browser store identifier is invalid"))
@@ -1989,7 +1797,7 @@ pub fn embedded_gamejolt_rect() -> Option<[f64; 4]> {
     None
 }
 
-/// Forget a provider's stored browser sign-in (GOG disconnect, Epic logout).
+/// Forget a provider's stored browser sign-in (GOG disconnect).
 /// Best effort: on macOS 13 there is no named store to remove.
 pub fn forget_browser_sign_in(purpose: BrowserPurpose) {
     #[cfg(target_os = "macos")]
@@ -2136,55 +1944,9 @@ mod tests {
         assert!(!expected_navigation_cancel("UnrelatedError", -999));
     }
     #[test]
-    fn epic_extraction_is_scoped_to_exact_result_endpoint() {
-        let callback = "https://www.epicgames.com/id/api/redirect?clientId=fixture";
-        assert_eq!(
-            parse_epic_document(callback, r#"{"authorizationCode":"fixture-code"}"#),
-            Ok(MiniBrowserResult::EpicCode("fixture-code".into()))
-        );
-        for url in [
-            "http://www.epicgames.com/id/api/redirect",
-            "https://www.epicgames.com.evil.test/id/api/redirect",
-            "https://evil.epicgames.com/id/api/redirect",
-            "https://www.epicgames.com/id/login",
-            "https://accounts.google.com/id/api/redirect",
-            "https://user@www.epicgames.com/id/api/redirect",
-            "https://www.epicgames.com:444/id/api/redirect",
-            "https://www.epicgames.com/id/api/redirect#spoof",
-        ] {
-            assert_eq!(
-                parse_epic_document(url, r#"{"authorizationCode":"fixture-code"}"#),
-                Err(CallbackError::NotExactCallback),
-                "{url}"
-            );
-        }
-    }
-    #[test]
-    fn epic_document_rejects_ambiguous_invalid_and_oversized_results() {
-        let callback = "https://www.epicgames.com/id/api/redirect";
-        for body in [
-            r#"{}"#,
-            r#"{"authorizationCode":""}"#,
-            r#"{"authorizationCode":"bad code"}"#,
-            r#"{"authorizationCode":"first","code":"second"}"#,
-            r#"{"authorizationCode":"first","error":"denied"}"#,
-            r#"{"authorizationCode":"first","authorizationCode":"second"}"#,
-            r#"{"authorizationCode":123}"#,
-            "<html>not a result</html>",
-        ] {
-            assert!(parse_epic_document(callback, body).is_err());
-        }
-        assert!(parse_epic_document(callback, &"x".repeat(16385)).is_err());
-        assert_eq!(
-            parse_epic_document(callback, r#"{"error":"denied"}"#),
-            Ok(MiniBrowserResult::Error(MiniBrowserError::EpicDenied))
-        );
-    }
-    #[test]
     fn typed_auth_results_redact_debug_output() {
         for result in [
             MiniBrowserResult::GogCode("fixture-secret".into()),
-            MiniBrowserResult::EpicCode("fixture-secret".into()),
             MiniBrowserResult::Error(MiniBrowserError::Gog("fixture-secret".into())),
         ] {
             assert!(!format!("{result:?}").contains("fixture-secret"));
@@ -2223,25 +1985,6 @@ mod tests {
             BrowserPurpose::GameJolt,
             "https://gamejolt.com/"
         ));
-        for raw in [
-            "https://my.account.sony.com/central/signin/",
-            "https://accounts.nintendo.com/connect/1.0.0/authorize",
-            "https://store.steampowered.com/login/",
-            "https://login.microsoftonline.com/consumers/oauth2",
-            "https://idmsa.apple.com/appleauth/auth/authorize/signin",
-            "https://identity.lego.com/en-US/login",
-            "https://m.facebook.com/login",
-        ] {
-            assert!(
-                validate_navigation(BrowserPurpose::EpicAuth, raw).is_ok(),
-                "{raw}"
-            );
-            assert!(sign_in_popup_allows(BrowserPurpose::EpicAuth, raw), "{raw}");
-        }
-        assert!(
-            validate_navigation(BrowserPurpose::EpicAuth, "https://epicgames.com.evil.test/")
-                .is_err()
-        );
         assert!(subframe_allowed("https://client-api.arkoselabs.com/fc/gc/"));
         assert!(!subframe_allowed("http://client-api.arkoselabs.com/"));
         assert!(!subframe_allowed("https://user@hcaptcha.com/"));
@@ -2253,19 +1996,6 @@ mod tests {
             .is_ok()
         );
         assert!(
-            validate_navigation(BrowserPurpose::EpicAuth, "https://accounts.google.com/").is_ok()
-        );
-        assert!(
-            validate_navigation(BrowserPurpose::EpicAuth, "https://appleid.apple.com/").is_ok()
-        );
-        assert!(validate_navigation(BrowserPurpose::EpicAuth, "https://www.facebook.com/").is_ok());
-        assert!(
-            validate_navigation(BrowserPurpose::EpicAuth, "https://id.playstation.com/").is_ok()
-        );
-        assert!(
-            validate_navigation(BrowserPurpose::EpicAuth, "https://accounts.nintendo.net/").is_ok()
-        );
-        assert!(
             validate_navigation(
                 BrowserPurpose::SteamApiKeyHelp,
                 "https://steamcommunity.com/dev/apikey"
@@ -2273,29 +2003,7 @@ mod tests {
             .is_ok()
         );
         assert!(
-            validate_navigation(
-                BrowserPurpose::TheGamesDbHelp,
-                "https://www.thegamesdb.net/"
-            )
-            .is_ok()
-        );
-        assert!(validate_navigation(BrowserPurpose::EpicAuth, "https://login.live.com/").is_ok());
-        assert!(
-            validate_navigation(
-                BrowserPurpose::EpicAuth,
-                "https://id.sonyentertainmentnetwork.com/"
-            )
-            .is_ok()
-        );
-        assert!(
             validate_navigation(BrowserPurpose::GameJolt, "https://gamejolt.com/games").is_ok()
-        );
-        assert!(
-            validate_navigation(
-                BrowserPurpose::TheGamesDbHelp,
-                "https://api.thegamesdb.net/"
-            )
-            .is_ok()
         );
         for raw in [
             "http://embed.gog.com/",

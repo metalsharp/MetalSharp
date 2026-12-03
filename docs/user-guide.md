@@ -21,11 +21,11 @@ Click **Play** on the Library page. MetalSharp picks a graphics route automatica
 
 **Steam-Emu (Goldberg)** lets supported games, mostly older ones, run offline without Wine Steam. Turn it on from the game card. MetalSharp backs up the original Steam DLLs as `.orig` and restores them when you turn it off.
 
-**Choose EXE:** For Steam and Ubisoft games, open the game's **Settings** popover in the Library hero. For GOG and Epic games, use the gear on the game card. Pick an `.exe` inside the game's install folder. The choice is saved for that game.
+**Choose EXE:** For Steam and Ubisoft games, open the game's **Settings** popover in the Library hero. For GOG games, use the gear on the game card. Pick an `.exe` inside the game's install folder. The choice is saved for that game.
 
 ## Other Stores and Programs
 
-The **Sharp Library** holds Windows apps, launchers, installers, and non-Steam games. GOG, Epic, Windows Programs and Game Jolt each have a page in the sidebar; a game's gear on its Collection card opens its settings. On the **Game Jolt** page, **Browse Game Jolt** opens the Game Jolt browser over the page, and **Back to Library** closes it: a game you download there is added to the page with its art from Game Jolt. For Ubisoft Connect, see the [Ubisoft Connect guide](ubisoft-connect.md). The Rockstar Games Launcher and Battle.net are covered below.
+The **Sharp Library** holds Windows apps, launchers, installers, and non-Steam games. GOG, Epic Games, Windows Programs and Game Jolt each have a page in the sidebar; a game's gear on its Collection card opens its settings. On the **Game Jolt** page, **Browse Game Jolt** opens the Game Jolt browser over the page, and **Back to Library** closes it: a game you download there is added to the page with its art from Game Jolt. For Ubisoft Connect, see the [Ubisoft Connect guide](ubisoft-connect.md). The Rockstar Games Launcher and Battle.net are covered below.
 
 - **Install Windows Program** takes an `.exe` or `.msi`. MetalSharp imports it directly, or runs the installer in its own bottle and picks up the installed app.
 - Rename an app with the pencil next to its title, and change its cover with **Change Image** (JPEG, PNG, or WebP).
@@ -33,7 +33,7 @@ The **Sharp Library** holds Windows apps, launchers, installers, and non-Steam g
 
 ### Where Games Go
 
-When you install Ubisoft Connect, Battle.net or the Rockstar Games Launcher, or set up GOG or Epic, MetalSharp asks whether games go on this Mac or on an external drive. Each launcher gets its own folder there:
+When you install Ubisoft Connect, Battle.net, the Rockstar Games Launcher or Epic Games, or set up GOG, MetalSharp asks whether games go on this Mac or on an external drive. Each launcher gets its own folder there:
 
 | Launcher | Folder | In the launcher |
 | --- | --- | --- |
@@ -41,13 +41,14 @@ When you install Ubisoft Connect, Battle.net or the Rockstar Games Launcher, or 
 | Battle.net | `MetalSharp Battle.net Games` | drive `Y:` |
 | Rockstar Games Launcher | `MetalSharp Rockstar Games` | drive `R:` |
 | GOG | `MetalSharp GOG Games` | each game in its own folder |
-| Epic | `MetalSharp Epic Games` | each game in its own folder |
+| Epic Games | `MetalSharp Epic Games` | drive `Y:` (its default install folder) |
 
 On this Mac the folders are in `~/Games`. On an external drive they're at the top of the drive, for example `/Volumes/MyDrive/MetalSharp GOG Games`. Network shares, disk images, Time Machine disks and read-only drives aren't offered.
 
-- **GOG and Epic** install straight into their folder.
+- **GOG** installs straight into its folder.
+- **Epic Games** sets `Y:` as the Epic Games Launcher's default install folder, so new games go there.
 - **Ubisoft Connect, Battle.net and Rockstar** install games themselves. In the launcher's install or download settings, choose its drive (`Y:` or `R:`) as the install location. MetalSharp doesn't change the launcher's own settings. If you already mapped that letter to a folder of your own, MetalSharp leaves it alone and uses the first free letter from `X:` down instead.
-- **Unplugged drive.** If the drive isn't connected, games on it won't start, and GOG and Epic installs ask where games go. Plug it back in and start the launcher again. MetalSharp maps the drive letter each time a launcher starts.
+- **Unplugged drive.** If the drive isn't connected, games on it won't start, and GOG installs ask where games go. Plug it back in and start the launcher again. MetalSharp maps the drive letter each time a launcher starts.
 - **Changing the location** only affects new installs. Games already installed somewhere else stay there and keep working. Nothing is moved.
 
 ### Rockstar Games Launcher
@@ -66,6 +67,15 @@ Battle.net runs in its own prefix (`~/.metalsharp/prefix-battlenet`) on the same
 2. **Start and stop.** Stop shuts down the whole Battle.net prefix, including its games.
 3. **Play.** Installed Blizzard and Activision games show up in the library. Pick a launch route and press **Play**. MetalSharp starts Battle.net if it isn't running and asks it to start the game, so sign in first. On the x86_64 build, a Battle.net already running on another route restarts on the game's route.
 
+### Epic Games
+
+The Epic Games Launcher runs in its own prefix (`~/.metalsharp/prefix-epiclauncher`). The x86_64 and Arm64 FEX runtimes share it, so you sign in and install games once.
+
+1. **Install.** Click **Install Epic Games** and pick where games go. MetalSharp downloads Epic's installer, runs it and sets drive `Y:` as the launcher's default install folder (see [Where Games Go](#where-games-go)).
+2. **Run and stop.** **Run Epic Games** starts the launcher; sign in there. Stop ends the launcher and its games.
+3. **Play.** Games the launcher installs show up on the Epic Games page. Pick a launch route and press **Play**. MetalSharp starts the launcher if it isn't running, then asks it to start the game.
+4. **Easy Anti-Cheat (Arm64 FEX build).** Turn on a game's **EAC** switch in Game Settings > Runtime to run it, with the launcher, on MetalSharp Wine's Linux engine.
+
 ### Uninstalling a launcher
 
 Uninstalling a launcher stops it and its games first. If something won't stop, nothing is removed. Quit it and try again.
@@ -73,7 +83,7 @@ Uninstalling a launcher stops it and its games first. If something won't stop, n
 - **Ubisoft Connect and Battle.net** lose their whole prefix, cache, per-game settings and saved executable choices.
 - **Rockstar Games Launcher** loses only its own folders in the Steam prefix (the launcher, Social Club and its ProgramData folder), its cache, per-game settings and the `R:` drive MetalSharp mapped. Steam, your Steam games and Rockstar games installed through Steam are not touched. The launcher's registry entries in the Steam prefix stay; they're harmless.
 - **GOG** loses its prefix and saved executable choices. You stay signed in.
-- **Epic** loses its game bottles, Legendary and its sign-in, so the page starts over at setup.
+- **Epic Games** loses the Epic Games Launcher's prefix (with its sign-in), its cache, per-game settings and the `Y:` drive.
 
 Your games folder (see [Where Games Go](#where-games-go)) is kept unless you choose to delete it, and a reinstall uses it again. MetalSharp deletes it only if it's still the launcher's own `MetalSharp <Name> Games` folder in `~/Games` or at the top of a connected drive, and not a link. Games installed anywhere else are never deleted.
 

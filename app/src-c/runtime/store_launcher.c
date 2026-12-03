@@ -450,13 +450,18 @@ bool ms_store_initialize_prefix(const char* home, const char* prefix, const char
         ok = false;
     } else if (ms_wine_is_fex()) {
         ok = ms_wine_fex_convert_prefix(home, prefix, error, error_size);
-    } else if (!initialized) {
+    } else if (!initialized || ms_wine_prefix_arm64_without_backup(prefix)) {
+        /* A prefix the FEX build made (no x86_64 backup to restore) is shared too: wineboot brings it up to this
+         * Wine, and it is no longer recorded as arm64, so the FEX build backs it up and converts it again. */
+        bool arm64 = initialized;
         char* argv[] = {wine, "wineboot", "-u", NULL};
         int status = 1;
         ok = ms_store_run_wine(home, prefix, NULL, argv, apply_route_env, "d3dmetal", true, &status, NULL) &&
              status == 0;
         if (!ok)
             snprintf(error, error_size, "Wine could not initialize the %s prefix", label);
+        else if (arm64)
+            ms_wine_prefix_forget_arm64(prefix);
     }
     if (ok) {
         char* external_volume =

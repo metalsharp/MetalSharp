@@ -1727,62 +1727,6 @@ static bool configured_tool_available(const char* name, const char* override_nam
     return (override && access(override, X_OK) == 0) || command_available(name);
 }
 
-static bool xcode_cli_functional(void) {
-    int input[2];
-    pid_t pid;
-    int wait_status;
-    const char source[] = "int main(void) { return 0; }\n";
-    if (!command_available("clang") || pipe(input) != 0)
-        return false;
-    pid = fork();
-    if (pid == 0) {
-        dup2(input[0], STDIN_FILENO);
-        close(input[0]);
-        close(input[1]);
-        execl("/usr/bin/clang", "clang", "-x", "c", "-c", "-o", "/dev/null", "-", (char*)NULL);
-        _exit(127);
-    }
-    close(input[0]);
-    if (pid < 0) {
-        close(input[1]);
-        return false;
-    }
-    (void)write(input[1], source, sizeof(source) - 1);
-    close(input[1]);
-    while (waitpid(pid, &wait_status, 0) < 0 && errno == EINTR) {
-    }
-    return WIFEXITED(wait_status) && WEXITSTATUS(wait_status) == 0;
-}
-
-static bool install_xcode_cli(void) {
-    pid_t pid;
-    int wait_status;
-    if (xcode_cli_functional())
-        return true;
-    pid = fork();
-    if (pid == 0) {
-        execl("/usr/bin/xcode-select", "xcode-select", "--install", (char*)NULL);
-        _exit(127);
-    }
-    if (pid > 0)
-        while (waitpid(pid, &wait_status, 0) < 0 && errno == EINTR) {
-        }
-    for (unsigned i = 0; i < 120; i++) {
-        sleep(5);
-        if (xcode_cli_functional())
-            return true;
-    }
-    pid = fork();
-    if (pid == 0) {
-        execl("/usr/sbin/softwareupdate", "softwareupdate", "--install", "*Command Line Tools*", (char*)NULL);
-        _exit(127);
-    }
-    if (pid > 0)
-        while (waitpid(pid, &wait_status, 0) < 0 && errno == EINTR) {
-        }
-    return xcode_cli_functional();
-}
-
 static void dependency_begin(ms_json_writer* writer, const char* id, const char* name, const char* desc, bool installed,
                              bool required, const char* install_command) {
     ms_json_writer_object_begin(writer);
@@ -1807,8 +1751,8 @@ static char* dependencies_fex_json(const char* metalsharp_home) {
     const char* steam_paths[] = {"/Applications/Steam.app/Contents/MacOS/steam_osx"};
     bool homebrew =
         any_fixed_file(homebrew_paths, sizeof(homebrew_paths) / sizeof(homebrew_paths[0])) || command_available("brew");
-    bool xcode = access("/usr/bin/clang", X_OK) == 0 || access("/usr/bin/xcodebuild", X_OK) == 0 ||
-                 command_available("clang") || command_available("xcodebuild");
+    /* /usr/bin/clang is always there: it is the stub that offers to install the tools */
+    bool xcode = ms_setup_clang_usable();
     bool steam = any_fixed_file(steam_paths, sizeof(steam_paths) / sizeof(steam_paths[0]));
     bool wine_ready = ms_wine_fex_facade_ready(metalsharp_home);
     bool host_ready = host_runtime_installed(metalsharp_home);
@@ -1821,7 +1765,7 @@ static char* dependencies_fex_json(const char* metalsharp_home) {
     ms_json_writer_key(&writer, "ok");
     ms_json_writer_bool(&writer, true);
     ms_json_writer_key(&writer, "allInstalled");
-    ms_json_writer_bool(&writer, xcode && wine_ready && host_ready);
+    ms_json_writer_bool(&writer, wine_ready && host_ready);
     ms_json_writer_key(&writer, "platform");
     ms_json_writer_string(&writer, "macos");
     ms_json_writer_key(&writer, "dependencies");
@@ -1830,7 +1774,7 @@ static char* dependencies_fex_json(const char* metalsharp_home) {
                      false, "bash scripts/tools/install-homebrew.sh");
     ms_json_writer_object_end(&writer);
     dependency_begin(&writer, "xcode_cli", "Xcode Command Line Tools",
-                     "Provides clang for building native shims (CSteamworks, gdiplus stub)", xcode, true,
+                     "Optional: builds the FNA native shims where they are installed", xcode, false,
                      "xcode-select --install");
     ms_json_writer_object_end(&writer);
     dependency_begin(&writer, "metalsharp_wine", "MetalSharp Wine",
@@ -1869,8 +1813,8 @@ char* ms_setup_dependencies_json(const char* metalsharp_home) {
         runtime_json == NULL ? NULL : ms_json_parse(runtime_json, strlen(runtime_json), error, sizeof(error));
     bool homebrew =
         any_fixed_file(homebrew_paths, sizeof(homebrew_paths) / sizeof(homebrew_paths[0])) || command_available("brew");
-    bool xcode = access("/usr/bin/clang", X_OK) == 0 || access("/usr/bin/xcodebuild", X_OK) == 0 ||
-                 command_available("clang") || command_available("xcodebuild");
+    /* /usr/bin/clang is always there: it is the stub that offers to install the tools */
+    bool xcode = ms_setup_clang_usable();
     bool rosetta = ms_rosetta_available();
     bool steam = any_fixed_file(steam_paths, sizeof(steam_paths) / sizeof(steam_paths[0]));
     bool moltenvk = any_fixed_file(moltenvk_paths, sizeof(moltenvk_paths) / sizeof(moltenvk_paths[0]));
@@ -2703,22 +2647,11 @@ static void run_install_all_worker(const char* home) {
                                "Bundled icon, archive, and extraction tools ready", NULL);
     }
 
-    /* The x86_64 runtime carries its native shims prebuilt, so its setup needs no compiler (Xcode's Command Line
-     * Tools); the FEX runtime's still checks for them. */
-    if (ms_wine_is_fex()) {
-        write_install_progress(home, 2, total, "System Tools", "installing", "Checking Xcode Command Line Tools...",
-                               NULL);
-        if (!install_xcode_cli()) {
-            write_install_progress(home, 2, total, "System Tools", "error",
-                                   "Xcode Command Line Tools installation failed",
-                                   "install manually with: xcode-select --install");
-            _exit(0);
-        }
-        write_install_progress(home, 2, total, "System Tools", "done", "System tools ready", NULL);
-    } else {
-        write_install_progress(home, 2, total, "System Tools", "done",
-                               "The x86_64 runtime brings its tools; Xcode's Command Line Tools are not needed", NULL);
-    }
+    /* Neither runtime's setup needs a compiler (Xcode's Command Line Tools): the x86_64 runtime brings its native
+     * shims prebuilt, and the FNA shims are built only where a compiler already is (precompile_fna_shims). The FEX
+     * build used to wait here for them to install, and a Mac without them never got to MetalSharp Wine. */
+    write_install_progress(home, 2, total, "System Tools", "done",
+                           "The runtime brings its tools; Xcode's Command Line Tools are not needed", NULL);
     if (ms_wine_is_fex())
         write_install_progress(home, 3, total, "x86 Translation", "done",
                                "MetalSharp Wine runs x86 code with FEX; Rosetta 2 is not needed", NULL);

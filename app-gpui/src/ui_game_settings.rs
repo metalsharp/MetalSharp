@@ -1,4 +1,4 @@
-//! A game's settings, opened from its hero's gear: the same panel for every library (Steam, GOG, Epic,
+//! A game's settings, opened from its hero's gear: the same panel for every library (Steam, GOG, Epic Games,
 //! Battle.net, Ubisoft, Rockstar and Windows programs), laid out like Settings with a tab per group. A game on
 //! the MetalVR route gets its headset and the settings VR keeps instead.
 use super::*;
@@ -988,7 +988,7 @@ impl MetalSharpApp {
                 .live
                 .backend_version
                 .clone()
-                .unwrap_or_else(crate::problem_report::bundle_version),
+                .unwrap_or_else(|| crate::problem_report::app_version().to_owned()),
             folders,
             source: game.source.clone().unwrap_or_default(),
             pipeline: self.live.selected_pipeline.clone(),
@@ -1091,11 +1091,6 @@ impl MetalSharpApp {
             Some("gamejolt") => (
                 "Uninstall",
                 "Removes its Game Jolt folder. This cannot be undone.",
-                "Uninstall…",
-            ),
-            Some("epic") => (
-                "Uninstall",
-                "Deletes the game's files. Its bottle (saves and settings) and your Epic library stay.",
                 "Uninstall…",
             ),
             _ => (

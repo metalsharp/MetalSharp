@@ -1,7 +1,6 @@
 /* Exercise routing helpers without launching Wine or touching a real prefix. */
 // clang-format off
 #include "../runtime/steam_actions.c"
-#include "../runtime/epic.c"
 #include "../runtime/ubisoft.c"
 #include "metalsharp_backend/metalfx.h"
 #include "metalsharp_backend/frame_rate.h"
@@ -1160,6 +1159,72 @@ static char* slurp(const char* path) {
     return data;
 }
 
+static void redacts(const char* in, const char* expected) {
+    char out[1024];
+    size_t length = ms_launch_log_redact(in, strlen(in), out);
+    assert(length <= strlen(in));
+    out[length] = '\0';
+    if (strcmp(out, expected)) {
+        fprintf(stderr, "redact: %s\n   got: %s\n  want: %s\n", in, out, expected);
+        assert(0);
+    }
+}
+
+/* launcher secrets never reach a launch log (the Epic Games Launcher prints its session token in a URL) */
+static void test_launch_log_redaction(const char* home) {
+    char path[PATH_MAX];
+    char* text;
+    redacts("LogHttp: DELETE https://account-public-service-prod.ol.epicgames.com/account/api/oauth/sessions/kill/"
+            "eg1~eyJraWQiOiJ0ZXN0LWtleSIsImFsZyI6IlJTMjU2In0.eyJhcHAiOiJsYXVuY2hlciJ9.c2lnbmF0dXJl done",
+            "LogHttp: DELETE https://account-public-service-prod.ol.epicgames.com/account/api/oauth/sessions/kill/"
+            "eg1~[redacted] done");
+    redacts("Authorization: Bearer 0123456789abcdef0123456789abcdef\n", "Authorization: Bearer [redacted]\n");
+    redacts("{\"access_token\": \"0123456789abcdef0123\", \"expires_in\": 7200}",
+            "{\"access_token\": \"[redacted]\", \"expires_in\": 7200}");
+    redacts("Game.exe -AUTH_LOGIN=unused -AUTH_PASSWORD=0123456789abcdef0123456789abcdef -AUTH_TYPE=exchangecode",
+            "Game.exe -AUTH_LOGIN=unused -AUTH_PASSWORD=[redacted] -AUTH_TYPE=exchangecode");
+    redacts("https://example.com/cb?code=abcdef0123456789abcd&state=1",
+            "https://example.com/cb?code=[redacted]&state=1");
+    /* ordinary output is kept */
+    redacts("0024:err:seh:NtRaiseException Unhandled exception code c0000005",
+            "0024:err:seh:NtRaiseException Unhandled exception code c0000005");
+    redacts("exit code=1, OAuth https://account-public-service-prod.ol.epicgames.com/account/api/oauth/token",
+            "exit code=1, OAuth https://account-public-service-prod.ol.epicgames.com/account/api/oauth/token");
+    redacts("LogEOSOverlay: OverlayPath registry key found in HKLM",
+            "LogEOSOverlay: OverlayPath registry key found in HKLM");
+
+    /* end to end: a child's output reaches the log through the filter, redacted */
+    snprintf(path, sizeof(path), "%s/logs/redacted.log", home);
+    {
+        char* argv[] = {"/bin/sh", "-c",
+                        "echo kill/eg1~eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2ln; "
+                        "echo refresh_token=0123456789abcdef0123 >&2; echo plain line",
+                        NULL};
+        pid_t pid = fork();
+        int status = 0;
+        assert(pid >= 0);
+        if (pid == 0) {
+            ms_launch_log_child_output(path, "2026-12-02 06:00:00 MST", "fex", 9, "dxmt", "sh", "/", argv, false);
+            execv(argv[0], argv);
+            _exit(127);
+        }
+        assert(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    }
+    for (int i = 0; i < 200; i++) {
+        text = slurp(path);
+        bool done = text && strstr(text, "plain line");
+        if (done)
+            break;
+        free(text);
+        text = NULL;
+        usleep(10000);
+    }
+    assert(text && strstr(text, "plain line"));
+    assert(strstr(text, "kill/eg1~[redacted]") && strstr(text, "refresh_token=[redacted]"));
+    assert(!strstr(text, "eyJhbGciOiJSUzI1NiJ9") && !strstr(text, "0123456789abcdef0123\n"));
+    free(text);
+}
+
 static void test_launch_logs(const char* home) {
     char windows[256], dpi[64], path[PATH_MAX], record[PATH_MAX];
     char* text;
@@ -1186,6 +1251,15 @@ static void test_launch_logs(const char* home) {
     assert(strstr(text, "Wine settings: Windows Windows 10 Pro (build 19045), DPI 144 (150 %)"));
     assert(strstr(text, "Route changed from vkd3d to dxmt. The last launch, on vkd3d: exit code 1 after 12s"));
     free(text);
+
+    /* #834: a game's launch log names its executable (no folder or .exe) after the id and route */
+    assert(ms_launch_log_begin_named(home, 399988997, "/Games/GameJolt/Frickbear 3/Frickbear3.exe", "wine_bare",
+                                     "regular", path, sizeof(path)));
+    assert(strstr(path, "-399988997-wine_bare-Frickbear3.log"));
+    assert(ms_launch_log_begin_named(home, 7, "C:\\Program Files\\Game\\Game.EXE", "dxmt", "fex", path, sizeof(path)));
+    assert(strstr(path, "-7-dxmt-Game.log"));
+    assert(ms_launch_log_begin_named(home, 8, NULL, "dxmt", "fex", path, sizeof(path)));
+    assert(strstr(path, "-8-dxmt.log"));
 
     /* Wine's lines: a line repeated across threads is kept once, where it first came, with its count */
     {
@@ -1396,17 +1470,11 @@ int main(int argc, char** argv) {
     assert(getenv("GRAPHICS_BACKEND") == NULL);
     assert(getenv("METALSHARP_TEST_SENTINEL") && !strcmp(getenv("METALSHARP_TEST_SENTINEL"), "9123"));
     test_launch_logs(home);
+    test_launch_log_redaction(home);
     test_relaunch_keeps_exit_code(home);
     test_program_launch_log(home);
     test_store_output_launch_log(home);
     test_library_art(home);
-    assert(valid_pipeline("d3dmetal"));
-    assert(valid_pipeline("dxmt"));
-    assert(valid_pipeline("dxmt_32"));
-    assert(valid_pipeline("d3d9"));
-    assert(valid_pipeline("vkd3d"));
-    assert(valid_pipeline("fna_arm64"));
-    assert(!valid_pipeline("unknown"));
     test_ubisoft_library(home);
     test_ubisoft_idle_prefix_stop(home);
     test_wine_sdl_link(home);
@@ -2219,104 +2287,6 @@ int main(int argc, char** argv) {
         free(helper);
     }
 #endif
-    {
-        const char* stop_body = "{\"appName\":\"SmokeEpic\"}";
-        char* epic_home = join(home, "epic-stop");
-        char* wineserver_path = join(home, "epic-stop/runtime/wine/bin/wineserver");
-        char* launch_pid_path = join(home, "epic-stop/epic/processes/SmokeEpic.launch.pid");
-        char* response;
-        char pid_text[32];
-        int fd;
-        fixture(home, "epic-stop/runtime/wine/bin/wineserver", "#!/bin/sh\nexit 1\n");
-        assert(chmod(wineserver_path, 0700) == 0);
-        snprintf(pid_text, sizeof(pid_text), "%ld\n", (long)getpid());
-        fixture(home, "epic-stop/epic/processes/SmokeEpic.launch.pid", pid_text);
-        response = ms_epic_running_json(epic_home);
-        assert(response && strstr(response, "SmokeEpic"));
-        free(response);
-        fixture(home, "epic-stop/epic/processes/SmokeEpic.launch.pid", "999999\n");
-        response = ms_epic_running_json(epic_home);
-        assert(response && !strstr(response, "SmokeEpic"));
-        free(response);
-        response = ms_epic_stop_json(epic_home, (const unsigned char*)stop_body, strlen(stop_body));
-        assert(response && strstr(response, "could not stop Epic game bottle"));
-        assert(access(launch_pid_path, F_OK) == 0);
-        free(response);
-        fd = open(wineserver_path, O_WRONLY | O_TRUNC);
-        assert(fd >= 0);
-        assert(write(fd, "#!/bin/sh\nexit 0\n", 17) == 17);
-        assert(close(fd) == 0);
-        assert(chmod(wineserver_path, 0700) == 0);
-        response = ms_epic_stop_json(epic_home, (const unsigned char*)stop_body, strlen(stop_body));
-        assert(response && strstr(response, "\"ok\":true"));
-        assert(access(launch_pid_path, F_OK) != 0);
-        free(response);
-        free(epic_home);
-        free(wineserver_path);
-        free(launch_pid_path);
-    }
-    {
-        const char* key_body = "{\"key\":\"test-api-key\"}";
-        const char* gamesdb_response =
-            "{\"code\":200,\"data\":{\"games\":[{\"id\":42,\"game_title\":\"Example Game\"}]},"
-            "\"include\":{\"boxart\":{\"base_url\":{\"medium\":\"https://cdn.thegamesdb.net/images/medium/\"},"
-            "\"data\":{\"42\":[{\"type\":\"boxart\",\"side\":\"front\","
-            "\"filename\":\"boxart/front/42-1.png\"}]}}}}";
-        const char* game_without_art = "{\"metadata\":{\"keyImages\":[]}}";
-        const char* game_with_art = "{\"metadata\":{\"keyImages\":[{\"type\":\"DieselGameBoxTall\","
-                                    "\"url\":\"https://cdn.epicgames.com/front.jpg\"}]}}";
-        const char* expected_image_url = "https://cdn.thegamesdb.net/images/medium/boxart/front/42-1.png";
-        const unsigned char png_fixture[] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 0};
-        char *artwork_home = join(home, "thegamesdb-test"), *fixture_path = join(home, "thegamesdb-response.json"),
-             *image_fixture_path = join(home, "thegamesdb-image.png");
-        char *response, *artwork, *image_cache_path;
-        ms_json *missing_art = NULL, *epic_art = NULL;
-        struct stat key_metadata;
-        bool from_thegamesdb = false;
-        int status = 0;
-        fixture(home, "thegamesdb-response.json", gamesdb_response);
-        response = ms_epic_save_thegamesdb_api_key_json(artwork_home, (const unsigned char*)key_body, strlen(key_body),
-                                                        &status);
-        assert(response && status == 200 && strstr(response, "\"configured\":true"));
-        free(response);
-        char* key_path = epic_thegamesdb_key_path(artwork_home);
-        assert(key_path && stat(key_path, &key_metadata) == 0 && (key_metadata.st_mode & 0077) == 0);
-        free(key_path);
-        assert(setenv("METALSHARP_THEGAMESDB_FIXTURE", fixture_path, 1) == 0);
-        fixture_bytes(home, "thegamesdb-image.png", png_fixture, sizeof(png_fixture));
-        assert(setenv("METALSHARP_THEGAMESDB_IMAGE_FIXTURE", image_fixture_path, 1) == 0);
-        char parse_error[128];
-        missing_art = ms_json_parse(game_without_art, strlen(game_without_art), parse_error, sizeof(parse_error));
-        assert(missing_art);
-        artwork = epic_artwork_url(artwork_home, "example_game", "Example Game", missing_art, &from_thegamesdb);
-        image_cache_path = epic_thegamesdb_image_path(artwork_home, "example_game", expected_image_url);
-        assert(artwork && image_cache_path && !strcmp(artwork, image_cache_path));
-        assert(epic_artwork_file_valid(image_cache_path));
-        assert(from_thegamesdb);
-        free(artwork);
-        free(image_cache_path);
-        assert(unlink(fixture_path) == 0);
-        unsetenv("METALSHARP_THEGAMESDB_FIXTURE");
-        unsetenv("METALSHARP_THEGAMESDB_IMAGE_FIXTURE");
-        from_thegamesdb = false;
-        artwork = epic_artwork_url(artwork_home, "example_game", "Example Game", missing_art, &from_thegamesdb);
-        image_cache_path = epic_thegamesdb_image_path(artwork_home, "example_game", expected_image_url);
-        assert(artwork && image_cache_path && !strcmp(artwork, image_cache_path));
-        assert(from_thegamesdb);
-        free(artwork);
-        free(image_cache_path);
-        epic_art = ms_json_parse(game_with_art, strlen(game_with_art), parse_error, sizeof(parse_error));
-        assert(epic_art);
-        from_thegamesdb = true;
-        artwork = epic_artwork_url(artwork_home, "epic_owned_art", "Example Game", epic_art, &from_thegamesdb);
-        assert(artwork && !strcmp(artwork, "https://cdn.epicgames.com/front.jpg") && !from_thegamesdb);
-        free(artwork);
-        ms_json_free(missing_art);
-        ms_json_free(epic_art);
-        free(artwork_home);
-        free(fixture_path);
-        free(image_fixture_path);
-    }
     {
         const char* sharp_manifest = "[{\"id\":\"sharp_test\",\"name\":\"Original Name\",\"exe_path\":\"/tmp/app.exe\","
                                      "\"install_dir\":\"/tmp\",\"engine\":\"auto\",\"cover_position_x\":50,"

@@ -50,9 +50,6 @@
     "apiKey": "Steam Web API Key (optional)",
     "apiPlaceholder": "Enter your Steam Web API key...",
     "apiHint": "Loads your full game library. Get a free key at",
-    "theGamesDbApiKey": "TheGamesDB API Key (optional)",
-    "theGamesDbApiPlaceholder": "Enter your TheGamesDB API key...",
-    "theGamesDbApiHint": "Used only to find artwork when Epic has none. Get a key at",
     "startSteam": "Start Steam",
     "startSteamText": "Click Start Steam in your Library, then log in through the Steam window.",
     "firstLaunch": "First launch",
@@ -68,7 +65,6 @@
     "wrapperWarning": "Steam wrapper shims could not be verified; MetalSharp will retry before Steam launch.",
     "apiKeySaveFailed": "Failed to save Steam API key",
     "apiKeySteamIdMissing": "API key saved, but SteamID was not detected yet",
-    "theGamesDbApiKeySaveFailed": "Failed to save TheGamesDB API key",
     "exit": "Exit setup"
   },
   "zh-CN": {
@@ -122,9 +118,6 @@
     "apiKey": "Steam Web API 密钥（可选）",
     "apiPlaceholder": "Enter your Steam Web API key...",
     "apiHint": "Loads your full game library. Get a free key at",
-    "theGamesDbApiKey": "TheGamesDB API Key (optional)",
-    "theGamesDbApiPlaceholder": "Enter your TheGamesDB API key...",
-    "theGamesDbApiHint": "Used only to find artwork when Epic has none. Get a key at",
     "startSteam": "启动 Steam",
     "startSteamText": "Click Start Steam in your Library, then log in through the Steam window.",
     "firstLaunch": "First launch",
@@ -140,7 +133,6 @@
     "wrapperWarning": "The C backend handles game launches, Steam integration, and shader management",
     "apiKeySaveFailed": "离线",
     "apiKeySteamIdMissing": "离线",
-    "theGamesDbApiKeySaveFailed": "Failed to save TheGamesDB API key",
     "exit": "退出设置"
   },
   "es": {
@@ -194,9 +186,6 @@
     "apiKey": "Clave de Steam Web API (opcional)",
     "apiPlaceholder": "Enter your Steam Web API key...",
     "apiHint": "Loads your full game library. Get a free key at",
-    "theGamesDbApiKey": "TheGamesDB API Key (optional)",
-    "theGamesDbApiPlaceholder": "Enter your TheGamesDB API key...",
-    "theGamesDbApiHint": "Used only to find artwork when Epic has none. Get a key at",
     "startSteam": "Start Steam",
     "startSteamText": "Click Start Steam in your Library, then log in through the Steam window.",
     "firstLaunch": "First launch",
@@ -212,7 +201,6 @@
     "wrapperWarning": "El backend C gestiona los lanzamientos, la integración con Steam y los shaders",
     "apiKeySaveFailed": "Desconectado",
     "apiKeySteamIdMissing": "Desconectado",
-    "theGamesDbApiKeySaveFailed": "Failed to save TheGamesDB API key",
     "exit": "Salir de la configuración"
   },
   "hi": {
@@ -266,9 +254,6 @@
     "apiKey": "Steam Web API Key (optional)",
     "apiPlaceholder": "Enter your Steam Web API key...",
     "apiHint": "Loads your full game library. Get a free key at",
-    "theGamesDbApiKey": "TheGamesDB API Key (optional)",
-    "theGamesDbApiPlaceholder": "Enter your TheGamesDB API key...",
-    "theGamesDbApiHint": "Used only to find artwork when Epic has none. Get a key at",
     "startSteam": "Start Steam",
     "startSteamText": "Click Start Steam in your Library, then log in through the Steam window.",
     "firstLaunch": "First launch",
@@ -284,7 +269,6 @@
     "wrapperWarning": "The C backend handles game launches, Steam integration, and shader management",
     "apiKeySaveFailed": "ऑफ़लाइन",
     "apiKeySteamIdMissing": "ऑफ़लाइन",
-    "theGamesDbApiKeySaveFailed": "Failed to save TheGamesDB API key",
     "exit": "सेटअप से बाहर निकलें"
   },
   "ar": {
@@ -338,9 +322,6 @@
     "apiKey": "Steam Web API Key (optional)",
     "apiPlaceholder": "Enter your Steam Web API key...",
     "apiHint": "Loads your full game library. Get a free key at",
-    "theGamesDbApiKey": "TheGamesDB API Key (optional)",
-    "theGamesDbApiPlaceholder": "Enter your TheGamesDB API key...",
-    "theGamesDbApiHint": "Used only to find artwork when Epic has none. Get a key at",
     "startSteam": "Start Steam",
     "startSteamText": "Click Start Steam in your Library, then log in through the Steam window.",
     "firstLaunch": "First launch",
@@ -356,7 +337,6 @@
     "wrapperWarning": "The C backend handles game launches, Steam integration, and shader management",
     "apiKeySaveFailed": "غير متصل",
     "apiKeySteamIdMissing": "غير متصل",
-    "theGamesDbApiKeySaveFailed": "Failed to save TheGamesDB API key",
     "exit": "الخروج من الإعداد"
   },
   "pt-BR": {
@@ -410,9 +390,6 @@
     "apiKey": "Steam Web API Key (optional)",
     "apiPlaceholder": "Enter your Steam Web API key...",
     "apiHint": "Loads your full game library. Get a free key at",
-    "theGamesDbApiKey": "TheGamesDB API Key (optional)",
-    "theGamesDbApiPlaceholder": "Enter your TheGamesDB API key...",
-    "theGamesDbApiHint": "Used only to find artwork when Epic has none. Get a key at",
     "startSteam": "Start Steam",
     "startSteamText": "Click Start Steam in your Library, then log in through the Steam window.",
     "firstLaunch": "First launch",
@@ -428,7 +405,6 @@
     "wrapperWarning": "The C backend handles game launches, Steam integration, and shader management",
     "apiKeySaveFailed": "Offline",
     "apiKeySteamIdMissing": "Offline",
-    "theGamesDbApiKeySaveFailed": "Failed to save TheGamesDB API key",
     "exit": "Sair da configuração"
   },
   "bn": {
@@ -482,9 +458,6 @@
     "apiKey": "Steam Web API Key (optional)",
     "apiPlaceholder": "Enter your Steam Web API key...",
     "apiHint": "Loads your full game library. Get a free key at",
-    "theGamesDbApiKey": "TheGamesDB API Key (optional)",
-    "theGamesDbApiPlaceholder": "Enter your TheGamesDB API key...",
-    "theGamesDbApiHint": "Used only to find artwork when Epic has none. Get a key at",
     "startSteam": "Start Steam",
     "startSteamText": "Click Start Steam in your Library, then log in through the Steam window.",
     "firstLaunch": "First launch",
@@ -500,7 +473,6 @@
     "wrapperWarning": "The C backend handles game launches, Steam integration, and shader management",
     "apiKeySaveFailed": "অফলাইন",
     "apiKeySteamIdMissing": "অফলাইন",
-    "theGamesDbApiKeySaveFailed": "Failed to save TheGamesDB API key",
     "exit": "সেটআপ থেকে বের হন"
   },
   "ru": {
@@ -554,9 +526,6 @@
     "apiKey": "Steam Web API Key (optional)",
     "apiPlaceholder": "Enter your Steam Web API key...",
     "apiHint": "Loads your full game library. Get a free key at",
-    "theGamesDbApiKey": "TheGamesDB API Key (optional)",
-    "theGamesDbApiPlaceholder": "Enter your TheGamesDB API key...",
-    "theGamesDbApiHint": "Used only to find artwork when Epic has none. Get a key at",
     "startSteam": "Start Steam",
     "startSteamText": "Click Start Steam in your Library, then log in through the Steam window.",
     "firstLaunch": "First launch",
@@ -572,7 +541,6 @@
     "wrapperWarning": "The C backend handles game launches, Steam integration, and shader management",
     "apiKeySaveFailed": "Офлайн",
     "apiKeySteamIdMissing": "Офлайн",
-    "theGamesDbApiKeySaveFailed": "Failed to save TheGamesDB API key",
     "exit": "Выйти из настройки"
   },
   "ja": {
@@ -626,9 +594,6 @@
     "apiKey": "Steam Web API Key (optional)",
     "apiPlaceholder": "Enter your Steam Web API key...",
     "apiHint": "Loads your full game library. Get a free key at",
-    "theGamesDbApiKey": "TheGamesDB API Key (optional)",
-    "theGamesDbApiPlaceholder": "Enter your TheGamesDB API key...",
-    "theGamesDbApiHint": "Used only to find artwork when Epic has none. Get a key at",
     "startSteam": "Start Steam",
     "startSteamText": "Click Start Steam in your Library, then log in through the Steam window.",
     "firstLaunch": "First launch",
@@ -644,7 +609,6 @@
     "wrapperWarning": "The C backend handles game launches, Steam integration, and shader management",
     "apiKeySaveFailed": "オフライン",
     "apiKeySteamIdMissing": "オフライン",
-    "theGamesDbApiKeySaveFailed": "Failed to save TheGamesDB API key",
     "exit": "設定を終了"
   },
   "de": {
@@ -698,9 +662,6 @@
     "apiKey": "Steam Web API Key (optional)",
     "apiPlaceholder": "Enter your Steam Web API key...",
     "apiHint": "Loads your full game library. Get a free key at",
-    "theGamesDbApiKey": "TheGamesDB API Key (optional)",
-    "theGamesDbApiPlaceholder": "Enter your TheGamesDB API key...",
-    "theGamesDbApiHint": "Used only to find artwork when Epic has none. Get a key at",
     "startSteam": "Start Steam",
     "startSteamText": "Click Start Steam in your Library, then log in through the Steam window.",
     "firstLaunch": "First launch",
@@ -716,7 +677,6 @@
     "wrapperWarning": "The C backend handles game launches, Steam integration, and shader management",
     "apiKeySaveFailed": "Offline",
     "apiKeySteamIdMissing": "Offline",
-    "theGamesDbApiKeySaveFailed": "Failed to save TheGamesDB API key",
     "exit": "Setup verlassen"
   },
   "ko": {
@@ -770,9 +730,6 @@
     "apiKey": "Steam Web API Key (optional)",
     "apiPlaceholder": "Enter your Steam Web API key...",
     "apiHint": "Loads your full game library. Get a free key at",
-    "theGamesDbApiKey": "TheGamesDB API Key (optional)",
-    "theGamesDbApiPlaceholder": "Enter your TheGamesDB API key...",
-    "theGamesDbApiHint": "Used only to find artwork when Epic has none. Get a key at",
     "startSteam": "Start Steam",
     "startSteamText": "Click Start Steam in your Library, then log in through the Steam window.",
     "firstLaunch": "First launch",
@@ -788,7 +745,6 @@
     "wrapperWarning": "The C backend handles game launches, Steam integration, and shader management",
     "apiKeySaveFailed": "오프라인",
     "apiKeySteamIdMissing": "오프라인",
-    "theGamesDbApiKeySaveFailed": "Failed to save TheGamesDB API key",
     "exit": "설정 종료"
   },
   "fr": {
@@ -842,9 +798,6 @@
     "apiKey": "Steam Web API Key (optional)",
     "apiPlaceholder": "Enter your Steam Web API key...",
     "apiHint": "Loads your full game library. Get a free key at",
-    "theGamesDbApiKey": "TheGamesDB API Key (optional)",
-    "theGamesDbApiPlaceholder": "Enter your TheGamesDB API key...",
-    "theGamesDbApiHint": "Used only to find artwork when Epic has none. Get a key at",
     "startSteam": "Start Steam",
     "startSteamText": "Click Start Steam in your Library, then log in through the Steam window.",
     "firstLaunch": "First launch",
@@ -860,7 +813,6 @@
     "wrapperWarning": "The C backend handles game launches, Steam integration, and shader management",
     "apiKeySaveFailed": "Hors ligne",
     "apiKeySteamIdMissing": "Hors ligne",
-    "theGamesDbApiKeySaveFailed": "Failed to save TheGamesDB API key",
     "exit": "Quitter la configuration"
   },
   "vi": {
@@ -914,9 +866,6 @@
     "apiKey": "Steam Web API Key (optional)",
     "apiPlaceholder": "Enter your Steam Web API key...",
     "apiHint": "Loads your full game library. Get a free key at",
-    "theGamesDbApiKey": "TheGamesDB API Key (optional)",
-    "theGamesDbApiPlaceholder": "Enter your TheGamesDB API key...",
-    "theGamesDbApiHint": "Used only to find artwork when Epic has none. Get a key at",
     "startSteam": "Start Steam",
     "startSteamText": "Click Start Steam in your Library, then log in through the Steam window.",
     "firstLaunch": "First launch",
@@ -932,7 +881,6 @@
     "wrapperWarning": "The C backend handles game launches, Steam integration, and shader management",
     "apiKeySaveFailed": "Ngoại tuyến",
     "apiKeySteamIdMissing": "Ngoại tuyến",
-    "theGamesDbApiKeySaveFailed": "Failed to save TheGamesDB API key",
     "exit": "Thoát thiết lập"
   },
   "tr": {
@@ -986,9 +934,6 @@
     "apiKey": "Steam Web API Key (optional)",
     "apiPlaceholder": "Enter your Steam Web API key...",
     "apiHint": "Loads your full game library. Get a free key at",
-    "theGamesDbApiKey": "TheGamesDB API Key (optional)",
-    "theGamesDbApiPlaceholder": "Enter your TheGamesDB API key...",
-    "theGamesDbApiHint": "Used only to find artwork when Epic has none. Get a key at",
     "startSteam": "Start Steam",
     "startSteamText": "Click Start Steam in your Library, then log in through the Steam window.",
     "firstLaunch": "First launch",
@@ -1004,7 +949,6 @@
     "wrapperWarning": "The C backend handles game launches, Steam integration, and shader management",
     "apiKeySaveFailed": "Çevrimdışı",
     "apiKeySteamIdMissing": "Çevrimdışı",
-    "theGamesDbApiKeySaveFailed": "Failed to save TheGamesDB API key",
     "exit": "Kurulumdan çık"
   },
   "it": {
@@ -1058,9 +1002,6 @@
     "apiKey": "Steam Web API Key (optional)",
     "apiPlaceholder": "Enter your Steam Web API key...",
     "apiHint": "Loads your full game library. Get a free key at",
-    "theGamesDbApiKey": "TheGamesDB API Key (optional)",
-    "theGamesDbApiPlaceholder": "Enter your TheGamesDB API key...",
-    "theGamesDbApiHint": "Used only to find artwork when Epic has none. Get a key at",
     "startSteam": "Start Steam",
     "startSteamText": "Click Start Steam in your Library, then log in through the Steam window.",
     "firstLaunch": "First launch",
@@ -1076,7 +1017,6 @@
     "wrapperWarning": "The C backend handles game launches, Steam integration, and shader management",
     "apiKeySaveFailed": "Offline",
     "apiKeySteamIdMissing": "Offline",
-    "theGamesDbApiKeySaveFailed": "Failed to save TheGamesDB API key",
     "exit": "Esci dalla configurazione"
   },
   "mr": {
@@ -1130,9 +1070,6 @@
     "apiKey": "Steam Web API Key (optional)",
     "apiPlaceholder": "Enter your Steam Web API key...",
     "apiHint": "Loads your full game library. Get a free key at",
-    "theGamesDbApiKey": "TheGamesDB API Key (optional)",
-    "theGamesDbApiPlaceholder": "Enter your TheGamesDB API key...",
-    "theGamesDbApiHint": "Used only to find artwork when Epic has none. Get a key at",
     "startSteam": "Start Steam",
     "startSteamText": "Click Start Steam in your Library, then log in through the Steam window.",
     "firstLaunch": "First launch",
@@ -1148,7 +1085,6 @@
     "wrapperWarning": "The C backend handles game launches, Steam integration, and shader management",
     "apiKeySaveFailed": "ऑफलाइन",
     "apiKeySteamIdMissing": "ऑफलाइन",
-    "theGamesDbApiKeySaveFailed": "Failed to save TheGamesDB API key",
     "exit": "सेटअपमधून बाहेर पडा"
   },
   "te": {
@@ -1202,9 +1138,6 @@
     "apiKey": "Steam Web API Key (optional)",
     "apiPlaceholder": "Enter your Steam Web API key...",
     "apiHint": "Loads your full game library. Get a free key at",
-    "theGamesDbApiKey": "TheGamesDB API Key (optional)",
-    "theGamesDbApiPlaceholder": "Enter your TheGamesDB API key...",
-    "theGamesDbApiHint": "Used only to find artwork when Epic has none. Get a key at",
     "startSteam": "Start Steam",
     "startSteamText": "Click Start Steam in your Library, then log in through the Steam window.",
     "firstLaunch": "First launch",
@@ -1220,7 +1153,6 @@
     "wrapperWarning": "The C backend handles game launches, Steam integration, and shader management",
     "apiKeySaveFailed": "ఆఫ్‌లైన్",
     "apiKeySteamIdMissing": "ఆఫ్‌లైన్",
-    "theGamesDbApiKeySaveFailed": "Failed to save TheGamesDB API key",
     "exit": "సెటప్ నుండి నిష్క్రమించండి"
   },
   "ur": {
@@ -1274,9 +1206,6 @@
     "apiKey": "Steam Web API Key (optional)",
     "apiPlaceholder": "Enter your Steam Web API key...",
     "apiHint": "Loads your full game library. Get a free key at",
-    "theGamesDbApiKey": "TheGamesDB API Key (optional)",
-    "theGamesDbApiPlaceholder": "Enter your TheGamesDB API key...",
-    "theGamesDbApiHint": "Used only to find artwork when Epic has none. Get a key at",
     "startSteam": "Start Steam",
     "startSteamText": "Click Start Steam in your Library, then log in through the Steam window.",
     "firstLaunch": "First launch",
@@ -1292,7 +1221,6 @@
     "wrapperWarning": "The C backend handles game launches, Steam integration, and shader management",
     "apiKeySaveFailed": "آف لائن",
     "apiKeySteamIdMissing": "آف لائن",
-    "theGamesDbApiKeySaveFailed": "Failed to save TheGamesDB API key",
     "exit": "سیٹ اپ سے باہر نکلیں"
   },
   "pa": {
@@ -1346,9 +1274,6 @@
     "apiKey": "Steam Web API Key (optional)",
     "apiPlaceholder": "Enter your Steam Web API key...",
     "apiHint": "Loads your full game library. Get a free key at",
-    "theGamesDbApiKey": "TheGamesDB API Key (optional)",
-    "theGamesDbApiPlaceholder": "Enter your TheGamesDB API key...",
-    "theGamesDbApiHint": "Used only to find artwork when Epic has none. Get a key at",
     "startSteam": "Start Steam",
     "startSteamText": "Click Start Steam in your Library, then log in through the Steam window.",
     "firstLaunch": "First launch",
@@ -1364,7 +1289,6 @@
     "wrapperWarning": "The C backend handles game launches, Steam integration, and shader management",
     "apiKeySaveFailed": "ਔਫਲਾਈਨ",
     "apiKeySteamIdMissing": "ਔਫਲਾਈਨ",
-    "theGamesDbApiKeySaveFailed": "Failed to save TheGamesDB API key",
     "exit": "ਸੈਟਅੱਪ ਤੋਂ ਬਾਹਰ"
   },
   "jv": {
@@ -1418,9 +1342,6 @@
     "apiKey": "Steam Web API Key (optional)",
     "apiPlaceholder": "Enter your Steam Web API key...",
     "apiHint": "Loads your full game library. Get a free key at",
-    "theGamesDbApiKey": "TheGamesDB API Key (optional)",
-    "theGamesDbApiPlaceholder": "Enter your TheGamesDB API key...",
-    "theGamesDbApiHint": "Used only to find artwork when Epic has none. Get a key at",
     "startSteam": "Start Steam",
     "startSteamText": "Click Start Steam in your Library, then log in through the Steam window.",
     "firstLaunch": "First launch",
@@ -1436,7 +1357,6 @@
     "wrapperWarning": "The C backend handles game launches, Steam integration, and shader management",
     "apiKeySaveFailed": "Offline",
     "apiKeySteamIdMissing": "Offline",
-    "theGamesDbApiKeySaveFailed": "Failed to save TheGamesDB API key",
     "exit": "Metu saka persiyapan"
   }
 }

@@ -21,6 +21,8 @@ esac
 cd "$PROJECT_ROOT"
 
 perl -0pi -e "s/project\(metalsharp VERSION \K[0-9]+\.[0-9]+\.[0-9]+/$VERSION/" CMakeLists.txt
+# The GPUI app's own version (its status bar's fallback before the backend answers, #862) and its lock entry.
+perl -0pi -e "s/^name = \"metalsharp-gpui\"\nversion = \"\K[0-9]+\.[0-9]+\.[0-9]+/$VERSION/m" app-gpui/Cargo.toml app-gpui/Cargo.lock
 perl -0pi -e "s/^VERSION \?= \K[0-9]+\.[0-9]+\.[0-9]+/$VERSION/m" app/src-c/Makefile
 perl -0pi -e "s/#define MS_BACKEND_DEFAULT_VERSION \"\K[0-9]+\.[0-9]+\.[0-9]+/$VERSION/" \
   app/src-c/include/metalsharp_backend/backend.h

@@ -8,7 +8,7 @@
 #include "metalsharp_backend/config.h"
 #include "metalsharp_backend/d3dmetal.h"
 #include "metalsharp_backend/diagnostics.h"
-#include "metalsharp_backend/epic.h"
+#include "metalsharp_backend/epic_launcher.h"
 #include "metalsharp_backend/es_bridge.h"
 #include "metalsharp_backend/frame_rate.h"
 #include "metalsharp_backend/game.h"
@@ -1282,6 +1282,20 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
         set_json_response(response, 200, body);
         return true;
     }
+    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/epiclauncher/status") == 0) {
+        body = ms_epic_launcher_status_json(context->metalsharp_home);
+        if (body == NULL)
+            return false;
+        set_json_response(response, 200, body);
+        return true;
+    }
+    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/epiclauncher/library") == 0) {
+        body = ms_epic_launcher_library_json(context->metalsharp_home);
+        if (body == NULL)
+            return false;
+        set_json_response(response, 200, body);
+        return true;
+    }
     if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/steam/library") == 0) {
         /* logged once in ten minutes, and on a refresh (#834): the app asks for the library often */
         static time_t library_logged;
@@ -2026,147 +2040,6 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
         set_json_response(response, 200, body);
         return true;
     }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/sharp-library/epic/status") == 0) {
-        body = ms_epic_status_json(context->metalsharp_home);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/sharp-library/epic/games") == 0) {
-        body = ms_epic_games_json(context->metalsharp_home, 0);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/sharp-library/epic/running") == 0) {
-        body = ms_epic_running_json(context->metalsharp_home);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/sharp-library/epic/install-tool") == 0) {
-        body = ms_epic_install_tool_json(context->metalsharp_home);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/sharp-library/epic/auth") == 0) {
-        body = ms_epic_auth_json(context->metalsharp_home, request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/sharp-library/epic/thegamesdb-api-key") == 0) {
-        body = ms_epic_thegamesdb_api_key_status_json(context->metalsharp_home);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/sharp-library/epic/thegamesdb-api-key") == 0) {
-        int status = 500;
-        body = ms_epic_save_thegamesdb_api_key_json(context->metalsharp_home, request->body, request->body_length,
-                                                    &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/sharp-library/epic/logout") == 0) {
-        body = ms_epic_logout_json(context->metalsharp_home);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/sharp-library/epic/sync") == 0) {
-        body = ms_epic_games_json(context->metalsharp_home, 1);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/sharp-library/epic/install") == 0) {
-        /* Without an installPath, the game goes into the Epic library location. */
-        int status = 200;
-        size_t install_length = 0;
-        char* failure = NULL;
-        char* install = ms_library_install_request(context->metalsharp_home, "epic", (const char*)request->body,
-                                                   request->body_length, &install_length, &status, &failure);
-        if (!install) {
-            if (failure == NULL)
-                return false;
-            set_json_response(response, status, failure);
-            return true;
-        }
-        body = ms_epic_install_json(context->metalsharp_home, (const unsigned char*)install, install_length);
-        free(install);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/sharp-library/epic/progress") == 0) {
-        body = ms_epic_progress_json(context->metalsharp_home, request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/sharp-library/epic/cancel") == 0) {
-        body = ms_epic_cancel_json(context->metalsharp_home, request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/sharp-library/epic/initialize") == 0) {
-        body = ms_epic_initialize_json(context->metalsharp_home, request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/sharp-library/epic/save-executable") == 0) {
-        body = ms_epic_save_executable_json(context->metalsharp_home, request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/sharp-library/epic/play") == 0) {
-        body = ms_epic_launch_json(context->metalsharp_home, request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/sharp-library/epic/stop") == 0) {
-        body = ms_epic_stop_json(context->metalsharp_home, request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/sharp-library/epic/stop-all") == 0) {
-        body = ms_epic_stop_all_json(context->metalsharp_home);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/sharp-library/epic/uninstall") == 0) {
-        body = ms_epic_uninstall_json(context->metalsharp_home, request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
     if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/sharp-library/running") == 0) {
         body = ms_sharp_running_json();
         if (body == NULL)
@@ -2553,6 +2426,49 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
         int status = 500;
         body = ms_battlenet_save_pipeline_json(context->metalsharp_home, (const char*)request->body,
                                                request->body_length, &status);
+        if (body == NULL)
+            return false;
+        set_json_response(response, status, body);
+        return true;
+    }
+    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/epiclauncher/launch") == 0) {
+        int status = 500;
+        body = ms_epic_launcher_launch_json(context->metalsharp_home, &status);
+        if (body == NULL)
+            return false;
+        set_json_response(response, status, body);
+        return true;
+    }
+    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/epiclauncher/stop") == 0) {
+        int status = 500;
+        body = ms_epic_launcher_stop_json(context->metalsharp_home, &status);
+        if (body == NULL)
+            return false;
+        set_json_response(response, status, body);
+        return true;
+    }
+    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/epiclauncher/launch-game") == 0) {
+        int status = 500;
+        body = ms_epic_launcher_launch_game_json(context->metalsharp_home, (const char*)request->body,
+                                                 request->body_length, &status);
+        if (body == NULL)
+            return false;
+        set_json_response(response, status, body);
+        return true;
+    }
+    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/epiclauncher/save-executable") == 0) {
+        int status = 500;
+        body = ms_epic_launcher_save_executable_json(context->metalsharp_home, (const char*)request->body,
+                                                     request->body_length, &status);
+        if (body == NULL)
+            return false;
+        set_json_response(response, status, body);
+        return true;
+    }
+    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/epiclauncher/save-pipeline") == 0) {
+        int status = 500;
+        body = ms_epic_launcher_save_pipeline_json(context->metalsharp_home, (const char*)request->body,
+                                                   request->body_length, &status);
         if (body == NULL)
             return false;
         set_json_response(response, status, body);

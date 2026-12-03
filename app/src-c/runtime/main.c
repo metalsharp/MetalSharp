@@ -1,5 +1,4 @@
 #include "metalsharp_backend/backend.h"
-#include "metalsharp_backend/epic.h"
 #include "metalsharp_backend/local_socket.h"
 #include "metalsharp_backend/logs.h"
 #include "metalsharp_backend/process.h"
@@ -136,7 +135,6 @@ int main(void) {
         snprintf(message, sizeof(message), "MetalSharp v%s backend started on %s", context.version, socket_path);
         ms_log_event(context.metalsharp_home, message);
     }
-    ms_epic_sync_on_startup(context.metalsharp_home);
     /* the x86_64 runtime runs under Rosetta, whether it is the active one or set aside on the FEX build */
     if (!ms_wine_is_fex() || ms_wine_runtime_installed(context.metalsharp_home, "regular"))
         ms_rosetta_after_macos_upgrade_async(context.metalsharp_home);

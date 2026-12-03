@@ -24,7 +24,6 @@ NGX_CORE_TEST ?= $(BUILD_DIR)/ngx-core-test
 CURL_CONFIG_TEST ?= $(BUILD_DIR)/curl-config-test
 GAME_REGISTRY_TEST ?= $(BUILD_DIR)/game-registry-test
 PACKED_APP_TEST ?= $(BUILD_DIR)/packed-app-test
-EPIC_LINUX_ENGINE_TEST ?= $(BUILD_DIR)/epic-linux-engine-test
 # A MetalSharp-Wine.app for the fex facade test; without one it checks only the mapping.
 METALSHARP_WINE_APP ?=
 
@@ -68,7 +67,6 @@ SOURCES := \
 	runtime/bottles.c \
 	runtime/mono.c \
 	runtime/sharp.c \
-	runtime/epic.c \
 	runtime/gamejolt.c \
 	runtime/gog.c \
 	runtime/steamcmd.c \
@@ -80,6 +78,7 @@ SOURCES := \
 	runtime/packed_app.c \
 	runtime/rockstar.c \
 	runtime/battlenet.c \
+	runtime/epic_launcher.c \
 	runtime/game.c \
 	runtime/diagnostics.c \
 	runtime/antidebug.c \
@@ -116,18 +115,24 @@ $(TARGET): $(OBJECTS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o "$@" $(OBJECTS)
 	@chmod 755 "$@"
 
-$(BUILD_DIR)/c-backend/%.o: %.c
+# The version and variant are compiled in (-D above): the stamp changes with them, so every object is rebuilt
+# rather than an old one keeping a previous release's version (#862: a backend reporting 1.1.0).
+BUILD_FLAGS_STAMP := $(BUILD_DIR)/c-backend/build-flags
+BUILD_FLAGS := $(VERSION) $(VARIANT)
+$(shell mkdir -p "$(BUILD_DIR)/c-backend" && { [ "$$(cat "$(BUILD_FLAGS_STAMP)" 2>/dev/null)" = "$(BUILD_FLAGS)" ] || printf '%s' "$(BUILD_FLAGS)" > "$(BUILD_FLAGS_STAMP)"; })
+
+$(BUILD_DIR)/c-backend/%.o: %.c $(BUILD_FLAGS_STAMP)
 	@mkdir -p "$(@D)"
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c "$<" -o "$@"
 
 -include $(OBJECTS:.o=.d)
 
-$(BUILD_DIR)/runtime-routes-test: tests/runtime_routes_test.c runtime/steam_actions.c runtime/epic.c $(OBJECTS)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o "$@" tests/runtime_routes_test.c $(filter-out $(BUILD_DIR)/c-backend/runtime/main.o $(BUILD_DIR)/c-backend/runtime/steam_actions.o $(BUILD_DIR)/c-backend/runtime/epic.o $(BUILD_DIR)/c-backend/runtime/ubisoft.o,$(OBJECTS))
+$(BUILD_DIR)/runtime-routes-test: tests/runtime_routes_test.c runtime/steam_actions.c $(OBJECTS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o "$@" tests/runtime_routes_test.c $(filter-out $(BUILD_DIR)/c-backend/runtime/main.o $(BUILD_DIR)/c-backend/runtime/steam_actions.o $(BUILD_DIR)/c-backend/runtime/ubisoft.o,$(OBJECTS))
 
-# rockstar.c and battlenet.c are #included for their static helpers, so their objects are left out.
-$(STORE_LAUNCHERS_TEST): tests/store_launchers_test.c runtime/rockstar.c runtime/battlenet.c $(OBJECTS)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o "$@" tests/store_launchers_test.c $(filter-out $(BUILD_DIR)/c-backend/runtime/main.o $(BUILD_DIR)/c-backend/runtime/rockstar.o $(BUILD_DIR)/c-backend/runtime/battlenet.o,$(OBJECTS))
+# rockstar.c, battlenet.c and epic_launcher.c are #included for their static helpers, so their objects are left out.
+$(STORE_LAUNCHERS_TEST): tests/store_launchers_test.c runtime/rockstar.c runtime/battlenet.c runtime/epic_launcher.c $(OBJECTS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o "$@" tests/store_launchers_test.c $(filter-out $(BUILD_DIR)/c-backend/runtime/main.o $(BUILD_DIR)/c-backend/runtime/rockstar.o $(BUILD_DIR)/c-backend/runtime/battlenet.o $(BUILD_DIR)/c-backend/runtime/epic_launcher.o,$(OBJECTS))
 
 # The backend whole (without main), on fake homes, prefixes and volumes: no Wine is started.
 $(NGX_CORE_TEST): runtime/ngx_core.c runtime/wine_reg.c tests/ngx_core_test.c include/metalsharp_backend/ngx_core.h
@@ -149,17 +154,12 @@ $(LAUNCHER_UNINSTALL_TEST): tests/launcher_uninstall_test.c $(OBJECTS)
 $(PACKED_APP_TEST): tests/packed_app_test.c $(OBJECTS)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o "$@" tests/packed_app_test.c $(filter-out $(BUILD_DIR)/c-backend/runtime/main.o,$(OBJECTS))
 
-# The Epic Linux engine lane with stand-ins for legendary and the engine; epic.c is #included for its static
-# helpers, so its object is left out.
-$(EPIC_LINUX_ENGINE_TEST): tests/epic_linux_engine_test.c runtime/epic.c $(OBJECTS)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o "$@" tests/epic_linux_engine_test.c $(filter-out $(BUILD_DIR)/c-backend/runtime/main.o $(BUILD_DIR)/c-backend/runtime/epic.o,$(OBJECTS))
-
 test: test-$(VARIANT)
 
 # The FEX build's suite (make VARIANT=fex BUILD_DIR=... test): its backend and the tests that hold for
 # MetalSharp Wine. The route, smoke, VC++ seeding, runtime-ready and update-download tests describe
 # the regular build's x86_64 runtime and run in test-regular.
-test-fex: $(TARGET) $(JSON_TEST) $(MIGRATION_TEST) $(HTTP_SERVER_TEST) $(GAME_EXE_TEST) $(GAME_TUNING_TEST) $(WINE_RUNTIME_TEST) $(MTSP_RULES_TEST) $(SETUP_VARIANT_TEST) $(STORE_LAUNCHERS_TEST) $(LIBRARY_LOCATIONS_TEST) $(LAUNCHER_UNINSTALL_TEST) $(NGX_CORE_TEST) $(CURL_CONFIG_TEST) $(GAME_REGISTRY_TEST) $(PACKED_APP_TEST) $(EPIC_LINUX_ENGINE_TEST)
+test-fex: $(TARGET) $(JSON_TEST) $(MIGRATION_TEST) $(HTTP_SERVER_TEST) $(GAME_EXE_TEST) $(GAME_TUNING_TEST) $(WINE_RUNTIME_TEST) $(MTSP_RULES_TEST) $(SETUP_VARIANT_TEST) $(STORE_LAUNCHERS_TEST) $(LIBRARY_LOCATIONS_TEST) $(LAUNCHER_UNINSTALL_TEST) $(NGX_CORE_TEST) $(CURL_CONFIG_TEST) $(GAME_REGISTRY_TEST) $(PACKED_APP_TEST)
 	@"$(SETUP_VARIANT_TEST)"
 	@home="$$(mktemp -d)"; "$(STORE_LAUNCHERS_TEST)" "$$home"; rc=$$?; rm -rf "$$home"; exit $$rc
 	@dir="$$(mktemp -d)"; "$(LIBRARY_LOCATIONS_TEST)" "$$dir"; rc=$$?; rm -rf "$$dir"; exit $$rc
@@ -168,7 +168,6 @@ test-fex: $(TARGET) $(JSON_TEST) $(MIGRATION_TEST) $(HTTP_SERVER_TEST) $(GAME_EX
 	@dir="$$(mktemp -d)"; "$(CURL_CONFIG_TEST)" "$$dir"; rc=$$?; rm -rf "$$dir"; exit $$rc
 	@dir="$$(mktemp -d)"; "$(GAME_REGISTRY_TEST)" "$$dir"; rc=$$?; rm -rf "$$dir"; exit $$rc
 	@dir="$$(mktemp -d)"; "$(PACKED_APP_TEST)" "$$dir"; rc=$$?; rm -rf "$$dir"; exit $$rc
-	@dir="$$(mktemp -d)"; "$(EPIC_LINUX_ENGINE_TEST)" "$$dir"; rc=$$?; rm -rf "$$dir"; exit $$rc
 	@"$(JSON_TEST)"
 	@cd "$(PROJECT_ROOT)" && METALSHARP_HOME= "$(abspath $(MTSP_RULES_TEST))"
 	@"$(MIGRATION_TEST)"
@@ -182,7 +181,7 @@ test-fex: $(TARGET) $(JSON_TEST) $(MIGRATION_TEST) $(HTTP_SERVER_TEST) $(GAME_EX
 	@bash "$(PROJECT_ROOT)/app/updater/tests/stopped_status_test.sh" "$(PROJECT_ROOT)/app/updater/update.sh"
 	@python3 "$(CURDIR)/tests/steam_process_test.py" "$(TARGET)"
 
-test-regular: $(TARGET) $(JSON_TEST) $(MIGRATION_TEST) $(HTTP_SERVER_TEST) $(VCPP_TEST) $(RUNTIME_READY_SIM) $(GAME_EXE_TEST) $(GAME_TUNING_TEST) $(WINE_RUNTIME_TEST) $(MTSP_RULES_TEST) $(SETUP_VARIANT_TEST) $(BUILD_DIR)/runtime-routes-test $(STORE_LAUNCHERS_TEST) $(LIBRARY_LOCATIONS_TEST) $(LAUNCHER_UNINSTALL_TEST) $(NGX_CORE_TEST) $(CURL_CONFIG_TEST) $(GAME_REGISTRY_TEST) $(PACKED_APP_TEST) $(EPIC_LINUX_ENGINE_TEST)
+test-regular: $(TARGET) $(JSON_TEST) $(MIGRATION_TEST) $(HTTP_SERVER_TEST) $(VCPP_TEST) $(RUNTIME_READY_SIM) $(GAME_EXE_TEST) $(GAME_TUNING_TEST) $(WINE_RUNTIME_TEST) $(MTSP_RULES_TEST) $(SETUP_VARIANT_TEST) $(BUILD_DIR)/runtime-routes-test $(STORE_LAUNCHERS_TEST) $(LIBRARY_LOCATIONS_TEST) $(LAUNCHER_UNINSTALL_TEST) $(NGX_CORE_TEST) $(CURL_CONFIG_TEST) $(GAME_REGISTRY_TEST) $(PACKED_APP_TEST)
 	@"$(SETUP_VARIANT_TEST)"
 	@home="$$(mktemp -d)"; "$(STORE_LAUNCHERS_TEST)" "$$home"; rc=$$?; rm -rf "$$home"; exit $$rc
 	@dir="$$(mktemp -d)"; "$(LIBRARY_LOCATIONS_TEST)" "$$dir"; rc=$$?; rm -rf "$$dir"; exit $$rc
@@ -191,7 +190,6 @@ test-regular: $(TARGET) $(JSON_TEST) $(MIGRATION_TEST) $(HTTP_SERVER_TEST) $(VCP
 	@dir="$$(mktemp -d)"; "$(CURL_CONFIG_TEST)" "$$dir"; rc=$$?; rm -rf "$$dir"; exit $$rc
 	@dir="$$(mktemp -d)"; "$(GAME_REGISTRY_TEST)" "$$dir"; rc=$$?; rm -rf "$$dir"; exit $$rc
 	@dir="$$(mktemp -d)"; "$(PACKED_APP_TEST)" "$$dir"; rc=$$?; rm -rf "$$dir"; exit $$rc
-	@dir="$$(mktemp -d)"; "$(EPIC_LINUX_ENGINE_TEST)" "$$dir"; rc=$$?; rm -rf "$$dir"; exit $$rc
 	@cd "$(PROJECT_ROOT)" && METALSHARP_HOME= "$(abspath $(MTSP_RULES_TEST))"
 	@home="$$(mktemp -d)"; "$(BUILD_DIR)/runtime-routes-test" "$$home"; rc=$$?; rm -rf "$$home"; exit $$rc
 	@ms_home="$$(mktemp -d)"; test_home="$$(mktemp -d)"; HOME="$$test_home" METALSHARP_HOME="$$ms_home" "$(CURDIR)/tests/smoke.sh" "$(TARGET)"; rc=$$?; rm -rf "$$test_home" "$$ms_home"; exit $$rc

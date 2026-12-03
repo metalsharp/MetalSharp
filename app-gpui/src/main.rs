@@ -1,3 +1,4 @@
+mod app_menu;
 #[allow(dead_code)]
 mod artwork;
 #[allow(dead_code)]
@@ -273,6 +274,7 @@ fn main() -> Result<()> {
         .with_assets(PreviewIcons)
         .run(move |cx: &mut App| {
             search_input::register_keys(cx);
+            app_menu::install(cx);
             cx.text_system()
                 .add_fonts(vec![
                     Cow::Borrowed(include_bytes!("../assets/RethinkSans-Regular.ttf")),

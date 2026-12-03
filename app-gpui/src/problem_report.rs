@@ -8,10 +8,10 @@
 //! `system.txt`: the Mac, macOS, MetalSharp's version and build, and the game's route and its Game Settings.
 //!
 //! A launch log is the game's when its name has the game's app ID (Steam games) or when the executable or folder its
-//! summary names is in one of the game's folders: the backend gives GOG, Epic, Game Jolt and Windows programs ids of
+//! summary names is in one of the game's folders: the backend gives GOG, Epic Games, Game Jolt and Windows programs ids of
 //! its own, not the library's, and the launch log's first line says which, for the Mullion logs (#834). With them go
 //! the newest launch log of the launcher the game runs in (the Steam client, Battle.net, the Rockstar Games Launcher,
-//! Ubisoft Connect), the store's own log a GOG or Epic game's output is in (`store-logs`), and a Windows program's
+//! Ubisoft Connect, the Epic Games Launcher), the store's own log a GOG game's output is in (`store-logs`), and a Windows program's
 //! bottle's logs (`bottles/<id>`). The Mac user's name is left out of every copied line.
 use crate::diagnostics::redact_line;
 use std::fs;
@@ -181,6 +181,20 @@ pub fn bundle_version() -> String {
         .unwrap_or_default()
 }
 
+/// MetalSharp's release version before the backend has said: the bundle's, read once, else the app's own (#862: the
+/// status bar showed Cargo's stale 1.1.0 until the backend answered).
+pub fn app_version() -> &'static str {
+    static VERSION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    VERSION.get_or_init(|| {
+        let bundle = bundle_version();
+        if bundle.is_empty() {
+            env!("CARGO_PKG_VERSION").to_owned()
+        } else {
+            bundle
+        }
+    })
+}
+
 /// What a command prints, trimmed; empty when it does not run.
 fn output(program: &str, args: &[&str]) -> String {
     Command::new(program)
@@ -267,11 +281,12 @@ fn launcher_of(source: &str) -> Option<&'static str> {
         "battlenet" => Some("Battle.net"),
         "rockstar" => Some("Rockstar Games Launcher"),
         "ubisoft" => Some("Ubisoft Connect"),
+        "epiclauncher" => Some("Epic Games Launcher"),
         _ => None,
     }
 }
 
-/// A launch log summary's `<name>: <value>` lines, as `value`s: `output` (where a GOG or Epic game's output is) or
+/// A launch log summary's `<name>: <value>` lines, as `value`s: `output` (where a GOG game's output is) or
 /// the header's `Bottle` (`Bottle: <id>, prefix <path>`).
 fn launch_values(file: &Path, name: &str) -> Vec<String> {
     let prefix = format!("{name}: ");
@@ -419,7 +434,7 @@ pub fn build(home: &Path, desktop: &Path, game: &GameFacts) -> io::Result<PathBu
             file,
             &folder.join("launches").join(file.file_name().unwrap()),
         )?;
-        // a GOG or Epic game's output, in its store's own log under MetalSharp's folder
+        // a GOG game's output, in its store's own log under MetalSharp's folder
         for output in launch_values(file, "output") {
             let Ok(output) = Path::new(&output).canonicalize() else {
                 continue;

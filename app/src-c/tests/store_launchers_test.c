@@ -4,9 +4,11 @@
 // clang-format off
 #include "../runtime/rockstar.c"
 #include "../runtime/battlenet.c"
+#include "../runtime/epic_launcher.c"
 // clang-format on
 #include "metalsharp_backend/json.h"
 #include <assert.h>
+#include <pwd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -85,16 +87,12 @@ static unsigned long long number(const ms_json* object, const char* key) {
 
 /* The route DLLs save-pipeline stages on the regular build (the fex build stages none). */
 static void route_fixtures(const char* home) {
-    static const char* const files[] = {"vkd3d/vkd3d-proton/x86_64-windows/d3d12.dll",
-                                        "vkd3d/vkd3d-proton/x86_64-windows/d3d12core.dll",
-                                        "vkd3d/vkd3d-proton/x86_64-windows/dxgi.dll",
-                                        "vkd3d/dxvk/x86_64-windows/d3d11.dll",
-                                        "vkd3d/dxvk/x86_64-windows/d3d10core.dll",
-                                        "vkd3d/dxvk/x86_64-windows/d3d9.dll",
-                                        "runtime/wine/lib/dxmt/x86_64-windows/d3d11.dll",
-                                        "runtime/wine/lib/dxmt/x86_64-windows/d3d10core.dll",
-                                        "runtime/wine/lib/dxmt/x86_64-windows/dxgi.dll",
-                                        "runtime/wine/lib/dxmt/x86_64-windows/winemetal.dll"};
+    static const char* const files[] = {
+        "vkd3d/vkd3d-proton/x86_64-windows/d3d12.dll",    "vkd3d/vkd3d-proton/x86_64-windows/d3d12core.dll",
+        "vkd3d/vkd3d-proton/x86_64-windows/dxgi.dll",     "vkd3d/dxvk/x86_64-windows/d3d11.dll",
+        "vkd3d/dxvk/x86_64-windows/d3d10core.dll",        "vkd3d/dxvk/x86_64-windows/d3d9.dll",
+        "runtime/wine/lib/dxmt/x86_64-windows/d3d11.dll", "runtime/wine/lib/dxmt/x86_64-windows/d3d10core.dll",
+        "runtime/wine/lib/dxmt/x86_64-windows/dxgi.dll",  "runtime/wine/lib/dxmt/x86_64-windows/winemetal.dll"};
     for (size_t i = 0; i < sizeof(files) / sizeof(files[0]); i++)
         fixture(home, files[i], "route dll");
 }
@@ -109,6 +107,8 @@ static void test_appid_namespaces(void) {
         assert((battlenet & 0xe0000000u) == 0x20000000u);
         assert(rockstar != battlenet && rockstar >= 0x40000000u && battlenet >= 0x20000000u);
         assert(rockstar_appid(ids[i]) == rockstar);
+        /* The Epic Games Launcher: bit 28 alone of the top four. */
+        assert((epic_launcher_appid(ids[i]) & 0xf0000000u) == 0x10000000u);
     }
     assert(rockstar_appid("grand-theft-auto-v") != rockstar_appid("red-dead-redemption-2"));
 }
@@ -296,9 +296,9 @@ static void test_rockstar(const char* home) {
                   "RDR2.exe",
                   100);
 
-    assert(rockstar_title_key("Software\\Wow6432Node\\Rockstar Games\\Grand Theft Auto V") &&
-           !strcmp(rockstar_title_key("Software\\Wow6432Node\\Rockstar Games\\Grand Theft Auto V"),
-                   "Grand Theft Auto V"));
+    assert(
+        rockstar_title_key("Software\\Wow6432Node\\Rockstar Games\\Grand Theft Auto V") &&
+        !strcmp(rockstar_title_key("Software\\Wow6432Node\\Rockstar Games\\Grand Theft Auto V"), "Grand Theft Auto V"));
     assert(rockstar_title_key("Software\\Rockstar Games\\Bully"));
     assert(!rockstar_title_key("Software\\Wow6432Node\\Rockstar Games\\GTA V\\Settings"));
     assert(!rockstar_title_key("Software\\Wow6432Node\\Rockstar Games\\"));
@@ -366,8 +366,9 @@ static void test_rockstar(const char* home) {
         /* Stop's process set: the launcher, its helpers and these games, never Steam or a Steam copy. */
         rockstar_process_set set = {found, count};
         assert(rockstar_match_owned(1, 1, "C:\\Program Files\\Rockstar Games\\Launcher\\Launcher.exe", &set));
-        assert(rockstar_match_owned(1, 1, "C:\\Program Files\\Rockstar Games\\Social Club\\SocialClubHelper.exe "
-                                          "--type=renderer",
+        assert(rockstar_match_owned(1, 1,
+                                    "C:\\Program Files\\Rockstar Games\\Social Club\\SocialClubHelper.exe "
+                                    "--type=renderer",
                                     &set));
         assert(rockstar_match_owned(1, 1, "C:\\windows\\RockstarService.exe", &set));
         assert(rockstar_match_owned(1, 1, "C:\\Program Files\\Rockstar Games\\Grand Theft Auto V\\GTA5.exe", &set));
@@ -397,9 +398,9 @@ static void test_rockstar(const char* home) {
     free(raw);
 
     /* Per-game route and executable. */
-    raw = ms_rockstar_save_pipeline_json(home, "{\"rockstar_id\":\"max-payne-3\",\"pipeline\":\"fna_arm64\"}",
-                                         strlen("{\"rockstar_id\":\"max-payne-3\",\"pipeline\":\"fna_arm64\"}"),
-                                         &status);
+    raw =
+        ms_rockstar_save_pipeline_json(home, "{\"rockstar_id\":\"max-payne-3\",\"pipeline\":\"fna_arm64\"}",
+                                       strlen("{\"rockstar_id\":\"max-payne-3\",\"pipeline\":\"fna_arm64\"}"), &status);
     assert(raw && status == 400);
     free(raw);
     raw = ms_rockstar_save_pipeline_json(home, "{\"rockstar_id\":\"nope\",\"pipeline\":\"dxmt\"}",
@@ -440,8 +441,8 @@ static void test_rockstar(const char* home) {
     free(raw);
 
     /* Launches: an unknown game, and a game while no Wine runtime is in this home. */
-    raw = ms_rockstar_launch_game_json(home, "{\"rockstar_id\":\"nope\"}", strlen("{\"rockstar_id\":\"nope\"}"),
-                                       &status);
+    raw =
+        ms_rockstar_launch_game_json(home, "{\"rockstar_id\":\"nope\"}", strlen("{\"rockstar_id\":\"nope\"}"), &status);
     assert(raw && status == 404);
     free(raw);
     {
@@ -542,8 +543,7 @@ static void test_battlenet(const char* home) {
            string_is(game, "launch_method", "battlenet") &&
            string_ends_with(game, "executable_path", "/Diablo IV/Diablo IV.exe"));
     assert(number(game, "appid") == battlenet_appid("fenris"));
-    assert(string_ends_with(game, "card_art_path",
-                            "/Battle.net/Cache/f0/0d/f00dfeed0000000000000000000000bb"));
+    assert(string_ends_with(game, "card_art_path", "/Battle.net/Cache/f0/0d/f00dfeed0000000000000000000000bb"));
     {
         char bottle[64];
         snprintf(bottle, sizeof(bottle), "battlenet_%u", battlenet_appid("fenris"));
@@ -643,6 +643,194 @@ static void test_battlenet_elsewhere(const char* root) {
     free(home);
 }
 
+static void test_epic_launcher(const char* home) {
+    static const char fortnite[] =
+        "{\"FormatVersion\":0,\"bIsIncompleteInstall\":false,\"LaunchExecutable\":"
+        "\"FortniteGame\\\\Binaries\\\\Win64\\\\FortniteLauncher.exe\",\"DisplayName\":\"Fortnite\","
+        "\"InstallLocation\":\"C:\\\\Program Files\\\\Epic Games\\\\Fortnite\",\"CatalogNamespace\":\"fn\","
+        "\"CatalogItemId\":\"4fe75bbc5a674f4f9b356b5c90567da5\",\"AppName\":\"Fortnite\","
+        "\"MainGameAppName\":\"Fortnite\"}";
+    static const char partial[] = "{\"bIsIncompleteInstall\":true,\"DisplayName\":\"Half Done\",\"InstallLocation\":"
+                                  "\"C:\\\\Program Files\\\\Epic Games\\\\HalfDone\",\"AppName\":\"HalfDone\"}";
+    static const char addon[] =
+        "{\"bIsIncompleteInstall\":false,\"DisplayName\":\"Fortnite Add-on\",\"InstallLocation\":"
+        "\"C:\\\\Program Files\\\\Epic Games\\\\Fortnite\",\"AppName\":\"FortniteAddon\","
+        "\"MainGameAppName\":\"Fortnite\"}";
+    char uri[512];
+    char* raw;
+    ms_json* root;
+    const ms_json* games;
+    const ms_json* game;
+    int status = 0;
+
+    /* No prefix: nothing installed, nothing listed, and Stop has nothing to stop. */
+    raw = ms_epic_launcher_status_json(home);
+    assert(raw && strstr(raw, "\"installed\":false") && strstr(raw, "\"running\":false"));
+    free(raw);
+    raw = ms_epic_launcher_stop_json(home, &status);
+    assert(raw && status == 200 && strstr(raw, "\"running\":false"));
+    free(raw);
+    raw = ms_epic_launcher_library_json(home);
+    root = parse(raw);
+    assert(ms_json_array_length(ms_json_object_get(root, "games")) == 0);
+    ms_json_free(root);
+    free(raw);
+
+    sized_fixture(home,
+                  "prefix-epiclauncher/drive_c/Program Files/Epic Games/Launcher/Portal/Binaries/Win64/"
+                  "EpicGamesLauncher.exe",
+                  100);
+    fixture(home, "prefix-epiclauncher/drive_c/ProgramData/Epic/EpicGamesLauncher/Data/Manifests/A1.item", fortnite);
+    fixture(home, "prefix-epiclauncher/drive_c/ProgramData/Epic/EpicGamesLauncher/Data/Manifests/B2.item", partial);
+    fixture(home, "prefix-epiclauncher/drive_c/ProgramData/Epic/EpicGamesLauncher/Data/Manifests/C3.item", addon);
+    fixture(home, "prefix-epiclauncher/drive_c/ProgramData/Epic/EpicGamesLauncher/Data/Manifests/notes.txt", "x");
+    sized_fixture(home,
+                  "prefix-epiclauncher/drive_c/Program Files/Epic Games/Fortnite/FortniteGame/Binaries/Win64/"
+                  "FortniteLauncher.exe",
+                  100);
+    sized_fixture(home,
+                  "prefix-epiclauncher/drive_c/Program Files/Epic Games/Fortnite/FortniteGame/Binaries/Win64/"
+                  "FortniteClient-Win64-Shipping.exe",
+                  9000);
+    sized_fixture(home, "prefix-epiclauncher/drive_c/Program Files/Epic Games/HalfDone/Half.exe", 100);
+
+    raw = ms_epic_launcher_status_json(home);
+    assert(raw && strstr(raw, "\"installed\":true"));
+    free(raw);
+    raw = ms_epic_launcher_library_json(home);
+    root = parse(raw);
+    games = ms_json_object_get(root, "games");
+    /* Fortnite: not the incomplete install, nor the add-on of the same folder. Its executable is the manifest's
+     * LaunchExecutable, though another is larger. */
+    assert(ms_json_array_length(games) == 1);
+    game = game_with(games, "epiclauncher_id", "Fortnite");
+    assert(game && string_is(game, "name", "Fortnite") && string_is(game, "source", "epiclauncher") &&
+           string_ends_with(game, "executable_path", "/FortniteGame/Binaries/Win64/FortniteLauncher.exe"));
+    assert(number(game, "appid") == epic_launcher_appid("Fortnite"));
+    ms_json_free(root);
+    free(raw);
+
+    /* The launch link: the catalog's namespace and item, then the app, ':' as %3A. */
+    assert(ms_epic_launcher_launch_uri("fn:4fe75bbc5a674f4f9b356b5c90567da5", "Fortnite", uri, sizeof(uri)));
+    assert(!strcmp(uri, "com.epicgames.launcher://apps/fn%3A4fe75bbc5a674f4f9b356b5c90567da5%3AFortnite"
+                        "?action=launch&silent=true"));
+    assert(ms_epic_launcher_launch_uri("", "Fortnite", uri, sizeof(uri)));
+    assert(!strcmp(uri, "com.epicgames.launcher://apps/Fortnite?action=launch&silent=true"));
+    assert(!ms_epic_launcher_launch_uri("fn", "Fortnite", uri, sizeof(uri)));
+    assert(!ms_epic_launcher_launch_uri("fn:a:b", "Fortnite", uri, sizeof(uri)));
+    assert(!ms_epic_launcher_launch_uri("fn:x", "bad id", uri, sizeof(uri)));
+
+    /* An unknown game is a 404, before anything starts. */
+    raw = ms_epic_launcher_launch_game_json(home, "{\"epiclauncher_id\":\"Nope\"}", 26, &status);
+    assert(raw && status == 404);
+    free(raw);
+}
+
+static char* read_fixture(const char* home, const char* relative) {
+    char* path = ms_store_path_join(home, relative);
+    char* text = path ? ms_store_read_text(path, 1 << 20) : NULL;
+    free(path);
+    return text;
+}
+
+/* The handoff is the installed runtime's when its ntdll knows METALSHARP_LINUXHOST_HANDOFF, wherever the word falls in
+ * the file (across two of the pieces it is read in, too), and only with the Linux engine there. */
+static void test_epic_launcher_handoff_available(const char* home) {
+    static const char app[] = "handoff-home/runtime/MetalSharp-Wine.app/Contents";
+    char runtime_home[PATH_MAX], path[PATH_MAX];
+    char* bytes = malloc(70000);
+    FILE* file;
+    assert(bytes);
+    snprintf(runtime_home, sizeof(runtime_home), "%s/handoff-home", home);
+    snprintf(path, sizeof(path), "%s/lib/wine/aarch64-unix/ntdll.so", app);
+    fixture(home, path, "an older ntdll");
+    assert(!ms_wine_linuxhost_handoff_available(runtime_home)); /* no engine yet */
+    snprintf(path, sizeof(path), "%s/lib/linuxhost/bin/linuxhost", app);
+    fixture(home, path, "#!/bin/sh\n");
+    snprintf(path, sizeof(path), "%s/%s/lib/linuxhost/bin/linuxhost", home, app);
+    assert(chmod(path, 0755) == 0);
+    snprintf(path, sizeof(path), "%s/MacOS/wine-linuxhost", app);
+    fixture(home, path, "#!/bin/sh\n");
+    snprintf(path, sizeof(path), "%s/%s/MacOS/wine-linuxhost", home, app);
+    assert(chmod(path, 0755) == 0);
+    assert(!ms_wine_linuxhost_handoff_available(runtime_home)); /* an ntdll without it */
+    memset(bytes, 'x', 70000);
+    memcpy(bytes + 65536 + 28 - 10, "METALSHARP_LINUXHOST_HANDOFF", 28); /* across the first read */
+    snprintf(path, sizeof(path), "%s/%s/lib/wine/aarch64-unix/ntdll.so", home, app);
+    assert((file = fopen(path, "wb")) && fwrite(bytes, 1, 70000, file) == 70000 && fclose(file) == 0);
+    assert(ms_wine_linuxhost_handoff_available(runtime_home));
+    free(bytes);
+}
+
+/* An EAC game's launch.env, beside the program the launcher starts, asks MetalSharp Wine to hand it to the Linux
+ * engine, with its install folder; what MetalSharp wrote there stays. */
+static void test_epic_launcher_handoff(const char* home) {
+    char executable[PATH_MAX], install[PATH_MAX];
+    char* text;
+    fixture(home, "handoff/Game/Binaries/Win64/.metalsharp/launch.env", "GRAPHICS_BACKEND=dxmt\n");
+    snprintf(executable, sizeof(executable), "%s/handoff/Game/Binaries/Win64/Launcher.exe", home);
+    snprintf(install, sizeof(install), "%s/handoff/Game", home);
+    assert(epic_launcher_write_handoff(executable, install));
+    text = read_fixture(home, "handoff/Game/Binaries/Win64/.metalsharp/launch.env");
+    assert(text && !strncmp(text, "GRAPHICS_BACKEND=dxmt\n", 22) &&
+           strstr(text, "\nMETALSHARP_LINUXHOST_HANDOFF=1\n") && strstr(text, "\nLINUXHOST_EAC=1\n") &&
+           strstr(text, "\nLINUXHOST_TWIN_PREFIX=1\n"));
+    {
+        const char* dir = strstr(text, "\nMETALSHARP_INSTALL_DIR=");
+        assert(dir && !strncmp(dir + 24, install, strlen(install)) && dir[24 + strlen(install)] == '\n');
+    }
+    free(text);
+    /* No folder to name, or one that would break the file: nothing is written. */
+    assert(!epic_launcher_write_handoff(executable, NULL));
+    assert(!epic_launcher_write_handoff(executable, "/Volumes/a\nLD_PRELOAD=x"));
+    assert(!epic_launcher_write_handoff("Launcher.exe", install));
+}
+
+/* With an Epic games folder saved, the launcher's settings get Y:\ as its default install folder, right after
+ * [Launcher], the rest kept and the file owner-only; one it has already is left alone. */
+static void test_epic_launcher_install_folder(const char* home) {
+    struct passwd* user = getpwuid(getuid());
+    char settings[PATH_MAX], user_home[PATH_MAX];
+    char* text;
+    char* path;
+    int status = 0;
+    struct stat info;
+    assert(user && user->pw_name);
+    snprintf(settings, sizeof(settings),
+             "prefix-epiclauncher/drive_c/users/%s/AppData/Local/EpicGamesLauncher/Saved/Config/WindowsEditor/"
+             "GameUserSettings.ini",
+             user->pw_name);
+    fixture(home, settings, ";METADATA=(Diff=true)\r\n[Launcher]\r\nKeep=1\r\n[RememberMe]\r\nEnable=True\r\n");
+    /* No folder saved: nothing changes. */
+    epic_launcher_default_install_folder(home);
+    text = read_fixture(home, settings);
+    assert(text && !strstr(text, "DefaultAppInstallLocation"));
+    free(text);
+    snprintf(user_home, sizeof(user_home), "%s/user-home", home);
+    assert(ms_store_mkdir_p(user_home) && setenv("HOME", user_home, 1) == 0);
+    {
+        static const char body[] = "{\"launcher\":\"epic\",\"volume\":\"internal\"}";
+        text = ms_library_locations_set_json(home, body, sizeof(body) - 1, &status);
+    }
+    assert(text && status == 200);
+    free(text);
+    epic_launcher_default_install_folder(home);
+    text = read_fixture(home, settings);
+    assert(text && !strcmp(text, ";METADATA=(Diff=true)\r\n[Launcher]\r\nDefaultAppInstallLocation=Y:\\\r\nKeep=1\r\n"
+                                 "[RememberMe]\r\nEnable=True\r\n"));
+    free(text);
+    path = ms_store_path_join(home, settings);
+    assert(path && stat(path, &info) == 0 && (info.st_mode & 077) == 0);
+    free(path);
+    epic_launcher_default_install_folder(home);
+    text = read_fixture(home, settings);
+    {
+        const char* first = text ? strstr(text, "DefaultAppInstallLocation") : NULL;
+        assert(first && !strstr(first + 1, "DefaultAppInstallLocation"));
+    }
+    free(text);
+}
+
 int main(int argc, char** argv) {
     char home[PATH_MAX];
     assert(argc == 2);
@@ -654,6 +842,10 @@ int main(int argc, char** argv) {
     test_rockstar(home);
     test_battlenet(home);
     test_battlenet_elsewhere(home);
+    test_epic_launcher(home);
+    test_epic_launcher_install_folder(home);
+    test_epic_launcher_handoff(home);
+    test_epic_launcher_handoff_available(home);
     printf("store launchers test passed (%s)\n", ms_wine_variant());
     return 0;
 }

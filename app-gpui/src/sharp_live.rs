@@ -1,4 +1,4 @@
-//! Live Sharp Library sources (Installers, GOG, Epic, GameJolt) ported from
+//! Live Sharp Library sources (Installers, GOG, GameJolt) ported from
 //! `SharpView.vue`. Rendering reuses the approved Sharp card/page styling.
 use super::*;
 use crate::live::{self, error_text, is_ok};
@@ -32,11 +32,6 @@ pub(super) fn engine_lane(engine: &str, auto_lane: &str) -> String {
     if engine.is_empty() || engine == "auto" {
         return auto_lane.to_owned();
     }
-    // the Linux engine lane is LinuxHost's now (the runtime toggle): a game saved on it reads as Mullion, which is
-    // what it runs under LinuxHost
-    if engine == crate::variant::LINUX_ENGINE_OPTION.0 {
-        return "dxmt".to_owned();
-    }
     if crate::variant::is_fex() {
         crate::variant::fex_pipeline(engine).to_owned()
     } else {
@@ -44,21 +39,7 @@ pub(super) fn engine_lane(engine: &str, auto_lane: &str) -> String {
     }
 }
 
-/// An Epic game's engine choices: the runtime's lanes. The Linux engine is no lane of its own: LinuxHost, the runtime
-/// toggle's third place, runs every lane on it.
-pub(super) fn epic_engine_options(status: Option<&Value>) -> Vec<(String, String)> {
-    epic_engine_options_for(engine_options(), crate::variant::is_fex(), status)
-}
-
-fn epic_engine_options_for(
-    options: Vec<(String, String)>,
-    _fex: bool,
-    _status: Option<&Value>,
-) -> Vec<(String, String)> {
-    options
-}
-
-/// The lane a GOG or Epic game saved as "auto" runs on: the backend's launch.env takes it as Mullion.
+/// The lane a GOG game saved as "auto" runs on: the backend's launch.env takes it as Mullion.
 pub(super) const STORE_AUTO_LANE: &str = "dxmt";
 
 /// A Sharp Library app's engine choices: this build's engines and OpenGL (Wine's own Direct3D,
@@ -122,7 +103,6 @@ pub(super) fn gamejolt_engine(game: &Value) -> String {
 pub(super) enum SharpConfirm {
     UninstallApp(String, String),
     DisconnectGog,
-    DisconnectEpic,
     UninstallGameJolt(String, String, String),
 }
 
@@ -135,11 +115,6 @@ pub(super) struct SharpLive {
     pub gog_progress: HashMap<String, f64>,
     pub gog_engines: HashMap<String, String>,
     pub gog_loading: HashSet<String>,
-    pub epic_status: Option<Value>,
-    pub epic_games: Vec<Value>,
-    pub epic_progress: HashMap<String, f64>,
-    pub epic_loading: HashSet<String>,
-    pub epic_cancelled: HashSet<String>,
     pub gj_games: Vec<Value>,
     pub gj_storage: Option<Value>,
     pub gj_running: HashMap<String, u64>,
@@ -257,13 +232,8 @@ impl SharpPreview {
                         let live = this.live.as_ref().unwrap();
                         let gog = this.state.source == SharpSource::Gog
                             && live.gog_games.iter().any(|g| b(g, "running"));
-                        let epic = this.state.source == SharpSource::Epic
-                            && live.epic_games.iter().any(|g| b(g, "running"));
                         if gog {
                             this.refresh_gog_running(cx);
-                        }
-                        if epic {
-                            this.refresh_epic_running(cx);
                         }
                     }
                     true
@@ -337,7 +307,6 @@ impl SharpPreview {
         self.load_bottles(cx);
         self.refresh_gog(cx);
         self.load_gamejolt(cx, true);
-        self.refresh_epic(false, cx);
         self.live_mut().loaded = true;
     }
 
@@ -374,20 +343,6 @@ impl SharpPreview {
                 requests.push((
                     format!("sharp-gog-{id}-hero"),
                     vec![C::Url(hero.to_owned())],
-                ));
-            }
-        }
-        for game in &live.epic_games {
-            let url = s(game, "artworkUrl");
-            if !url.is_empty() {
-                let candidate = if s(game, "artworkSource") == "TheGamesDB" {
-                    C::LocalFile(url.to_owned())
-                } else {
-                    C::Url(url.to_owned())
-                };
-                requests.push((
-                    format!("sharp-epic-{}", s(game, "appName")),
-                    vec![candidate],
                 ));
             }
         }
@@ -897,7 +852,6 @@ impl SharpPreview {
         if self.live_mut().oauth.is_some() {
             // One sign-in window at a time; a second would orphan the first result.
             self.live_mut().gog_loading.remove("login");
-            self.live_mut().epic_loading.remove("login");
             toast::error(cx, "Finish the open sign-in window first");
             cx.notify();
             return;
@@ -927,7 +881,6 @@ impl SharpPreview {
             }
         }
         self.live_mut().gog_loading.remove("login");
-        self.live_mut().epic_loading.remove("login");
         toast::error(cx, "Could not open the sign-in window");
         cx.notify();
     }
@@ -969,64 +922,13 @@ impl SharpPreview {
                     },
                 );
             }
-            R::EpicCode(code) => {
-                live::call(
-                    cx,
-                    "POST",
-                    "/sharp-library/epic/auth",
-                    Some(json!({"code": code})),
-                    MS(90_000),
-                    |this, r, cx| {
-                        this.live_mut().epic_loading.remove("login");
-                        if r.as_ref()
-                            .is_some_and(|r| is_ok(r) && b(r, "authenticated"))
-                        {
-                            let r = r.unwrap();
-                            let account = s(&r, "account").to_owned();
-                            this.live_mut().epic_status = Some(r);
-                            toast::success(
-                                cx,
-                                if account.is_empty() {
-                                    "Connected to Epic".into()
-                                } else {
-                                    format!("Connected to Epic as {account}")
-                                },
-                            );
-                            this.sync_epic(cx);
-                        } else {
-                            toast::error(
-                                cx,
-                                error_text(r.as_ref())
-                                    .unwrap_or_else(|| "Epic authentication failed".into()),
-                            );
-                        }
-                        cx.notify();
-                    },
-                );
-            }
             R::Cancelled => {
-                let gog = self.live_mut().gog_loading.remove("login");
-                self.live_mut().epic_loading.remove("login");
-                toast::error(
-                    cx,
-                    if gog {
-                        "GOG login cancelled"
-                    } else {
-                        "Epic sign-in cancelled"
-                    },
-                );
+                self.live_mut().gog_loading.remove("login");
+                toast::error(cx, "GOG login cancelled");
             }
             _ => {
-                let gog = self.live_mut().gog_loading.remove("login");
-                self.live_mut().epic_loading.remove("login");
-                toast::error(
-                    cx,
-                    if gog {
-                        "Failed to connect GOG"
-                    } else {
-                        "Epic authentication failed"
-                    },
-                );
+                self.live_mut().gog_loading.remove("login");
+                toast::error(cx, "Failed to connect GOG");
             }
         }
         cx.notify();
@@ -1124,7 +1026,7 @@ impl SharpPreview {
         );
     }
 
-    /// Fallback folder choice for a GOG or Epic download.
+    /// Fallback folder choice for a GOG download.
     fn pick_install_folder(
         &mut self,
         title: String,
@@ -1336,566 +1238,6 @@ impl SharpPreview {
             );
         }
         cx.notify();
-    }
-
-    // ───────────────────────────────── Epic ─────────────────────────────────
-
-    pub(super) fn refresh_epic(&mut self, force_sync: bool, cx: &mut Context<Self>) {
-        live::call(
-            cx,
-            "GET",
-            "/sharp-library/epic/status",
-            None,
-            live::DEFAULT_TIMEOUT,
-            move |this, r, cx| {
-                let Some(status) = r.filter(is_ok) else {
-                    return;
-                };
-                let authenticated = b(&status, "authenticated");
-                this.live_mut().epic_status = Some(status);
-                if !authenticated {
-                    this.live_mut().epic_games.clear();
-                    cx.notify();
-                    return;
-                }
-                let (method, path) = if force_sync {
-                    ("POST", "/sharp-library/epic/sync")
-                } else {
-                    ("GET", "/sharp-library/epic/games")
-                };
-                live::call(
-                    cx,
-                    method,
-                    path,
-                    Some(json!({})),
-                    MS(10 * 60 * 1000),
-                    move |this, r, cx| {
-                        if let Some(r) = r.as_ref().filter(|r| is_ok(r)) {
-                            let mut games = r
-                                .get("games")
-                                .and_then(Value::as_array)
-                                .cloned()
-                                .unwrap_or_default();
-                            sort_by_title(&mut games, "title");
-                            let downloading: Vec<String> = games
-                                .iter()
-                                .filter(|g| b(g, "downloading"))
-                                .map(|g| s(g, "appName").to_owned())
-                                .collect();
-                            this.live_mut().epic_games = games;
-                            for app in downloading {
-                                if !this.live_mut().epic_progress.contains_key(&app) {
-                                    this.live_mut().epic_progress.insert(app.clone(), 0.0);
-                                    this.monitor_epic_progress(app, 0, cx);
-                                }
-                            }
-                            this.request_covers(cx);
-                        } else if force_sync {
-                            toast::error(
-                                cx,
-                                error_text(r.as_ref())
-                                    .unwrap_or_else(|| "Epic library sync failed".into()),
-                            );
-                        }
-                        cx.notify();
-                    },
-                );
-            },
-        );
-    }
-
-    fn refresh_epic_running(&mut self, cx: &mut Context<Self>) {
-        if !self.guarded("epic-running") {
-            return;
-        }
-        live::call(
-            cx,
-            "GET",
-            "/sharp-library/epic/running",
-            None,
-            live::DEFAULT_TIMEOUT,
-            |this, r, cx| {
-                this.release("epic-running");
-                let Some(r) = r.filter(is_ok) else { return };
-                let running: HashSet<String> = r
-                    .get("running")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|v| v.as_str().map(str::to_owned))
-                    .collect();
-                for game in this.live_mut().epic_games.iter_mut() {
-                    let app = s(game, "appName").to_owned();
-                    game["running"] = json!(running.contains(&app));
-                }
-                cx.notify();
-            },
-        );
-    }
-
-    pub(super) fn install_epic_support(&mut self, cx: &mut Context<Self>, then_login: bool) {
-        self.live_mut().epic_loading.insert("tool".into());
-        cx.notify();
-        live::call(
-            cx,
-            "POST",
-            "/sharp-library/epic/install-tool",
-            Some(json!({})),
-            MS(30 * 60 * 1000),
-            move |this, r, cx| {
-                this.live_mut().epic_loading.remove("tool");
-                if r.as_ref()
-                    .is_some_and(|r| is_ok(r) && b(r, "toolAvailable"))
-                {
-                    this.live_mut().epic_status = r;
-                    toast::success(cx, "Epic support installed");
-                    if then_login {
-                        this.epic_auth_button(cx);
-                    }
-                } else {
-                    toast::error(
-                        cx,
-                        error_text(r.as_ref())
-                            .unwrap_or_else(|| "Could not install Epic support".into()),
-                    );
-                }
-                cx.notify();
-            },
-        );
-    }
-
-    pub(super) fn epic_auth_button(&mut self, cx: &mut Context<Self>) {
-        let status = self.live_mut().epic_status.clone().unwrap_or(Value::Null);
-        if b(&status, "authenticated") {
-            self.live_mut().confirm = Some(SharpConfirm::DisconnectEpic);
-            cx.notify();
-            return;
-        }
-        if !b(&status, "toolAvailable") {
-            self.install_epic_support(cx, true);
-            return;
-        }
-        self.live_mut().epic_loading.insert("login".into());
-        self.open_oauth(
-            crate::mini_browser::BrowserPurpose::EpicAuth,
-            "https://legendary.gl/epiclogin",
-            cx,
-        );
-    }
-
-    fn logout_epic(&mut self, cx: &mut Context<Self>) {
-        self.live_mut().epic_loading.insert("login".into());
-        live::call(
-            cx,
-            "POST",
-            "/sharp-library/epic/logout",
-            Some(json!({})),
-            live::DEFAULT_TIMEOUT,
-            |this, r, cx| {
-                this.live_mut().epic_loading.remove("login");
-                if r.as_ref().is_some_and(is_ok) {
-                    this.live_mut().epic_status = r;
-                    this.live_mut().epic_games.clear();
-                    crate::mini_browser::forget_browser_sign_in(
-                        crate::mini_browser::BrowserPurpose::EpicAuth,
-                    );
-                    toast::success(cx, "Epic Games disconnected");
-                } else {
-                    toast::error(
-                        cx,
-                        error_text(r.as_ref()).unwrap_or_else(|| "Epic logout failed".into()),
-                    );
-                }
-                cx.notify();
-            },
-        );
-    }
-
-    pub(super) fn sync_epic(&mut self, cx: &mut Context<Self>) {
-        self.live_mut().epic_loading.insert("sync".into());
-        cx.notify();
-        live::call(
-            cx,
-            "GET",
-            "/sharp-library/epic/status",
-            None,
-            live::DEFAULT_TIMEOUT,
-            |this, r, cx| {
-                let Some(status) = r.filter(is_ok) else {
-                    this.live_mut().epic_loading.remove("sync");
-                    cx.notify();
-                    return;
-                };
-                let authenticated = b(&status, "authenticated");
-                this.live_mut().epic_status = Some(status);
-                if !authenticated {
-                    this.live_mut().epic_loading.remove("sync");
-                    this.live_mut().epic_games.clear();
-                    cx.notify();
-                    return;
-                }
-                live::call(
-                    cx,
-                    "POST",
-                    "/sharp-library/epic/sync",
-                    Some(json!({})),
-                    MS(10 * 60 * 1000),
-                    |this, r, cx| {
-                        this.live_mut().epic_loading.remove("sync");
-                        if let Some(r) = r.as_ref().filter(|r| is_ok(r)) {
-                            let mut games = r
-                                .get("games")
-                                .and_then(Value::as_array)
-                                .cloned()
-                                .unwrap_or_default();
-                            sort_by_title(&mut games, "title");
-                            this.live_mut().epic_games = games;
-                            this.request_covers(cx);
-                            toast::success(cx, "Epic library synced");
-                        } else {
-                            toast::error(
-                                cx,
-                                error_text(r.as_ref())
-                                    .unwrap_or_else(|| "Epic library sync failed".into()),
-                            );
-                        }
-                        cx.notify();
-                    },
-                );
-            },
-        );
-    }
-
-    /// Download an Epic game into the managed "MetalSharp Epic Games"
-    /// folder; without a chosen drive yet, ask for a folder as before.
-    pub(super) fn install_epic_game(&mut self, game: Value, cx: &mut Context<Self>) {
-        self.request_epic_install(game, None, cx);
-    }
-
-    fn request_epic_install(&mut self, game: Value, path: Option<String>, cx: &mut Context<Self>) {
-        let title = s(&game, "title").to_owned();
-        let app = s(&game, "appName").to_owned();
-        let mut body = json!({"appName": app});
-        if let Some(path) = &path {
-            body["installPath"] = json!(path);
-        }
-        self.live_mut()
-            .epic_loading
-            .insert(format!("{app}:install"));
-        cx.notify();
-        live::call(
-            cx,
-            "POST",
-            "/sharp-library/epic/install",
-            Some(body),
-            MS(30_000),
-            move |this, r, cx| {
-                this.live_mut()
-                    .epic_loading
-                    .remove(&format!("{app}:install"));
-                if r.as_ref().is_some_and(is_ok) {
-                    let place = r
-                        .as_ref()
-                        .and_then(|r| r.get("installPath"))
-                        .and_then(Value::as_str)
-                        .map(str::to_owned)
-                        .or(path.clone());
-                    toast::success(
-                        cx,
-                        match place {
-                            Some(place) => format!("Downloading {title} to {place}"),
-                            None => format!("Downloading {title}"),
-                        },
-                    );
-                    this.live_mut().epic_progress.insert(app.clone(), 0.0);
-                    this.monitor_epic_progress(app, 0, cx);
-                } else if path.is_none() && r.as_ref().is_some_and(|r| b(r, "needs_location")) {
-                    this.pick_install_folder(title.clone(), cx, move |this, folder, cx| {
-                        this.request_epic_install(game, Some(folder), cx)
-                    });
-                } else {
-                    toast::error(
-                        cx,
-                        error_text(r.as_ref())
-                            .unwrap_or_else(|| format!("Could not download {title}")),
-                    );
-                }
-                cx.notify();
-            },
-        );
-    }
-
-    fn monitor_epic_progress(&mut self, app: String, attempt: u32, cx: &mut Context<Self>) {
-        if attempt >= 21600 {
-            return;
-        }
-        live::call(
-            cx,
-            "POST",
-            "/sharp-library/epic/progress",
-            Some(json!({"appName": app})),
-            live::DEFAULT_TIMEOUT,
-            move |this, r, cx| {
-                let Some(r) = r.filter(is_ok) else { return };
-                this.live_mut().epic_progress.insert(
-                    app.clone(),
-                    r.get("percent").and_then(Value::as_f64).unwrap_or(0.0),
-                );
-                cx.notify();
-                if b(&r, "active") {
-                    cx.spawn(async move |this, cx| {
-                        cx.background_executor().timer(MS(2000)).await;
-                        let _ = this.update(cx, |this, cx| {
-                            this.monitor_epic_progress(app, attempt + 1, cx)
-                        });
-                    })
-                    .detach();
-                    return;
-                }
-                this.live_mut().epic_progress.remove(&app);
-                if this.live_mut().epic_cancelled.remove(&app) {
-                    this.refresh_epic(false, cx);
-                    return;
-                }
-                live::call(
-                    cx,
-                    "GET",
-                    "/sharp-library/epic/games",
-                    None,
-                    MS(10 * 60 * 1000),
-                    move |this, r, cx| {
-                        if let Some(r) = r.as_ref().filter(|r| is_ok(r)) {
-                            let mut games = r
-                                .get("games")
-                                .and_then(Value::as_array)
-                                .cloned()
-                                .unwrap_or_default();
-                            sort_by_title(&mut games, "title");
-                            this.live_mut().epic_games = games;
-                        }
-                        let game = this
-                            .live_mut()
-                            .epic_games
-                            .iter()
-                            .find(|g| s(g, "appName") == app)
-                            .cloned();
-                        let title = game
-                            .as_ref()
-                            .map(|g| s(g, "title").to_owned())
-                            .unwrap_or_else(|| app.clone());
-                        if game.as_ref().is_some_and(|g| b(g, "installed")) {
-                            toast::success(cx, format!("{title} installed"));
-                        } else {
-                            toast::error(
-                                cx,
-                                format!("{title} download stopped; inspect its install log"),
-                            );
-                        }
-                        this.request_covers(cx);
-                        cx.notify();
-                    },
-                );
-            },
-        );
-    }
-
-    pub(super) fn cancel_epic_install(&mut self, game: Value, cx: &mut Context<Self>) {
-        let app = s(&game, "appName").to_owned();
-        let title = s(&game, "title").to_owned();
-        live::call(
-            cx,
-            "POST",
-            "/sharp-library/epic/cancel",
-            Some(json!({"appName": app})),
-            live::DEFAULT_TIMEOUT,
-            move |this, r, cx| {
-                if r.as_ref().is_some_and(is_ok) {
-                    this.live_mut().epic_cancelled.insert(app.clone());
-                    this.live_mut().epic_progress.remove(&app);
-                    toast::success(cx, format!("{title} download stopped"));
-                } else {
-                    toast::error(
-                        cx,
-                        error_text(r.as_ref())
-                            .unwrap_or_else(|| format!("Could not stop {title} download")),
-                    );
-                }
-                cx.notify();
-            },
-        );
-    }
-
-    pub(super) fn initialize_epic_bottle(&mut self, game: Value, cx: &mut Context<Self>) {
-        let app = s(&game, "appName").to_owned();
-        let title = s(&game, "title").to_owned();
-        let pipeline = match s(&game, "pipeline") {
-            "" => "auto",
-            other => other,
-        }
-        .to_owned();
-        let mouse = match s(&game, "mouseMode") {
-            "" => "no-recenter",
-            other => other,
-        }
-        .to_owned();
-        self.live_mut()
-            .epic_loading
-            .insert(format!("{app}:initialize"));
-        cx.notify();
-        live::call(
-            cx,
-            "POST",
-            "/sharp-library/epic/initialize",
-            Some(json!({"appName": app, "pipeline": pipeline, "mouseMode": mouse})),
-            MS(5 * 60 * 1000),
-            move |this, r, cx| {
-                this.live_mut()
-                    .epic_loading
-                    .remove(&format!("{app}:initialize"));
-                if r.as_ref().is_some_and(is_ok) {
-                    if let Some(game) = this
-                        .live_mut()
-                        .epic_games
-                        .iter_mut()
-                        .find(|g| s(g, "appName") == app)
-                    {
-                        game["bottleInitialized"] = json!(true);
-                    }
-                    toast::success(cx, format!("{title} bottle initialized"));
-                } else {
-                    toast::error(
-                        cx,
-                        error_text(r.as_ref())
-                            .unwrap_or_else(|| format!("Could not initialize {title}")),
-                    );
-                }
-                cx.notify();
-            },
-        );
-    }
-
-    pub(super) fn update_epic_bottle(
-        &mut self,
-        app: String,
-        field: &'static str,
-        value: String,
-        cx: &mut Context<Self>,
-    ) {
-        let game = {
-            let live = self.live_mut();
-            let Some(game) = live.epic_games.iter_mut().find(|g| s(g, "appName") == app) else {
-                return;
-            };
-            game[field] = json!(value);
-            game.clone()
-        };
-        if b(&game, "bottleInitialized") {
-            self.initialize_epic_bottle(game, cx);
-        }
-        cx.notify();
-    }
-
-    pub(super) fn play_epic_game(&mut self, game: Value, cx: &mut Context<Self>) {
-        let app = s(&game, "appName").to_owned();
-        let title = s(&game, "title").to_owned();
-        self.live_mut().epic_loading.insert(format!("{app}:play"));
-        cx.notify();
-        live::call(
-            cx,
-            "POST",
-            "/sharp-library/epic/play",
-            Some(json!({"appName": app})),
-            MS(5 * 60 * 1000),
-            move |this, r, cx| {
-                this.live_mut().epic_loading.remove(&format!("{app}:play"));
-                if r.as_ref().is_some_and(is_ok) {
-                    if let Some(game) = this
-                        .live_mut()
-                        .epic_games
-                        .iter_mut()
-                        .find(|g| s(g, "appName") == app)
-                    {
-                        game["running"] = json!(true);
-                    }
-                    crate::launch_overlay::hint_later(title.clone(), cx);
-                    toast::success(cx, format!("{title} launched"));
-                } else {
-                    toast::error(
-                        cx,
-                        error_text(r.as_ref())
-                            .unwrap_or_else(|| format!("Could not launch {title}")),
-                    );
-                }
-                this.refresh_epic_running(cx);
-                cx.notify();
-            },
-        );
-    }
-
-    pub(super) fn stop_epic_game(&mut self, game: Value, cx: &mut Context<Self>) {
-        let app = s(&game, "appName").to_owned();
-        let title = s(&game, "title").to_owned();
-        live::call(
-            cx,
-            "POST",
-            "/sharp-library/epic/stop",
-            Some(json!({"appName": app})),
-            live::DEFAULT_TIMEOUT,
-            move |this, r, cx| {
-                if r.as_ref().is_some_and(is_ok) {
-                    if let Some(game) = this
-                        .live_mut()
-                        .epic_games
-                        .iter_mut()
-                        .find(|g| s(g, "appName") == app)
-                    {
-                        game["running"] = json!(false);
-                    }
-                } else {
-                    toast::error(
-                        cx,
-                        error_text(r.as_ref()).unwrap_or_else(|| format!("Could not stop {title}")),
-                    );
-                }
-                this.refresh_epic_running(cx);
-                cx.notify();
-            },
-        );
-    }
-
-    pub(super) fn uninstall_epic_game(
-        &mut self,
-        app: String,
-        title: String,
-        cx: &mut Context<Self>,
-    ) {
-        self.live_mut()
-            .epic_loading
-            .insert(format!("{app}:uninstall"));
-        cx.notify();
-        live::call(
-            cx,
-            "POST",
-            "/sharp-library/epic/uninstall",
-            Some(json!({"appName": app})),
-            MS(10 * 60 * 1000),
-            move |this, r, cx| {
-                this.live_mut()
-                    .epic_loading
-                    .remove(&format!("{app}:uninstall"));
-                if r.as_ref().is_some_and(is_ok) {
-                    this.refresh_epic(false, cx);
-                    toast::success(cx, format!("{title} uninstalled"));
-                } else {
-                    toast::error(
-                        cx,
-                        error_text(r.as_ref())
-                            .unwrap_or_else(|| format!("Could not uninstall {title}")),
-                    );
-                }
-                cx.notify();
-            },
-        );
     }
 
     // ─────────────────────────────── GameJolt ───────────────────────────────
@@ -2238,7 +1580,6 @@ impl SharpPreview {
         match action {
             SharpConfirm::UninstallApp(id, name) => self.uninstall_app(id, name, cx),
             SharpConfirm::DisconnectGog => self.disconnect_gog(cx),
-            SharpConfirm::DisconnectEpic => self.logout_epic(cx),
             SharpConfirm::UninstallGameJolt(id, name, dir) => {
                 self.uninstall_gamejolt(id, name, dir, cx)
             }
@@ -2256,11 +1597,6 @@ impl SharpPreview {
                 "Disconnect GOG and show Login again? Installed games will stay on disk.".into(),
                 "Disconnect",
             ),
-            SharpConfirm::DisconnectEpic => (
-                "Disconnect Epic Games?".into(),
-                "Installed games and isolated game bottles will stay on disk.".into(),
-                "Disconnect",
-            ),
             SharpConfirm::UninstallGameJolt(_, name, _) => (
                 format!("Uninstall {name}?"),
                 "This removes its GameJolt folder and cannot be undone.".into(),
@@ -2273,19 +1609,6 @@ impl SharpPreview {
     pub(super) fn refresh_current_source(&mut self, cx: &mut Context<Self>) {
         match self.state.source {
             SharpSource::GameJolt => self.sync_gamejolt(true, cx),
-            SharpSource::Epic => {
-                if self
-                    .live_mut()
-                    .epic_status
-                    .as_ref()
-                    .is_some_and(|s| b(s, "authenticated"))
-                {
-                    self.sync_epic(cx);
-                } else {
-                    self.refresh_epic(false, cx);
-                    toast::success(cx, "Epic status refreshed");
-                }
-            }
             SharpSource::Gog => {
                 if self
                     .live_mut()
@@ -2309,34 +1632,7 @@ impl SharpPreview {
 
 #[cfg(test)]
 mod engine_lane_tests {
-    use super::{STORE_AUTO_LANE, engine_lane, engine_options, epic_engine_options_for};
-    use serde_json::json;
-
-    fn fex_lanes() -> Vec<(String, String)> {
-        crate::variant::FEX_PIPELINE_OPTIONS
-            .iter()
-            .filter(|(id, _)| *id != "metalvr")
-            .map(|(id, label)| ((*id).to_owned(), (*label).to_owned()))
-            .collect()
-    }
-
-    #[test]
-    fn epic_offers_the_runtime_lanes_alone_and_linuxhost_runs_them() {
-        let installed = json!({"ok": true, "linuxEngine": true});
-        // the Linux engine is LinuxHost's (the runtime toggle), not a lane: never offered
-        for (fex, status) in [
-            (true, Some(installed.clone())),
-            (true, Some(json!({"ok": true, "linuxEngine": false}))),
-            (true, Some(json!({"ok": true}))),
-            (true, None),
-            (false, Some(installed.clone())),
-        ] {
-            let options = epic_engine_options_for(fex_lanes(), fex, status.as_ref());
-            assert!(options.iter().all(|(id, _)| id != "linux_engine"));
-        }
-        // a saved Linux engine lane reads as Mullion, what it runs under LinuxHost
-        assert_eq!(engine_lane("linux_engine", STORE_AUTO_LANE), "dxmt");
-    }
+    use super::{STORE_AUTO_LANE, engine_lane, engine_options};
 
     #[test]
     fn x86_64_pages_offer_the_runtime_lanes_and_map_saved_routes_onto_them() {

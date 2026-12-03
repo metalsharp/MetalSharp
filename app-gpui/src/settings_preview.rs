@@ -104,6 +104,8 @@ enum ConfirmAction {
     MoveData,
     /// One Wine runtime, "fex" or "regular", uninstalled (the other stays).
     UninstallRuntime(&'static str),
+    /// Wine Steam's client deleted; its games and saves stay (#863).
+    DeleteWineSteam,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -150,7 +152,6 @@ enum SettingsSection {
     Device,
     Library,
     SteamAccount,
-    EpicAccount,
     SteamRuntime,
     Folders,
     Cache,
@@ -165,9 +166,7 @@ impl SettingsSection {
     fn category(self) -> SettingsCategory {
         match self {
             Self::Device | Self::Library => SettingsCategory::General,
-            Self::SteamAccount | Self::EpicAccount | Self::SteamRuntime => {
-                SettingsCategory::Integrations
-            }
+            Self::SteamAccount | Self::SteamRuntime => SettingsCategory::Integrations,
             Self::Folders | Self::Cache => SettingsCategory::Storage,
             Self::Updates => SettingsCategory::Updates,
             Self::Services | Self::Developer | Self::DataAccess | Self::Danger => {
@@ -188,8 +187,6 @@ pub struct SettingsPreview {
     category: SettingsCategory,
     app: AppState,
     steam_key_input: Option<gpui::Entity<crate::search_input::SearchInput>>,
-    gamesdb_key_input: Option<gpui::Entity<crate::search_input::SearchInput>>,
-    gamesdb_configured: bool,
     graphics_logs: bool,
     retina: bool,
     retina_busy: bool,
@@ -207,6 +204,9 @@ pub struct SettingsPreview {
     /// /runtime/state: which Wine runtimes are installed, and the active one.
     runtime_state: Option<Value>,
     uninstalling_runtime: bool,
+    /// Wine Steam is installing from Settings (#863), or its client is being deleted.
+    steam_installing: bool,
+    steam_deleting: bool,
     confirm: Option<ConfirmAction>,
     /// Data Location: where the data folder is, the drives it can move to, and its size once counted.
     data_location: Option<crate::data_location::Location>,
@@ -362,8 +362,6 @@ impl SettingsPreview {
             category: SettingsCategory::General,
             app: AppState::default(),
             steam_key_input: None,
-            gamesdb_key_input: None,
-            gamesdb_configured: false,
             graphics_logs: false,
             retina: false,
             retina_busy: false,
@@ -378,6 +376,8 @@ impl SettingsPreview {
             cache_lanes: None,
             runtime_state: None,
             uninstalling_runtime: false,
+            steam_installing: false,
+            steam_deleting: false,
             confirm: None,
             data_location: None,
             data_drives: Vec::new(),
@@ -405,9 +405,7 @@ impl SettingsPreview {
             })
         };
         let steam_placeholder = self.tr("ui.settings.apiKey").to_string();
-        let gamesdb_placeholder = self.tr("setup.theGamesDbApiPlaceholder").to_string();
         self.steam_key_input = Some(make(&steam_placeholder, cx));
-        self.gamesdb_key_input = Some(make(&gamesdb_placeholder, cx));
     }
 
     /// Returns true when visible state changed.
@@ -436,7 +434,6 @@ impl SettingsPreview {
                     cx.notify();
                 });
             }
-            self.refresh_gamesdb_status(cx);
             self.refresh_config(cx);
             self.refresh_cache_sizes(cx);
             self.refresh_runtime_state(cx);
@@ -541,24 +538,6 @@ impl SettingsPreview {
             .cloned()
             .unwrap_or_else(|| key.to_owned())
             .into()
-    }
-
-    fn refresh_gamesdb_status(&mut self, cx: &mut Context<Self>) {
-        live::call(
-            cx,
-            "GET",
-            "/sharp-library/epic/thegamesdb-api-key",
-            None,
-            live::DEFAULT_TIMEOUT,
-            |this, r, cx| {
-                this.gamesdb_configured = r
-                    .as_ref()
-                    .and_then(|r| r.get("configured"))
-                    .and_then(Value::as_bool)
-                    == Some(true);
-                cx.notify();
-            },
-        );
     }
 
     fn refresh_config(&mut self, cx: &mut Context<Self>) {
@@ -740,42 +719,6 @@ impl SettingsPreview {
         );
     }
 
-    fn save_gamesdb_key(&mut self, cx: &mut Context<Self>) {
-        let Some(input) = self.gamesdb_key_input.clone() else {
-            return;
-        };
-        let key = input.read(cx).content.trim().to_owned();
-        if key.is_empty() {
-            toast::error(cx, self.tr("ui.settings.theGamesDbKeyRequired").to_string());
-            return;
-        }
-        let failed = self.tr("ui.settings.theGamesDbSaveFailed").to_string();
-        let saved = self.tr("ui.settings.theGamesDbKeySavedToast").to_string();
-        live::call(
-            cx,
-            "POST",
-            "/sharp-library/epic/thegamesdb-api-key",
-            Some(json!({"key": key})),
-            live::DEFAULT_TIMEOUT,
-            move |this, r, cx| {
-                if !r.as_ref().is_some_and(is_ok) {
-                    toast::error(cx, error_text(r.as_ref()).unwrap_or(failed));
-                    return;
-                }
-                this.gamesdb_configured = r
-                    .as_ref()
-                    .and_then(|r| r.get("configured"))
-                    .and_then(Value::as_bool)
-                    == Some(true);
-                if let Some(input) = &this.gamesdb_key_input {
-                    input.update(cx, |input, cx| input.clear(cx));
-                }
-                toast::success(cx, saved);
-                cx.notify();
-            },
-        );
-    }
-
     fn change_device_name(&mut self, cx: &mut Context<Self>) {
         live::call(
             cx,
@@ -856,6 +799,109 @@ impl SettingsPreview {
                         cx.emit(SettingsPreviewEvent::RefreshLaunchers);
                     },
                 );
+            },
+        );
+    }
+
+    /// Installs Wine Steam without the setup wizard (#863): /steam/install, then /steam/status until it is in.
+    fn install_wine_steam(&mut self, cx: &mut Context<Self>) {
+        if self.steam_installing || self.app.wine_steam_installed {
+            return;
+        }
+        self.steam_installing = true;
+        toast::info(cx, "Installing Wine Steam…");
+        cx.notify();
+        live::call(
+            cx,
+            "POST",
+            "/steam/install",
+            None,
+            live::DEFAULT_TIMEOUT,
+            |this, r, cx| {
+                if r.as_ref().is_some_and(is_ok) {
+                    this.poll_wine_steam_install(std::time::Instant::now(), cx);
+                } else {
+                    this.steam_installing = false;
+                    toast::error(
+                        cx,
+                        error_text(r.as_ref())
+                            .unwrap_or_else(|| "Could not install Wine Steam".into()),
+                    );
+                    cx.notify();
+                }
+            },
+        );
+    }
+
+    fn poll_wine_steam_install(&mut self, started: std::time::Instant, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_secs(2))
+                .await;
+            let _ = this.update(cx, move |_, cx| {
+                live::call(
+                    cx,
+                    "GET",
+                    "/steam/status",
+                    None,
+                    live::DEFAULT_TIMEOUT,
+                    move |this, r, cx| {
+                        let flag = |key: &str| {
+                            r.as_ref().and_then(|r| r.get(key)).and_then(Value::as_bool)
+                                == Some(true)
+                        };
+                        if flag("installed") && !flag("installing") {
+                            this.steam_installing = false;
+                            this.app.wine_steam_installed = true;
+                            toast::success(cx, "Wine Steam is installed");
+                            cx.emit(SettingsPreviewEvent::RefreshLaunchers);
+                            cx.notify();
+                        } else if !flag("installing")
+                            && started.elapsed() > std::time::Duration::from_secs(20)
+                            || started.elapsed() > std::time::Duration::from_secs(900)
+                        {
+                            this.steam_installing = false;
+                            toast::error(cx, "Wine Steam did not finish installing");
+                            cx.notify();
+                        } else {
+                            this.poll_wine_steam_install(started, cx);
+                        }
+                    },
+                );
+            });
+        })
+        .detach();
+    }
+
+    /// Settings > Advanced > Danger Zone's "Delete Wine Steam" (#863): its client goes, its games and saves stay.
+    fn delete_wine_steam(&mut self, cx: &mut Context<Self>) {
+        if self.steam_deleting {
+            return;
+        }
+        self.steam_deleting = true;
+        toast::info(cx, "Deleting Wine Steam…");
+        cx.notify();
+        live::call(
+            cx,
+            "POST",
+            "/launchers/uninstall",
+            Some(json!({"launcher": "steam", "delete_games": false})),
+            std::time::Duration::from_secs(120),
+            |this, r, cx| {
+                this.steam_deleting = false;
+                if r.as_ref().is_some_and(is_ok) {
+                    this.app.wine_steam_installed = false;
+                    this.app.wine_steam_running = false;
+                    toast::success(cx, "Wine Steam is deleted. Its games and saves stay.");
+                } else {
+                    toast::error(
+                        cx,
+                        error_text(r.as_ref())
+                            .unwrap_or_else(|| "Could not delete Wine Steam".into()),
+                    );
+                }
+                cx.emit(SettingsPreviewEvent::RefreshLaunchers);
+                cx.notify();
             },
         );
     }
@@ -1399,7 +1445,7 @@ impl SettingsPreview {
             let failures = cx
                 .background_executor()
                 .spawn(async move {
-                    // Stop every managed Wine session (Steam, Ubisoft, GOG, Epic,
+                    // Stop every managed Wine session (Steam, Ubisoft, GOG, Epic Games,
                     // games) so nothing recreates files in the prefixes.
                     let body = json!({});
                     let _ = live.request(
@@ -1490,20 +1536,13 @@ impl SettingsPreview {
         navigation
     }
 
-    fn credential_control(&self, epic: bool, cx: &mut Context<Self>) -> gpui::Div {
-        let configured = if epic {
-            self.gamesdb_configured
-        } else {
-            self.app
-                .steam_api_key
-                .as_deref()
-                .is_some_and(|k| !k.is_empty())
-        };
-        let input = if epic {
-            self.gamesdb_key_input.clone()
-        } else {
-            self.steam_key_input.clone()
-        };
+    fn credential_control(&self, cx: &mut Context<Self>) -> gpui::Div {
+        let configured = self
+            .app
+            .steam_api_key
+            .as_deref()
+            .is_some_and(|k| !k.is_empty());
+        let input = self.steam_key_input.clone();
         let field = div()
             .min_w_0()
             .flex_1()
@@ -1522,11 +1561,7 @@ impl SettingsPreview {
             Some(input) => field.child(div().w_full().child(input)),
             None => field
                 .text_color(rgba((self.palette.control_text << 8) | 0x99))
-                .child(self.tr(if epic {
-                    "setup.theGamesDbApiPlaceholder"
-                } else {
-                    "ui.settings.apiKey"
-                })),
+                .child(self.tr("ui.settings.apiKey")),
         };
         div()
             .w_full()
@@ -1545,32 +1580,16 @@ impl SettingsPreview {
                     .child(field)
                     .child(
                         self.action_button(
-                            if epic { "epic-save" } else { "steam-save" },
-                            if epic {
-                                self.tr("actions.save")
-                            } else {
-                                format!("{} & Sync", self.tr("actions.save")).into()
-                            },
+                            "steam-save",
+                            format!("{} & Sync", self.tr("actions.save")),
                             true,
                         )
                         .h(px(38.0))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if epic {
-                                this.save_gamesdb_key(cx);
-                            } else {
-                                this.save_api_key(cx);
-                            }
-                        })),
+                        .on_click(cx.listener(|this, _, _, cx| this.save_api_key(cx))),
                     ),
             )
             .child(self.badge(
-                self.tr(if epic {
-                    if configured {
-                        "ui.settings.theGamesDbKeySaved"
-                    } else {
-                        "ui.settings.theGamesDbNoKey"
-                    }
-                } else if configured {
+                self.tr(if configured {
                     "ui.settings.keySaved"
                 } else {
                     "ui.settings.noKey"
@@ -1673,6 +1692,11 @@ impl SettingsPreview {
                     format!("Uninstall {name}").into(),
                 )
             }
+            ConfirmAction::DeleteWineSteam => (
+                "Delete Wine Steam?".into(),
+                "Stop Wine Steam and its games, then delete the Steam client from MetalSharp's Steam prefix? Installed games (steamapps) and saves (userdata) stay, and so does the Rockstar Games Launcher. Install Steam again from Settings > Integrations.".into(),
+                "Delete Wine Steam".into(),
+            ),
             ConfirmAction::SwitchToMac => (
                 "Switch Steam Client".into(),
                 "Stop Wine Steam and start Mac Steam?".into(),
@@ -1761,6 +1785,9 @@ impl SettingsPreview {
                                             ConfirmAction::Uninstall => this.uninstall(cx),
                                             ConfirmAction::UninstallRuntime(variant) => {
                                                 this.uninstall_runtime(variant, cx)
+                                            }
+                                            ConfirmAction::DeleteWineSteam => {
+                                                this.delete_wine_steam(cx)
                                             }
                                             ConfirmAction::SwitchToMac => {
                                                 this.switch_to_mac_steam(cx)
@@ -1866,7 +1893,6 @@ impl SettingsPreview {
         &self,
         title: impl Into<gpui::SharedString>,
         desc: impl IntoElement,
-        epic: bool,
         cx: &mut Context<Self>,
     ) -> gpui::Div {
         div()
@@ -1889,7 +1915,7 @@ impl SettingsPreview {
                     .text_color(rgba((self.palette.control_text << 8) | 0xad))
                     .child(desc),
             )
-            .child(div().mt(px(14.0)).child(self.credential_control(epic, cx)))
+            .child(div().mt(px(14.0)).child(self.credential_control(cx)))
     }
 
     fn card(
@@ -2000,7 +2026,6 @@ impl Render for SettingsPreview {
                 crate::mini_browser::BrowserPurpose::SteamApiKeyHelp,
                 "https://steamcommunity.com/dev/apikey",
             ),
-            false,
             cx,
         );
         let device_label = if app.device_name.is_empty() {
@@ -2026,20 +2051,6 @@ impl Render for SettingsPreview {
                 self.tr("language.label"),
                 "Choose the language used in MetalSharp.",
                 self.language_control(cx),
-            )
-            .border_b_0();
-        let epic_row = self
-            .credential_row(
-                self.tr("ui.settings.theGamesDbApiKey"),
-                self.help_desc(
-                    self.tr("ui.settingsDesc.theGamesDbApiKey"),
-                    "settings-thegamesdb-api-key-link",
-                    "TheGamesDB",
-                    crate::mini_browser::BrowserPurpose::TheGamesDbHelp,
-                    "https://api.thegamesdb.net/key.php",
-                ),
-                true,
-                cx,
             )
             .border_b_0();
         let wine_row = self.row(
@@ -2069,11 +2080,31 @@ impl Render for SettingsPreview {
                     )
                 }),
         );
+        let installing = self.steam_installing;
         let setup_row = self.row(
             "Missing Windows Steam?",
-            "Re-run the setup wizard to install or repair the Steam runtime",
-            self.action_button("run-setup", "Run Setup Wizard", true)
-                .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsPreviewEvent::ReopenSetup))),
+            "Install Wine Steam here, or re-run the setup wizard to install or repair the Steam runtime",
+            div()
+                .flex()
+                .gap(px(8.))
+                .child(
+                    self.action_button(
+                        "install-wine-steam",
+                        if installing {
+                            "Installing…"
+                        } else {
+                            "Install Steam"
+                        },
+                        true,
+                    )
+                    .opacity(if installing { 0.5 } else { 1.0 })
+                    .on_click(cx.listener(|this, _, _, cx| this.install_wine_steam(cx))),
+                )
+                .child(
+                    self.action_button("run-setup", "Run Setup Wizard", false).on_click(
+                        cx.listener(|_, _, _, cx| cx.emit(SettingsPreviewEvent::ReopenSetup)),
+                    ),
+                ),
         );
         let mac_row = self.row(
             self.tr("ui.settings.steamMac"),
@@ -2650,6 +2681,21 @@ impl Render for SettingsPreview {
             )
         })
         .collect();
+        let delete_steam = app.wine_steam_installed.then(|| {
+            self.row(
+                "Delete Wine Steam",
+                "Delete the Windows Steam client from MetalSharp's Steam prefix, keeping its installed games and saves",
+                self.action_button("delete-wine-steam", "Delete Wine Steam", false)
+                    .bg(rgba(crate::page_palette::tca(0xff5c5c1f)))
+                    .border_color(rgba(crate::page_palette::tca(0xff5c5c8c)))
+                    .text_color(rgb(if p.light { 0xa33131 } else { 0xff8585 }))
+                    .opacity(if self.steam_deleting { 0.5 } else { 1.0 })
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        s.confirm = Some(ConfirmAction::DeleteWineSteam);
+                        cx.notify()
+                    })),
+            )
+        });
         let uninstall = self.row(
             self.tr("ui.settings.uninstall"),
             self.tr("ui.settingsDesc.uninstall"),
@@ -2703,14 +2749,6 @@ impl Render for SettingsPreview {
                 self.card(
                     self.tr("settings.steamIntegration"),
                     div().child(steam_row.border_b_0()),
-                    false,
-                ),
-            ),
-            (
-                SettingsSection::EpicAccount,
-                self.card(
-                    self.tr("settings.epicIntegration"),
-                    div().child(epic_row),
                     false,
                 ),
             ),
@@ -2773,6 +2811,7 @@ impl Render for SettingsPreview {
                     div()
                         .child(kill)
                         .children(runtime_uninstalls)
+                        .children(delete_steam)
                         .child(uninstall.border_b_0()),
                     true,
                 ),
@@ -3030,11 +3069,7 @@ mod tests {
             (Category::General, vec![Section::Device, Section::Library]),
             (
                 Category::Integrations,
-                vec![
-                    Section::SteamAccount,
-                    Section::EpicAccount,
-                    Section::SteamRuntime,
-                ],
+                vec![Section::SteamAccount, Section::SteamRuntime],
             ),
             (Category::Storage, vec![Section::Folders, Section::Cache]),
             (Category::Updates, vec![Section::Updates]),
@@ -3056,7 +3091,7 @@ mod tests {
                 assert_eq!(section.category(), category);
             }
         }
-        assert_eq!(seen.len(), 12);
+        assert_eq!(seen.len(), 11);
         assert_eq!(SettingsPreview::new().category, Category::General);
     }
 
@@ -3083,7 +3118,7 @@ mod tests {
                         && key.as_str() != "settings.library_display"
                 })
                 .count();
-            assert_eq!(original_keys, 81);
+            assert_eq!(original_keys, 72);
             assert!(!preview.tr("settings.title").is_empty());
             for category in SettingsCategory::ALL {
                 assert!(preview.locales["en"].contains_key(category.label_key()));

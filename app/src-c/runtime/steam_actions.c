@@ -5841,6 +5841,7 @@ static bool steam_registry_seeded(const char* prefix, bool retina) {
     static const char* const overrides[] = {"\"d3d12\"=\"builtin\"", "\"d3d12core\"=\"builtin\"",
                                             "\"d3d12SDKLayers\"=\"builtin\"", "\"dxcore\"=\"builtin\""};
     static const char* const apps[] = {"steam.exe", "steamwebhelper.exe", "steamwebhelper_real.exe"};
+    static const char* const command_is_ctrl[] = {"\"LeftCommandIsCtrl\"=\"y\"", "\"RightCommandIsCtrl\"=\"y\""};
     const char* retina_line = retina ? "\"RetinaMode\"=\"Y\"" : "\"RetinaMode\"=\"N\"";
     const char* dpi_line = retina ? "\"LogPixels\"=dword:000000c0" : "\"LogPixels\"=dword:00000060";
     char* path = join(prefix, "user.reg");
@@ -5856,6 +5857,13 @@ static bool steam_registry_seeded(const char* prefix, bool retina) {
         snprintf(section, sizeof(section), "Software\\\\Wine\\\\AppDefaults\\\\%s\\\\OpenGL",
                  later_gl_entry_point_apps[i]);
         seeded = ms_steam_user_reg_section_has(text, section, &later_entry_points_line, 1);
+    }
+    /* #863: Command acts as Control in Steam's own windows, so Cmd+C / Cmd+V / Cmd+A copy, paste and select. */
+    for (size_t i = 0; seeded && i < sizeof(apps) / sizeof(apps[0]); i++) {
+        char section[256];
+        snprintf(section, sizeof(section), "Software\\\\Wine\\\\AppDefaults\\\\%s\\\\Mac Driver", apps[i]);
+        seeded = ms_steam_user_reg_section_has(text, section, command_is_ctrl,
+                                               sizeof(command_is_ctrl) / sizeof(command_is_ctrl[0]));
     }
     seeded = seeded && ms_steam_user_reg_section_has(text, "Software\\\\Wine\\\\Mac Driver", &retina_line, 1) &&
              ms_steam_user_reg_section_has(text, "Control Panel\\\\Desktop", &dpi_line, 1);
@@ -5891,6 +5899,14 @@ static void seed_steam_registry(const char* home) {
     fputs("\r\n[HKEY_CURRENT_USER\\Software\\Wine\\AppDefaults\\steamwebhelper_real.exe\\DllOverrides]\r\n", f);
     fputs("\"d3d12\"=\"builtin\"\r\n\"d3d12core\"=\"builtin\"\r\n\"d3d12SDKLayers\"=\"builtin\"\r\n\"dxcore\"="
           "\"builtin\"\r\n",
+          f);
+    /* #863: Cmd+C / Cmd+V in Steam's own windows (Wine reads these per program). */
+    fputs("\r\n[HKEY_CURRENT_USER\\Software\\Wine\\AppDefaults\\steam.exe\\Mac Driver]\r\n"
+          "\"LeftCommandIsCtrl\"=\"y\"\r\n\"RightCommandIsCtrl\"=\"y\"\r\n"
+          "\r\n[HKEY_CURRENT_USER\\Software\\Wine\\AppDefaults\\steamwebhelper.exe\\Mac Driver]\r\n"
+          "\"LeftCommandIsCtrl\"=\"y\"\r\n\"RightCommandIsCtrl\"=\"y\"\r\n"
+          "\r\n[HKEY_CURRENT_USER\\Software\\Wine\\AppDefaults\\steamwebhelper_real.exe\\Mac Driver]\r\n"
+          "\"LeftCommandIsCtrl\"=\"y\"\r\n\"RightCommandIsCtrl\"=\"y\"\r\n",
           f);
     for (size_t i = 0; i < sizeof(later_gl_entry_point_apps) / sizeof(later_gl_entry_point_apps[0]); i++)
         fprintf(f, "\r\n[HKEY_CURRENT_USER\\Software\\Wine\\AppDefaults\\%s\\OpenGL]\r\n%s\r\n",
@@ -7223,7 +7239,7 @@ static char* spawn_direct_game(const char* home, const char* executable, unsigne
     /* The launch's own log (#834): the Mac, the runtime's versions and Wine settings, the summary, Wine's errors and
      * how the game ended. */
     char launch_log[PATH_MAX] = "";
-    if (!ms_launch_log_begin(home, id, pipeline, summary_runtime, launch_log, sizeof(launch_log)))
+    if (!ms_launch_log_begin_named(home, id, executable, pipeline, summary_runtime, launch_log, sizeof(launch_log)))
         launch_log[0] = '\0';
     child = fork();
     if (child < 0) {

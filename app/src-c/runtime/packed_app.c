@@ -7,13 +7,15 @@
 #include "metalsharp_backend/packed_app.h"
 
 #include "metalsharp_backend/battlenet.h"
-#include "metalsharp_backend/epic.h"
+#include "metalsharp_backend/epic_launcher.h"
+#include "metalsharp_backend/gamejolt.h"
 #include "metalsharp_backend/gog.h"
 #include "metalsharp_backend/json.h"
 #include "metalsharp_backend/json_writer.h"
 #include "metalsharp_backend/logs.h"
 #include "metalsharp_backend/process.h"
 #include "metalsharp_backend/rockstar.h"
+#include "metalsharp_backend/sharp.h"
 #include "metalsharp_backend/steam.h"
 #include "metalsharp_backend/steam_actions.h"
 #include "metalsharp_backend/store_launcher.h"
@@ -37,7 +39,7 @@
 #define PACKED_APP_LAUNCHER "tools/metalsharp-game-app"
 #define PACKED_APP_ICON     "AppIcon"
 
-static const char* const KINDS[] = {"steam", "ubisoft", "rockstar", "battlenet", "gog", "epic"};
+static const char* const KINDS[] = {"steam", "ubisoft", "rockstar", "battlenet", "gog", "epic", "gamejolt", "windows"};
 
 static char* error_json(const char* message) {
     ms_json_writer w;
@@ -868,6 +870,42 @@ static char* json_object_2(const char* key1, const char* value1, const char* key
     return ms_json_writer_take(&w);
 }
 
+/* {"id","exePath","engine"} for a Game Jolt game in the library, or NULL when the library has no such game. */
+static char* gamejolt_launch_body(const char* home, const char* id) {
+    char* text = ms_gamejolt_json(home);
+    ms_json* json = text ? ms_json_parse(text, strlen(text), NULL, 0) : NULL;
+    const ms_json* games = json ? ms_json_object_get(json, "games") : NULL;
+    char* body = NULL;
+    for (size_t i = 0; games && i < ms_json_array_length(games) && !body; i++) {
+        const ms_json* game = ms_json_array_get(games, i);
+        char *game_id = NULL, *exe = NULL, *engine = NULL;
+        bool native = false;
+        if (ms_json_as_string(ms_json_object_get(game, "id"), &game_id) && !strcmp(game_id, id) &&
+            ms_json_as_string(ms_json_object_get(game, "exe_path"), &exe)) {
+            ms_json_writer w;
+            (void)ms_json_as_bool(ms_json_object_get(game, "native"), &native);
+            if (!native)
+                (void)ms_json_as_string(ms_json_object_get(game, "engine"), &engine);
+            ms_json_writer_init(&w);
+            ms_json_writer_object_begin(&w);
+            ms_json_writer_key(&w, "id");
+            ms_json_writer_string(&w, id);
+            ms_json_writer_key(&w, "exePath");
+            ms_json_writer_string(&w, exe);
+            ms_json_writer_key(&w, "engine");
+            ms_json_writer_string(&w, native ? "native" : engine && engine[0] ? engine : "auto");
+            ms_json_writer_object_end(&w);
+            body = ms_json_writer_take(&w);
+        }
+        free(game_id);
+        free(exe);
+        free(engine);
+    }
+    ms_json_free(json);
+    free(text);
+    return body;
+}
+
 bool ms_packed_app_plan_for(const char* home, const char* kind, const char* id, ms_packed_app_plan* plan) {
     game_ref ref;
     memset(plan, 0, sizeof(*plan));
@@ -910,11 +948,30 @@ bool ms_packed_app_plan_for(const char* home, const char* kind, const char* id, 
         free(engine);
         plan->stop_route = "/sharp-library/gog/stop";
         plan->stop_body = json_object_2("productId", id, NULL, NULL, 0);
+    } else if (!strcmp(kind, "gamejolt")) {
+        /* The library's executable and engine for the game, as the library's Play sends them. */
+        plan->launch_route = "/gamejolt/launch";
+        plan->launch_body = gamejolt_launch_body(home, id);
+        if (!plan->launch_body) /* no longer in the library: its launch fails with Game Jolt's own error */
+            plan->launch_body = json_object_2("id", id, NULL, NULL, 0);
+        plan->stop_route = "/gamejolt/stop";
+        plan->stop_body = json_object_2("id", id, NULL, NULL, 0);
+    } else if (!strcmp(kind, "windows")) {
+        plan->launch_route = "/sharp-library/launch";
+        plan->launch_body = json_object_2("id", id, NULL, NULL, 0);
+        plan->stop_route = "/sharp-library/stop";
+        plan->stop_body = json_object_2("id", id, NULL, NULL, 0);
     } else {
-        plan->launch_route = "/sharp-library/epic/play";
-        plan->launch_body = json_object_2("appName", id, NULL, NULL, 0);
-        plan->stop_route = "/sharp-library/epic/stop";
-        plan->stop_body = json_object_2("appName", id, NULL, NULL, 0);
+        /* epic: a game of the Epic Games Launcher, by its AppName, which it starts. */
+        char* pipeline;
+        plan->appid = ms_epic_launcher_appid(id);
+        pipeline = saved_store_pipeline(home, "epiclauncher", plan->appid);
+        plan->launch_route = "/epiclauncher/launch-game";
+        plan->launch_body = json_object_2("epiclauncher_id", id, "pipeline", pipeline, plan->appid);
+        free(pipeline);
+        plan->stop_route = "/kill";
+        plan->stop_body = json_object_2(NULL, NULL, NULL, NULL, plan->appid);
+        plan->launcher_stop_route = "/epiclauncher/stop";
     }
     if (!plan->launch_body || !plan->stop_body) {
         ms_packed_app_plan_free(plan);
@@ -958,13 +1015,19 @@ static char* call_route(const char* home, const char* route, const char* body, i
     else if (!strcmp(route, "/sharp-library/gog/play") || !strcmp(route, "/sharp-library/gog/stop")) {
         result = ms_gog_action_json(home, strrchr(route, '/') + 1, (const unsigned char*)body, length);
         code = result_ok(result) ? 200 : 500;
-    } else if (!strcmp(route, "/sharp-library/epic/play")) {
-        result = ms_epic_launch_json(home, (const unsigned char*)body, length);
+    } else if (!strcmp(route, "/epiclauncher/launch-game"))
+        result = ms_epic_launcher_launch_game_json(home, body, length, &code);
+    else if (!strcmp(route, "/gamejolt/launch")) {
+        result = ms_gamejolt_launch_json(home, (const unsigned char*)body, length);
         code = result_ok(result) ? 200 : 500;
-    } else if (!strcmp(route, "/sharp-library/epic/stop")) {
-        result = ms_epic_stop_json(home, (const unsigned char*)body, length);
+    } else if (!strcmp(route, "/gamejolt/stop"))
+        result = ms_gamejolt_stop_json((const unsigned char*)body, length, &code);
+    else if (!strcmp(route, "/sharp-library/launch")) {
+        result = ms_sharp_action_json(home, (const unsigned char*)body, length, "launch");
         code = result_ok(result) ? 200 : 500;
-    } else if (!strcmp(route, "/kill"))
+    } else if (!strcmp(route, "/sharp-library/stop"))
+        result = ms_sharp_stop_json((const unsigned char*)body, length, &code);
+    else if (!strcmp(route, "/kill"))
         result = ms_process_kill_json(home, body, length, &code);
     else if (!strcmp(route, "/steam/stop"))
         result = ms_steam_stop_json(home, &code);
@@ -974,6 +1037,8 @@ static char* call_route(const char* home, const char* route, const char* body, i
         result = ms_rockstar_stop_json(home, &code);
     else if (!strcmp(route, "/battlenet/stop"))
         result = ms_battlenet_stop_json(home, &code);
+    else if (!strcmp(route, "/epiclauncher/stop"))
+        result = ms_epic_launcher_stop_json(home, &code);
     if (!result) {
         code = 500;
         result = error_json("Out of memory");
@@ -1019,15 +1084,15 @@ static bool appid_running(const char* home, unsigned appid) {
     return running;
 }
 
-static bool epic_running(const char* home, const char* app_name) {
-    char* text = ms_epic_running_json(home);
+/* Whether a {"running":[{"id":...}]} reply (Game Jolt's, the Sharp Library's) lists id. */
+static bool id_listed(char* text, const char* id) {
     ms_json* json = text ? ms_json_parse(text, strlen(text), NULL, 0) : NULL;
     const ms_json* list = json ? ms_json_object_get(json, "running") : NULL;
     bool running = false;
     for (size_t i = 0; list && i < ms_json_array_length(list) && !running; i++) {
-        char* name = NULL;
-        running = ms_json_as_string(ms_json_array_get(list, i), &name) && !strcmp(name, app_name);
-        free(name);
+        char* entry = NULL;
+        running = ms_json_as_string(ms_json_object_get(ms_json_array_get(list, i), "id"), &entry) && !strcmp(entry, id);
+        free(entry);
     }
     ms_json_free(json);
     free(text);
@@ -1044,8 +1109,9 @@ char* ms_packed_app_running_json(const char* home, const char* query, const char
     if (!ms_packed_app_plan_for(home, ref.kind, ref.id, &plan))
         return fail(status, 500, "Out of memory");
     running = !strcmp(ref.kind, "gog")    ? ms_gog_game_running(home, ref.id)
-              : !strcmp(ref.kind, "epic") ? epic_running(home, ref.id)
-                                          : appid_running(home, plan.appid);
+              : !strcmp(ref.kind, "gamejolt") ? id_listed(ms_gamejolt_running_json(), ref.id)
+              : !strcmp(ref.kind, "windows")  ? id_listed(ms_sharp_running_json(), ref.id)
+                                              : appid_running(home, plan.appid);
     ms_packed_app_plan_free(&plan);
     if (status)
         *status = 200;

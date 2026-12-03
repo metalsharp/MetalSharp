@@ -65,6 +65,14 @@ assert v["windowMode"] == "windowed"
 assert v["gameResolution"] == "1920x1080"
 '
 
+# Epic Games: its routes are reachable (they once sat inside other routes' handlers).
+epic_status=$(curl --silent --fail --unix-socket "$sock" "http://localhost/epiclauncher/status")
+printf '%s' "$epic_status" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] is True and v["installed"] is False and v["state"] == "not_installed"'
+epic_library=$(curl --silent --fail --unix-socket "$sock" "http://localhost/epiclauncher/library")
+printf '%s' "$epic_library" | python3 -c 'import json, sys; assert json.load(sys.stdin)["ok"] is True'
+epic_pipeline=$(curl --silent --request POST --data '{}' --unix-socket "$sock" "http://localhost/epiclauncher/save-pipeline")
+printf '%s' "$epic_pipeline" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] is False and v["error"] != "not found"'
+
 progress=$(curl --silent --fail --unix-socket "$sock" "http://localhost/update/progress")
 printf '%s' "$progress" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["status"] == "idle" and v["percent"] == 0'
 migration_check=$(curl --silent --fail --unix-socket "$sock" "http://localhost/update/migrate/check")
@@ -144,28 +152,8 @@ sharp_library=$(curl --silent --fail --unix-socket "$sock" "http://localhost/sha
 printf '%s' "$sharp_library" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and len(v["apps"]) == 1'
 launcher_status_code=$(curl --silent --output /dev/null --write-out '%{http_code}' --unix-socket "$sock" "http://localhost/sharp-library/launchers/status")
 test "$launcher_status_code" = "404"
-epic_status=$(curl --silent --fail --unix-socket "$sock" "http://localhost/sharp-library/epic/status")
-printf '%s' "$epic_status" | python3 -c 'import json, os, sys; v=json.load(sys.stdin); assert v["ok"] and not v["toolAvailable"] and not v["authenticated"] and v["toolVersion"] == "0.21.0" and v["configPath"] == os.environ["METALSHARP_HOME"] + "/epic/legendary"'
-thegamesdb_key_status=$(curl --silent --fail --unix-socket "$sock" "http://localhost/sharp-library/epic/thegamesdb-api-key")
-printf '%s' "$thegamesdb_key_status" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and not v["configured"]'
-thegamesdb_key_save=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"key":"smoke-api-key"}' --unix-socket "$sock" "http://localhost/sharp-library/epic/thegamesdb-api-key")
-printf '%s' "$thegamesdb_key_save" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["configured"]'
-thegamesdb_key_status=$(curl --silent --fail --unix-socket "$sock" "http://localhost/sharp-library/epic/thegamesdb-api-key")
-printf '%s' "$thegamesdb_key_status" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["configured"]'
-epic_auth_invalid=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"code":"short"}' --unix-socket "$sock" "http://localhost/sharp-library/epic/auth")
-printf '%s' "$epic_auth_invalid" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert not v["ok"] and "authorization code" in v["error"]'
-epic_progress_invalid=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"appName":"../../escape"}' --unix-socket "$sock" "http://localhost/sharp-library/epic/progress")
-printf '%s' "$epic_progress_invalid" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert not v["ok"] and v["error"] == "invalid Epic app name"'
-epic_cancel_idle=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"appName":"SmokeEpic"}' --unix-socket "$sock" "http://localhost/sharp-library/epic/cancel")
-printf '%s' "$epic_cancel_idle" | python3 -c 'import json, sys; assert json.load(sys.stdin)["ok"]'
-epic_initialize_invalid=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"appName":"SmokeEpic","pipeline":"unknown","mouseMode":"no-recenter"}' --unix-socket "$sock" "http://localhost/sharp-library/epic/initialize")
-printf '%s' "$epic_initialize_invalid" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert not v["ok"] and "pipeline" in v["error"]'
-epic_stop_all=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{}' --unix-socket "$sock" "http://localhost/sharp-library/epic/stop-all")
-printf '%s' "$epic_stop_all" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["stopped"] == 0'
 library_locations=$(curl --silent --fail --unix-socket "$sock" "http://localhost/library-locations")
 printf '%s' "$library_locations" | python3 -c 'import json, os, sys; v=json.load(sys.stdin); assert v["ok"] and v["volumes"][0]["id"] == "internal" and v["volumes"][0]["root"] == os.environ["HOME"] + "/Games" and all(v["locations"][k] is None for k in ("ubisoft", "battlenet", "rockstar", "gog", "epic"))'
-epic_needs_location=$(curl --silent --request POST --header 'Content-Type: application/json' --data '{"appName":"SmokeEpic"}' --write-out '\n%{http_code}' --unix-socket "$sock" "http://localhost/sharp-library/epic/install")
-printf '%s' "$epic_needs_location" | python3 -c 'import json, sys; body, code = sys.stdin.read().rsplit("\n", 1); v=json.loads(body); assert code == "409" and not v["ok"] and v["needs_location"] and v["error"] == "Choose where Epic games go first"'
 library_bad=$(curl --silent --output /dev/null --write-out '%{http_code}' --request POST --header 'Content-Type: application/json' --data '{"launcher":"gog","volume":"/Volumes/Not Connected"}' --unix-socket "$sock" "http://localhost/library-locations/set")
 [ "$library_bad" = "400" ] || { echo "library-locations/set with an unknown drive returned $library_bad"; exit 1; }
 library_set=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"launcher":"gog","volume":"internal"}' --unix-socket "$sock" "http://localhost/library-locations/set")
