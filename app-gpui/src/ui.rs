@@ -2079,17 +2079,32 @@ impl MetalSharpApp {
             .gap(px(layout.scaled(10.0)))
             .px(px(layout.page_padding))
             .child(
+                // The sidebar toggle and the page's launcher button. While the sidebar is open they fit over it,
+                // ending where its items end, whatever the page's button says, so the sidebar's edge never runs
+                // through the button and the search starts past the edge on every page.
                 div()
                     .flex()
                     .flex_none()
+                    .min_w_0()
                     .items_center()
                     .gap(px(layout.scaled(10.0)))
+                    .when(sidebar_width > 0.5, |lead| {
+                        let fit =
+                            (sidebar_full - layout.page_padding - layout.scaled(10.0)).max(0.0);
+                        // the slide shrinks the floor, not the cap: the cluster never squeezes as it closes
+                        lead.min_w(px((sidebar_width
+                            - layout.page_padding
+                            - layout.scaled(10.0))
+                        .clamp(0.0, fit)))
+                            .max_w(px(fit))
+                    })
                     .text_size(px(layout.scaled(15.0)))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(crate::page_palette::tc(0xe9edf7)))
                     // the sidebar toggle sits in the corner on its own: no logo or name before it
                     .child(
                         plain_icon("library-sidebar-toggle")
+                            .flex_none()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.close_library_menus();
                                 this.toggle_sidebar(cx);
@@ -2099,16 +2114,17 @@ impl MetalSharpApp {
                                 layout.scaled(19.0),
                                 0xffffff,
                             )),
-                    ),
+                    )
+                    .children(self.render_launcher_group(
+                        layout,
+                        steam_menu,
+                        // The button's label follows the window, not the sidebar width (which slides and used to
+                        // feed back into this measurement).
+                        f32::from(viewport.width) >= 980.0,
+                        sidebar_width > 0.5,
+                        cx,
+                    )),
             )
-            .children(self.render_launcher_group(
-                layout,
-                steam_menu,
-                // The button's label follows the window, not the sidebar width (which slides and used to
-                // feed back into this measurement).
-                f32::from(viewport.width) >= 980.0,
-                cx,
-            ))
             .child(if show_search {
                 div()
                     .flex_1()
@@ -2720,6 +2736,8 @@ impl MetalSharpApp {
         layout: LibraryLayout,
         steam_menu: Option<gpui::Deferred>,
         show_label: bool,
+        // over the open sidebar: the group fills what the header gives it, and a long label is cut short
+        fill_header: bool,
         cx: &mut Context<Self>,
     ) -> Option<gpui::Div> {
         let (action, label, icon, busy) = self.page_launcher(cx)?;
@@ -2732,6 +2750,8 @@ impl MetalSharpApp {
                 .relative()
                 .flex()
                 .flex_none()
+                .min_w_0()
+                .when(fill_header, |group| group.flex_1())
                 .when(glass, |group| {
                     group.rounded_full().border_1().border_color(border).child(
                         crate::liquid_glass::mark(
@@ -2745,6 +2765,8 @@ impl MetalSharpApp {
                     div()
                         .id("library-launcher-button")
                         .h(px(layout.control_height))
+                        .min_w_0()
+                        .when(fill_header, |d| d.flex_1().justify_center())
                         .flex()
                         .items_center()
                         .gap(px(layout.scaled(8.0)))
@@ -2769,12 +2791,13 @@ impl MetalSharpApp {
                                 this.run_launcher_action(action, cx);
                             }
                         }))
-                        .child(control_icon(icon, layout.scaled(17.0), 0xffffff))
-                        .children(show_label.then_some(label)),
+                        .child(control_icon(icon, layout.scaled(17.0), 0xffffff).flex_none())
+                        .children(show_label.then(|| div().min_w_0().truncate().child(label))),
                 )
                 .children(is_steam.then(|| {
                     div()
                         .id("library-steam-options-toggle")
+                        .flex_none()
                         .h(px(layout.control_height))
                         .w(px(layout.control_height))
                         .flex()
@@ -4240,7 +4263,7 @@ impl MetalSharpApp {
                     .border_color(chrome_rim)
                     .child(crate::liquid_glass::mark(
                         "library-shelf",
-                        crate::liquid_glass::Glass::Panel,
+                        crate::liquid_glass::Glass::Shelf,
                         0.0,
                     ))
             })

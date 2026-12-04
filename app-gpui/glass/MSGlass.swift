@@ -43,6 +43,9 @@ private enum Kind: Int32 {
     case sheet = 4
     /// the sidebar: regular glass in the page's color, not the accent's, so the theme's color doesn't wash into it
     case sidebar = 5
+    /// the library's card shelf: a panel that fades out over the last fifth of the transparency, so at 100 % the
+    /// cards sit on the art itself, with no frost or white cast of the glass behind them
+    case shelf = 6
 }
 
 @MainActor
@@ -111,6 +114,14 @@ private final class Host {
                 glass.style = style(for: kind)
             }
         }
+        for (id, view) in regions where kinds[id] == .shelf {
+            view.alphaValue = shelfAlpha()
+        }
+    }
+
+    /// The shelf's opacity: whole up to 80 % transparency, then fading to nothing at 100 %.
+    func shelfAlpha() -> CGFloat {
+        min(1, max(0, (1 - clarity) / 0.2))
     }
 
     /// Panels go from regular glass to clear, lightly blurred glass past the middle of the transparency; the
@@ -120,7 +131,7 @@ private final class Host {
     func style(for kind: Kind) -> NSGlassEffectView.Style {
         switch kind {
         case .selected: return .clear
-        case .panel, .control: return clarity >= 0.5 ? .clear : .regular
+        case .panel, .shelf, .control: return clarity >= 0.5 ? .clear : .regular
         default: return .regular
         }
     }
@@ -196,7 +207,7 @@ private final class Host {
     func tint(for kind: Kind) -> NSColor? {
         let thin = 1 - 0.75 * clarity
         switch kind {
-        case .panel: return color(accent, alpha: (dark ? 0.14 : 0.24) * thin, towardWhite: 0.25)
+        case .panel, .shelf: return color(accent, alpha: (dark ? 0.14 : 0.24) * thin, towardWhite: 0.25)
         case .control: return color(accent, alpha: (dark ? 0.42 : 0.50) * thin, towardWhite: 0.20)
         case .primary: return NSColor(white: 1.0, alpha: 0.80)
         case .selected: return color(glowColor, alpha: 0.50)
@@ -258,6 +269,9 @@ private final class Host {
             view = makeGlass(kind: kind, radius: radius, tint: tint(for: kind))
             regions[id] = view
             kinds[id] = kind
+            if kind == .shelf {
+                view.alphaValue = shelfAlpha()
+            }
             if kind == .sheet {
                 sheets.insert(ObjectIdentifier(view))
                 container.addSubview(view)
