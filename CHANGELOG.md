@@ -1,9 +1,12 @@
 # Changelog
 
-## Unreleased
+## v1.9.0 — 2026-12-04
+
+MetalSharp 1.9.0 runs on [MetalSharp Wine 12.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v12.0) on both runtimes. The Epic Games page now runs the Epic Games Launcher instead of Legendary, and installs games to any drive. On the FEX runtime, an Easy Anti-Cheat game the launcher starts runs on the Linux engine, signed in. Direct3D 12 games hitch less: Mullion's shader converter is on LLVM 23 and its performance switches are on by default. Phantom Blade Zero no longer stalls on its loading screen, and a full-screen game fills the display below the notch.
 
 ### Changed
 
+- **MetalSharp Wine 11.12 → 12.0** — both builds carry and download [MetalSharp Wine 12.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v12.0) (`MS_WINE_RELEASE_VERSION`, and Release CI's `METALSHARP_WINE_TAG`). On both runtimes: Mullion `6336fc32` moves its shader converter to LLVM 23 and turns its performance switches on by default (in Phantom Blade Zero the p99 frame time fell from 82 ms to 36 ms), a full-screen game fills the display below the notch (#820), WineMetalGL 4.5.0, and GTA Vice City on DXVK gets past its black screen (#866). On the FEX runtime: Phantom Blade Zero no longer stalls on its loading screen, SteamVR games run on MetalVR's own SteamVR driver, and the Epic Games Launcher hands an EAC game to the Linux engine, which the Epic Games page's **EAC** switch needs.
 - **Epic Games runs on the Epic Games Launcher** — the Epic Games page now installs and runs the Windows Epic Games Launcher (**Install Epic Games** / **Run Epic Games**) instead of the Legendary client. Like Steam, the x86_64 and Arm64 FEX runtimes create and share one prefix (`prefix-epiclauncher`). **Install Epic Games** asks which drive games go on, maps it as `Y:` and makes it the launcher's default install folder, so games can install to an external drive. On the Arm64 FEX build, a game's **EAC** switch runs the game itself on the Linux engine. The launcher stays on Wine, signed in, and MetalSharp Wine hands the game it starts, with the launcher's sign-in, to the engine, from wherever it is installed. This needs a MetalSharp Wine that does the handoff. With an older one, MetalSharp says so instead of starting the game without its anti-cheat.
 
 ### Fixed
