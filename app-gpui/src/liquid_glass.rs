@@ -21,6 +21,9 @@ pub enum Glass {
     /// The sidebar: regular glass tinted with the page's own color, not the accent, so the theme's color doesn't
     /// wash into it. Glass Transparency thins its tint, but it keeps its blur.
     Sidebar = 5,
+    /// The library's card shelf: a panel that fades out over the last fifth of Glass Transparency, so at 100 % the
+    /// cards sit on the art with no frost or white cast behind them.
+    Shelf = 6,
 }
 
 #[cfg(target_os = "macos")]

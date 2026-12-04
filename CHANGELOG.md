@@ -6,6 +6,11 @@
 
 - **Epic Games runs on the Epic Games Launcher** — the Epic Games page now installs and runs the Windows Epic Games Launcher (**Install Epic Games** / **Run Epic Games**) instead of the Legendary client. Like Steam, the x86_64 and Arm64 FEX runtimes create and share one prefix (`prefix-epiclauncher`). **Install Epic Games** asks which drive games go on, maps it as `Y:` and makes it the launcher's default install folder, so games can install to an external drive. On the Arm64 FEX build, a game's **EAC** switch runs the game itself on the Linux engine. The launcher stays on Wine, signed in, and MetalSharp Wine hands the game it starts, with the launcher's sign-in, to the engine, from wherever it is installed. This needs a MetalSharp Wine that does the handoff. With an older one, MetalSharp says so instead of starting the game without its anti-cheat.
 
+### Fixed
+
+- **Liquid Glass: the library shelf is clear at 100 % transparency** — at Glass Transparency 100 the card shelf still had a frosted, white-tinted pane behind the cards. The shelf's glass now fades out over the last fifth of the slider, so at 100 the cards sit directly on the art. Other panels are unchanged.
+- **The header's launcher button fits the open sidebar** — with the sidebar open, the sidebar's edge could run through the launcher button (Start Steam and its options, or another store's button), depending on the page. The sidebar toggle and the launcher button now end where the sidebar's items end on every page, a long label is shortened, and the search field starts past the sidebar.
+
 ### Removed
 
 - **Legendary and TheGamesDB** — the Legendary-based Epic library (sign-in, sync, per-game bottles and the `/sharp-library/epic/*` routes) and the TheGamesDB artwork key it used are gone. Uninstalling Epic Games also removes what the Legendary page left in `~/.metalsharp`.
