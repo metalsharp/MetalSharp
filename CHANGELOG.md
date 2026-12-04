@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v1.9.0 — 2026-12-04
+
+MetalSharp 1.9.0 runs on [MetalSharp Wine 12.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v12.0) on both runtimes. The Epic Games page now runs the Epic Games Launcher instead of Legendary, and installs games to any drive. On the FEX runtime, an Easy Anti-Cheat game the launcher starts runs on the Linux engine, signed in. Direct3D 12 games hitch less: Mullion's shader converter is on LLVM 23 and its performance switches are on by default. Phantom Blade Zero no longer stalls on its loading screen, and a full-screen game fills the display below the notch.
 
 ### Changed
 
