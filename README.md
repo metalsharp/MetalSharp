@@ -40,8 +40,8 @@ Homebrew installs the x86_64 build (`Arm64.dmg`). For the FEX build, download `A
 
 MetalSharp 1.9.0 ships two different runtimes, both [MetalSharp Wine 12.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v12.0) and both using the same graphics engines; 
 
-- X86_64 Wine 11.22 under Rosetta 2, for MacOS 15+
-- Arm64/Arm64EC/Linux Wine 11.22 with FEX, for MacOS 26.4+
+- X86_64 Wine 12.0 under Rosetta 2, for MacOS 15+
+- Arm64/Arm64EC/Linux Wine 12.0 with FEX, for MacOS 26.4+
 
 Download your preferred DMG, and run it. Move MetalSharp into the applications folder, and launch it. Setup sets up everything you need, and you should install Steam from here to create your main prefix, or 'bottle'. That's it! Optionally, you can switch between both builds, and run games under both versions. 
 
