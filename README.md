@@ -24,6 +24,20 @@
 
 ## Quick start: 
 
+Install with [Homebrew](https://brew.sh):
+
+```bash
+brew install --cask metalsharp/tap/metalsharp
+```
+
+Or install a specific version (1.0.0 and newer):
+
+```bash
+brew install --cask metalsharp/tap/metalsharp@1.9.0
+```
+
+Homebrew installs the x86_64 build (`Arm64.dmg`). For the FEX build, download `Arm64-FEX.dmg` from [Releases](https://github.com/metalsharp/MetalSharp/releases/latest).
+
 MetalSharp 1.9.0 ships two different runtimes, both [MetalSharp Wine 12.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v12.0) and both using the same graphics engines; 
 
 - X86_64 Wine 11.22 under Rosetta 2, for MacOS 15+
