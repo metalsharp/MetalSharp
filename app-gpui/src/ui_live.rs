@@ -216,6 +216,8 @@ pub(super) struct GameTuning {
     pub low_priority: bool,
     /// "default" (Settings' Retina), "on" or "off": a game in a bottle of its own
     pub retina: String,
+    /// "default" (the display's own shape), "16:9", "16:10", "4:3" or "21:9" (metalsharp/MetalSharp#820)
+    pub aspect_ratio: String,
     /// "winemetalgl" or "zink" (SharpGL_Switch)
     pub opengl_renderer: String,
     /// "moltenvk" or "kosmickrisp" (SharpVK_Switch)
@@ -249,6 +251,7 @@ impl GameTuning {
             cpu_cores: value.get("cpuCores").and_then(Value::as_u64).unwrap_or(0) as u32,
             low_priority: value.get("lowPriority").and_then(Value::as_bool) == Some(true),
             retina: or_default(text("retina"), "default"),
+            aspect_ratio: or_default(text("aspectRatio"), "default"),
             opengl_renderer: or_default(text("openglRenderer"), "winemetalgl"),
             vulkan_renderer: or_default(text("vulkanRenderer"), "moltenvk"),
             eac: value.get("eac").and_then(Value::as_bool) == Some(true),

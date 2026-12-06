@@ -10,6 +10,7 @@
 #include "metalsharp_backend/wine_runtime.h"
 
 #include <ctype.h>
+#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -69,9 +70,101 @@ void ms_game_tuning_free(ms_game_tuning* tuning) {
 }
 
 bool ms_game_tuning_is_default(const ms_game_tuning* tuning) {
-    return !tuning || (!tuning->env_count && (!tuning->dll_overrides || !tuning->dll_overrides[0]) &&
-                       !tuning->windows_version[0] && !tuning->cpu_cores && !tuning->low_priority &&
-                       tuning->retina < 0 && !tuning->zink && !tuning->kosmickrisp && !tuning->eac);
+    return !tuning ||
+           (!tuning->env_count && (!tuning->dll_overrides || !tuning->dll_overrides[0]) &&
+            !tuning->windows_version[0] && !tuning->cpu_cores && !tuning->low_priority && tuning->retina < 0 &&
+            !tuning->zink && !tuning->kosmickrisp && !tuning->eac && !tuning->aspect_ratio[0]);
+}
+
+static const char* const aspect_ratios[] = {"16:9", "16:10", "4:3", "21:9"};
+
+bool ms_game_tuning_valid_aspect_ratio(const char* ratio) {
+    if (!ratio || !ratio[0] || !strcmp(ratio, "default"))
+        return true;
+    for (size_t i = 0; i < sizeof(aspect_ratios) / sizeof(aspect_ratios[0]); i++)
+        if (!strcmp(ratio, aspect_ratios[i]))
+            return true;
+    return false;
+}
+
+bool ms_game_tuning_aspect_desktop(const char* ratio, unsigned width, unsigned height, char* out, size_t out_size) {
+    unsigned long long across = 0, down = 0, w, h;
+    if (!ratio || !ratio[0] || !strcmp(ratio, "default") || !ms_game_tuning_valid_aspect_ratio(ratio) || !width ||
+        !height || !out || sscanf(ratio, "%llu:%llu", &across, &down) != 2 || !across || !down)
+        return false;
+    if ((unsigned long long)width * down >= (unsigned long long)height * across) {
+        h = height;
+        w = h * across / down;
+    } else {
+        w = width;
+        h = w * down / across;
+    }
+    w &= ~1ull;
+    h &= ~1ull;
+    if (w < 320 || h < 200 || (width - w <= 2 && height - h <= 2))
+        return false;
+    return (size_t)snprintf(out, out_size, "%llux%llu", w, h) < out_size;
+}
+
+/* The main display's size in the pixels Wine shows a program: its points, or with Retina its own pixels. From
+ * CoreGraphics, opened here so the backend links no framework. */
+static bool main_display_size(bool retina, unsigned* width, unsigned* height) {
+    void* graphics = dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", RTLD_LAZY | RTLD_LOCAL);
+    uint32_t (*main_display)(void) = NULL;
+    void* (*copy_mode)(uint32_t) = NULL;
+    size_t (*mode_width)(void*) = NULL;
+    size_t (*mode_height)(void*) = NULL;
+    void (*release_mode)(void*) = NULL;
+    void* mode;
+/* dlsym's pointer as a function pointer, which ISO C does not convert to directly */
+#define LOAD_SYMBOL(variable, name)                                                                                    \
+    do {                                                                                                               \
+        void* symbol = graphics ? dlsym(graphics, name) : NULL;                                                        \
+        memcpy(&(variable), &symbol, sizeof(variable));                                                                \
+    } while (0)
+    LOAD_SYMBOL(main_display, "CGMainDisplayID");
+    LOAD_SYMBOL(copy_mode, "CGDisplayCopyDisplayMode");
+    LOAD_SYMBOL(mode_width, retina ? "CGDisplayModeGetPixelWidth" : "CGDisplayModeGetWidth");
+    LOAD_SYMBOL(mode_height, retina ? "CGDisplayModeGetPixelHeight" : "CGDisplayModeGetHeight");
+    LOAD_SYMBOL(release_mode, "CGDisplayModeRelease");
+#undef LOAD_SYMBOL
+    if (!main_display || !copy_mode || !mode_width || !mode_height || !release_mode ||
+        !(mode = copy_mode(main_display())))
+        return false;
+    *width = (unsigned)mode_width(mode);
+    *height = (unsigned)mode_height(mode);
+    release_mode(mode);
+    return *width && *height;
+}
+
+/* Whether the installed MetalSharp Wine can start a program in a virtual desktop of any size that covers the screen:
+ * its win32u reads WINE_DESKTOP_SIZE (and its Mac driver WINEMAC_DESKTOP_FRAME=fullscreen, added with it). An
+ * earlier Wine would show the game in a titled window the screen's size. */
+static bool wine_covers_screen_with_desktop(const char* home) {
+    static const char needle[] = "WINE_DESKTOP_SIZE";
+    char path[PATH_MAX];
+    bool found = false;
+    FILE* file;
+    snprintf(path, sizeof(path), "%s/runtime/wine/lib/wine/%s-unix/win32u.so", home,
+             ms_wine_is_fex() ? "aarch64" : "x86_64");
+    if (!(file = fopen(path, "rb")))
+        return false;
+    {
+        char block[65536 + sizeof(needle)];
+        size_t kept = 0, got;
+        while (!found && (got = fread(block + kept, 1, 65536, file)) > 0) {
+            size_t length = kept + got;
+            for (size_t i = 0; i + sizeof(needle) - 1 <= length; i++)
+                if (block[i] == needle[0] && !memcmp(block + i, needle, sizeof(needle) - 1)) {
+                    found = true;
+                    break;
+                }
+            kept = length < sizeof(needle) - 1 ? length : sizeof(needle) - 1;
+            memmove(block, block + length - kept, kept);
+        }
+    }
+    fclose(file);
+    return found;
 }
 
 static bool valid_component(const char* value) {
@@ -619,6 +712,13 @@ bool ms_game_tuning_load(const char* home, const char* provider, const char* id,
         free(retina);
     }
     {
+        char* ratio = NULL;
+        if (ms_json_as_string(ms_json_object_get(root, "aspectRatio"), &ratio) &&
+            ms_game_tuning_valid_aspect_ratio(ratio) && strcmp(ratio, "default"))
+            snprintf(tuning->aspect_ratio, sizeof(tuning->aspect_ratio), "%s", ratio);
+        free(ratio);
+    }
+    {
         char* renderer = NULL;
         if (ms_json_as_string(ms_json_object_get(root, "openglRenderer"), &renderer))
             tuning->zink = !strcmp(renderer, "zink");
@@ -666,6 +766,8 @@ bool ms_game_tuning_save(const char* home, const char* provider, const char* id,
     ms_json_writer_bool(&writer, tuning->low_priority);
     ms_json_writer_key(&writer, "retina");
     ms_json_writer_string(&writer, tuning->retina > 0 ? "on" : tuning->retina == 0 ? "off" : "default");
+    ms_json_writer_key(&writer, "aspectRatio");
+    ms_json_writer_string(&writer, tuning->aspect_ratio[0] ? tuning->aspect_ratio : "default");
     ms_json_writer_key(&writer, "openglRenderer");
     ms_json_writer_string(&writer, tuning->zink ? "zink" : "winemetalgl");
     ms_json_writer_key(&writer, "vulkanRenderer");
@@ -1280,6 +1382,20 @@ void ms_game_tuning_apply_child(const char* home, const char* provider, const ch
             setenv("LINUXHOST_STEAM_PREFIX", steam_prefix, 1);
         }
     }
+    /* The game's aspect ratio: the launch wrapper starts it in a virtual desktop of this size that covers the screen
+     * (ms_steam_wine_launch_wrapper_path). The size is in the pixels Wine shows the game, which Retina doubles. */
+    unsetenv("METALSHARP_GAME_ASPECT_DESKTOP");
+    if (tuning.aspect_ratio[0]) {
+        unsigned width = 0, height = 0;
+        char desktop[32];
+        bool retina = tuning.retina >= 0 ? tuning.retina > 0 : ms_config_retina_enabled(home);
+        if (!wine_covers_screen_with_desktop(home))
+            ms_log_event(home, "Game settings: the aspect ratio needs a newer MetalSharp Wine; the game starts "
+                               "without it");
+        else if (main_display_size(retina, &width, &height) &&
+                 ms_game_tuning_aspect_desktop(tuning.aspect_ratio, width, height, desktop, sizeof(desktop)))
+            setenv("METALSHARP_GAME_ASPECT_DESKTOP", desktop, 1);
+    }
     if (tuning.zink)
         setenv("SharpGL_Switch", "1", 1);
     if (tuning.kosmickrisp)
@@ -1363,6 +1479,8 @@ static char* tuning_json(const char* provider, const char* id, const ms_game_tun
     ms_json_writer_bool(&writer, tuning->low_priority);
     ms_json_writer_key(&writer, "retina");
     ms_json_writer_string(&writer, tuning->retina > 0 ? "on" : tuning->retina == 0 ? "off" : "default");
+    ms_json_writer_key(&writer, "aspectRatio");
+    ms_json_writer_string(&writer, tuning->aspect_ratio[0] ? tuning->aspect_ratio : "default");
     ms_json_writer_key(&writer, "openglRenderer");
     ms_json_writer_string(&writer, tuning->zink ? "zink" : "winemetalgl");
     ms_json_writer_key(&writer, "vulkanRenderer");
@@ -1589,6 +1707,19 @@ char* ms_game_tuning_save_json(const char* home, const char* body, size_t length
         }
         tuning.retina = retina && !strcmp(retina, "on") ? 1 : retina && !strcmp(retina, "off") ? 0 : -1;
         free(retina);
+    }
+    if ((value = ms_json_object_get(request, "aspectRatio"))) {
+        char* ratio = NULL;
+        if (ms_json_type_of(value) != MS_JSON_NULL &&
+            (!ms_json_as_string(value, &ratio) || !ms_game_tuning_valid_aspect_ratio(ratio))) {
+            free(ratio);
+            out = error_json("aspectRatio must be \"default\", \"16:9\", \"16:10\", \"4:3\" or \"21:9\"");
+            goto done;
+        }
+        tuning.aspect_ratio[0] = '\0';
+        if (ratio && strcmp(ratio, "default"))
+            snprintf(tuning.aspect_ratio, sizeof(tuning.aspect_ratio), "%s", ratio);
+        free(ratio);
     }
     if ((value = ms_json_object_get(request, "openglRenderer"))) {
         char* renderer = NULL;

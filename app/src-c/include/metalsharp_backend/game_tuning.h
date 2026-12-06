@@ -20,6 +20,10 @@
  *   only where MetalSharp starts the game's process itself.
  * - low_priority: the game runs at a lower scheduling priority (nice 10), set
  *   where MetalSharp starts it and on its process once it is seen running.
+ * - aspect_ratio: the game's screen has this shape, letterboxed on the Mac's
+ *   (metalsharp/MetalSharp#820); only where MetalSharp starts the game's
+ *   process itself, on a MetalSharp Wine that can cover the screen with a
+ *   virtual desktop.
  */
 #define MS_GAME_TUNING_MAX_ENV  64
 #define MS_GAME_TUNING_MAX_DLLS 64
@@ -36,6 +40,9 @@ typedef struct {
                            not running in, and a Steam game's restarts Wine Steam for it */
     bool zink;          /* OpenGL through Zink (SharpGL_Switch=1) instead of WineMetalGL */
     bool kosmickrisp;   /* Vulkan through KosmicKrisp (SharpVK_Switch=1) instead of MoltenVK; macOS 26 or later */
+    char aspect_ratio[8]; /* "" for the screen's own; "16:9", "16:10", "4:3" or "21:9": the game starts in a Wine
+                             virtual desktop of that shape, as large as fits the main screen and centered on it in black
+                             (WINEMAC_DESKTOP_FRAME=fullscreen, WINE_DESKTOP_SIZE). Not in Windowed display mode */
     bool eac;           /* Easy Anti-Cheat: the game starts on MetalSharp Wine's Linux engine (wine -linuxhost), where
                            EAC's Linux support runs it; a Steam game under the Steam bridge, on the Steam client that
                            is already running. The FEX runtime with a Linux engine only */
@@ -79,6 +86,11 @@ char* ms_game_tuning_registry_text(const char* executable_name, const char* dll_
  * set, and the low-priority watch on its executable. */
 void ms_game_tuning_prepare_launch(const char* home, const char* provider, const char* id, const char* prefix,
                                    const char* game_dir, const char* executable);
+/* "" (or "default"), "16:9", "16:10", "4:3", "21:9". */
+bool ms_game_tuning_valid_aspect_ratio(const char* ratio);
+/* The largest even-sized desktop of the ratio's shape inside a screen of width x height pixels, as "WxH"; false
+ * when the ratio is none or the screen already has that shape (within two pixels), so the game needs no desktop. */
+bool ms_game_tuning_aspect_desktop(const char* ratio, unsigned width, unsigned height, char* out, size_t out_size);
 /* The Retina a launch of the game wants: its own, or else Settings > Graphics'. */
 bool ms_game_tuning_retina_wanted(const char* home, const char* provider, const char* id);
 /* Whether Wine is running in the prefix with the other Retina: it keeps the one it started with until it stops. */

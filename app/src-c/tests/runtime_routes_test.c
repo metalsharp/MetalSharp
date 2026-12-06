@@ -3117,6 +3117,41 @@ int main(int argc, char** argv) {
         args = read_bounded_file(wine_log);
         assert(args && !strstr(args, "explorer\n") && strstr(args, "Windowed Game.exe\n"));
         free(args);
+        /* A game held to an aspect ratio (issue 820) starts in a desktop of that size that covers the screen,
+         * unless it is windowed or has a resolution of its own. */
+        assert(setenv("METALSHARP_GAME_ASPECT_DESKTOP", "1728x972", 1) == 0);
+        for (int pass = 0; pass < 3; pass++) {
+            if (pass == 0)
+                unsetenv("METALSHARP_GAME_RESOLUTION");
+            else if (pass == 1)
+                assert(setenv("METALSHARP_GAME_WINDOW_MODE", "windowed", 1) == 0);
+            else
+                assert(setenv("METALSHARP_GAME_WINDOW_MODE", "default", 1) == 0 &&
+                       setenv("METALSHARP_GAME_RESOLUTION", "1920x1080", 1) == 0);
+            fixture(home, "fake-wine",
+                    "#!/bin/sh\nprintf '%s\\n' \"$@\" \"frame=${WINEMAC_DESKTOP_FRAME-}\" "
+                    "\"size=${WINE_DESKTOP_SIZE-}\" > \"$METALSHARP_TEST_WINE_LOG\"\n");
+            assert(chmod(fake_wine, 0700) == 0);
+            wrapper_child = fork();
+            assert(wrapper_child >= 0);
+            if (wrapper_child == 0) {
+                execl(wrapper, wrapper, game_exe, (char*)NULL);
+                _exit(127);
+            }
+            assert(waitpid(wrapper_child, &wrapper_status, 0) == wrapper_child);
+            assert(WIFEXITED(wrapper_status) && WEXITSTATUS(wrapper_status) == 0);
+            args = read_bounded_file(wine_log);
+            assert(args && strstr(args, "Windowed Game.exe\n"));
+            if (pass == 0)
+                assert(strstr(args, "explorer\n/desktop=MetalSharpAspect,1728x972\n") &&
+                       strstr(args, "frame=fullscreen\n") && strstr(args, "size=1728x972\n"));
+            else
+                assert(!strstr(args, "MetalSharpAspect") && strstr(args, "frame=\n") && strstr(args, "size=\n") &&
+                       strstr(args, pass == 1 ? "/desktop=MetalSharp\n" : "/desktop=MetalSharp,1920x1080\n"));
+            free(args);
+        }
+        unsetenv("METALSHARP_GAME_ASPECT_DESKTOP");
+        assert(setenv("METALSHARP_GAME_WINDOW_MODE", "fullscreen", 1) == 0);
         /* A wrapper an earlier MetalSharp wrote is replaced with this one's, so a game's window mode and
          * resolution still reach it (issue 811); before, it was refused and they were dropped until a reinstall. */
         fixture(home, "cache/metalsharp-wine-game-launcher", "#!/bin/sh\nexec \"$METALSHARP_WINE_BINARY\" \"$@\"\n");

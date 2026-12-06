@@ -1304,6 +1304,36 @@ impl MetalSharpApp {
                 narrow,
             ));
         }
+        // A game held to an aspect ratio starts in a Wine desktop of that shape that covers the screen in black
+        // (metalsharp/MetalSharp#820), where MetalSharp starts the game's process itself.
+        if self.tunable(game)
+            && matches!(
+                game.page(),
+                LibraryPage::Steam | LibraryPage::Gog | LibraryPage::WindowsPrograms
+            )
+        {
+            let tuning = &self.live.tuning;
+            rows.push(p.setting_row(
+                t!("Aspect ratio"),
+                t!("Holds the game to this screen shape, full screen with black bars. Try 16:9 when a game is cut \
+                 off or misplaced on a MacBook display. Not used in Windowed mode or with a resolution set."),
+                self.choices(
+                    "game-setting-aspect-ratio",
+                    &[
+                        (tn!("Default"), "default"),
+                        ("16:9", "16:9"),
+                        ("16:10", "16:10"),
+                        ("4:3", "4:3"),
+                        ("21:9", "21:9"),
+                    ],
+                    &tuning.aspect_ratio,
+                    tuning.loaded && !tuning.busy,
+                    cx,
+                    |this, value, cx| this.save_game_tuning(json!({"aspectRatio": value}), None, cx),
+                ),
+                narrow,
+            ));
+        }
         let hidden = self.live.hidden_games.contains(&game.hide_key());
         let target = game.clone();
         rows.push(p.setting_row(
