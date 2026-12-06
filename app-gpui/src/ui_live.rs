@@ -184,6 +184,8 @@ pub(super) struct LiveState {
     pub play_history: HashMap<String, i64>,
     /// Each library page's own card order (app ids, by `LibraryPage::storage_id`), set by moving cards.
     pub card_order: HashMap<String, Vec<u64>>,
+    /// Games hidden from their pages (`LibGame::hide_key`), from Game Settings > Presentation.
+    pub hidden_games: HashSet<String>,
     watch_in_flight: bool,
     health_started: bool,
     steamapps_signature: Option<Vec<(String, u64)>>,
@@ -434,6 +436,7 @@ impl Default for LiveState {
             steamcmd_polling: false,
             play_history: HashMap::new(),
             card_order: HashMap::new(),
+            hidden_games: HashSet::new(),
             watch_in_flight: false,
             health_started: false,
             steamapps_signature: None,
@@ -600,6 +603,16 @@ impl MetalSharpApp {
                 })
                 .collect();
         }
+        if let Some(hidden) = value.get("hiddenGames").and_then(Value::as_array) {
+            self.live.hidden_games = hidden
+                .iter()
+                .filter_map(|key| key.as_str().map(str::to_owned))
+                .collect();
+        }
+        self.show_hidden_games = value
+            .get("showHiddenGames")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         self.sidebar_open = value
             .get("sidebarOpen")
             .and_then(Value::as_bool)
@@ -622,9 +635,13 @@ impl MetalSharpApp {
 
     pub(super) fn save_ui_state(&self, cx: &App) {
         let Some(live) = Live::get(cx) else { return };
+        let mut hidden_games: Vec<&String> = self.live.hidden_games.iter().collect();
+        hidden_games.sort();
         let state = json!({
             "playHistory": self.live.play_history,
             "cardOrder": self.live.card_order,
+            "hiddenGames": hidden_games,
+            "showHiddenGames": self.show_hidden_games,
             "theme": self.theme.storage_id(),
             "language": self.selected_language,
             "developerMode": self.developer_mode,
@@ -1515,6 +1532,72 @@ impl MetalSharpApp {
         .detach();
     }
 
+    /// Whether the game is hidden from its pages now: hidden in its settings, and Settings is not showing hidden games.
+    pub(super) fn is_hidden(&self, game: &LibGame) -> bool {
+        !self.show_hidden_games && self.live.hidden_games.contains(&game.hide_key())
+    }
+
+    /// Game Settings > Presentation > Hide from library.
+    pub(super) fn set_game_hidden(&mut self, game: &LibGame, hidden: bool, cx: &mut Context<Self>) {
+        let key = game.hide_key();
+        let changed = if hidden {
+            self.live.hidden_games.insert(key)
+        } else {
+            self.live.hidden_games.remove(&key)
+        };
+        if !changed {
+            return;
+        }
+        self.save_ui_state(cx);
+        if hidden && !self.show_hidden_games {
+            // it leaves the page, and its settings with it
+            self.game_settings_open = false;
+            toast::success(
+                cx,
+                format!(
+                    "{} is hidden. Settings > Library shows hidden games.",
+                    game.name
+                ),
+            );
+        }
+        self.apply_hidden_games(cx);
+    }
+
+    /// Settings > Library > Show hidden games.
+    pub(super) fn set_show_hidden_games(&mut self, show: bool, cx: &mut Context<Self>) {
+        self.show_hidden_games = show;
+        self.save_ui_state(cx);
+        self.apply_hidden_games(cx);
+    }
+
+    /// The pages without the hidden games: the app's own lists and the Sharp Library's collections.
+    pub(super) fn apply_hidden_games(&mut self, cx: &mut Context<Self>) {
+        self.sync_sharp_hidden(cx);
+        self.rebuild_display_games(cx);
+        cx.notify();
+    }
+
+    /// The Sharp Library's collections leave out the hidden games.
+    pub(super) fn sync_sharp_hidden(&mut self, cx: &mut Context<Self>) {
+        let hidden: HashSet<u64> = if self.show_hidden_games {
+            HashSet::new()
+        } else {
+            self.live
+                .hidden_games
+                .iter()
+                .filter_map(|key| key.rsplit(':').next()?.parse().ok())
+                .collect()
+        };
+        if let Some(sharp) = self.sharp_preview.clone() {
+            sharp.update(cx, |sharp, cx| {
+                if sharp.hidden != hidden {
+                    sharp.hidden = hidden;
+                    cx.notify();
+                }
+            });
+        }
+    }
+
     /// Recompute the displayed (installed, ordered) list and its artwork.
     pub(super) fn rebuild_display_games(&mut self, cx: &mut Context<Self>) {
         let page = self.page;
@@ -1523,7 +1606,7 @@ impl MetalSharpApp {
             .library
             .iter()
             .chain(&self.live.deck_games)
-            .filter(|game| game.on_page(page))
+            .filter(|game| game.on_page(page) && !self.is_hidden(game))
             .cloned()
             .collect();
         let games = library_model::apply_card_order(

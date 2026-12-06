@@ -105,6 +105,7 @@ impl MetalSharpApp {
             .library
             .iter()
             .filter(|g| !g.installed && g.page() == LibraryPage::Steam && g.appid != 0)
+            .filter(|g| !self.is_hidden(g))
             .filter(|g| query.is_empty() || g.name.to_lowercase().contains(&query))
             .cloned()
             .collect();

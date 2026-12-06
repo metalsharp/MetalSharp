@@ -1287,6 +1287,17 @@ impl MetalSharpApp {
                 narrow,
             ));
         }
+        let hidden = self.live.hidden_games.contains(&game.hide_key());
+        let target = game.clone();
+        rows.push(p.setting_row(
+            "Hide from library",
+            "Takes this game off its store page. Settings > Library > Show hidden games lists hidden games again.",
+            p.switch("game-setting-hidden", hidden)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.set_game_hidden(&target, !hidden, cx)
+                })),
+            narrow,
+        ));
         rows
     }
 

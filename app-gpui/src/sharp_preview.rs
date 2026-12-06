@@ -235,6 +235,8 @@ pub struct SharpPreview {
     live: Option<sharp_live::SharpLive>,
     /// Sources the picker offers; the app's sidebar page decides them.
     sources: &'static [SharpSource],
+    /// Games hidden from their pages (`library_model::external_appid`s), which the collections leave out.
+    pub hidden: std::collections::HashSet<u64>,
 }
 impl SharpPreview {
     pub fn new() -> Self {
@@ -246,6 +248,7 @@ impl SharpPreview {
             focus: None,
             live: None,
             sources: &SharpSource::ALL,
+            hidden: Default::default(),
         }
     }
     /// Show one sidebar page's source: "gog", "gamejolt" (its own page since #822), or "installers"

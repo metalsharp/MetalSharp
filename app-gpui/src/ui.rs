@@ -792,6 +792,8 @@ pub struct MetalSharpApp {
     copy: SetupCopy,
     developer_mode: bool,
     low_performance: bool,
+    /// Settings > Library: games hidden in their settings are listed again
+    show_hidden_games: bool,
     /// How many cards the shelf showed when last laid out (LibraryLayout::dock_slots)
     dock_slots: usize,
     /// Liquid Glass, Settings > General (macOS 26 and later; off in Low Performance Mode)
@@ -874,6 +876,7 @@ impl MetalSharpApp {
             copy,
             developer_mode: false,
             low_performance: false,
+            show_hidden_games: false,
             dock_slots: DOCK_VISIBLE_CARDS,
             liquid_glass: true,
             glass_transparency: 0,
@@ -1823,6 +1826,7 @@ impl MetalSharpApp {
             })
             .detach();
             self.sharp_preview = Some(sharp);
+            self.sync_sharp_hidden(cx);
             self.sync_sharp_source(cx);
         }
         if let Some(sharp) = &self.sharp_preview {
@@ -4801,6 +4805,7 @@ impl MetalSharpApp {
                         this.low_performance = *value;
                         this.save_ui_state(cx);
                     }
+                    E::ShowHiddenGames(value) => this.set_show_hidden_games(*value, cx),
                     E::LiquidGlass(value) => {
                         this.liquid_glass = *value;
                         this.save_ui_state(cx);
@@ -4868,6 +4873,8 @@ impl MetalSharpApp {
             update_message: self.live.update_message.clone(),
             developer_mode: self.developer_mode,
             low_performance: self.low_performance,
+            show_hidden_games: self.show_hidden_games,
+            hidden_games: self.live.hidden_games.len(),
             liquid_glass: self.liquid_glass,
             liquid_glass_available: game_settings_impl::macos_major() >= 26,
             glass_transparency: self.glass_transparency,
@@ -5423,6 +5430,7 @@ impl MetalSharpApp {
             .library
             .iter()
             .filter(|g| !g.installed && g.page() == LibraryPage::Steam && g.appid != 0)
+            .filter(|g| !self.is_hidden(g))
             .count();
         let tab = |id: &'static str, label: String, selected: bool| {
             div()
@@ -7206,6 +7214,19 @@ mod tests {
         for (action, label, expected) in cases {
             assert_eq!(header_launcher_label(action, label), expected);
         }
+    }
+
+    // A game hidden in its settings leaves its page, until Settings shows hidden games
+    #[test]
+    fn a_hidden_game_is_left_out_until_hidden_games_are_shown() {
+        let mut app = MetalSharpApp::new();
+        let game = app.games[0].clone();
+        assert!(!app.is_hidden(&game));
+        app.live.hidden_games.insert(game.hide_key());
+        assert!(app.is_hidden(&game));
+        assert!(!app.is_hidden(&app.games[1]));
+        app.show_hidden_games = true;
+        assert!(!app.is_hidden(&game));
     }
 
     // Game Settings > Advanced draws Report a problem and the Mullion switches, in a test window (TestPlatform: no

@@ -300,6 +300,10 @@ impl LibGame {
     pub fn key(&self) -> (LibraryPage, u64) {
         (self.page(), self.appid)
     }
+    /// The game's name in the saved list of hidden games: its page and id.
+    pub fn hide_key(&self) -> String {
+        format!("{}:{}", self.page().storage_id(), self.appid)
+    }
     /// The sidebar page this game is listed on. Steam copies of games that
     /// run through Ubisoft Connect or the Rockstar launcher stay on Steam.
     /// A Steam copy of a Rockstar Games title: listed on the Rockstar page too, where it
@@ -935,6 +939,18 @@ mod tests {
             steam.save_executable_request("/x").0,
             "/steam/save-executable"
         );
+    }
+
+    #[test]
+    fn a_hidden_games_key_is_its_page_and_id() {
+        assert_eq!(game(json!({"appid": 400})).hide_key(), "steam:400");
+        let gog = game(json!({"appid": 9, "installed": true, "source": "gog"}));
+        assert_eq!(
+            gog.hide_key(),
+            format!("{}:9", LibraryPage::Gog.storage_id())
+        );
+        // the Sharp Library's collections leave a game out by the id after the page
+        assert_eq!(gog.hide_key().rsplit(':').next(), Some("9"));
     }
 
     #[test]

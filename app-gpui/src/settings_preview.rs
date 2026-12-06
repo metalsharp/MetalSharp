@@ -57,6 +57,7 @@ pub enum SettingsPreviewEvent {
     RefreshLaunchers,
     DeveloperMode(bool),
     LowPerformance(bool),
+    ShowHiddenGames(bool),
     /// Library Layout: true for Grid, false for Steam Deck
     LibraryLayout(bool),
     WindowSize(WindowSize),
@@ -84,6 +85,9 @@ pub struct AppState {
     pub update_message: String,
     pub developer_mode: bool,
     pub low_performance: bool,
+    /// Games hidden in their settings are listed again, and how many are hidden
+    pub show_hidden_games: bool,
+    pub hidden_games: usize,
     /// Liquid Glass, and whether this Mac has it (macOS 26 and later)
     pub liquid_glass: bool,
     pub liquid_glass_available: bool,
@@ -2272,6 +2276,24 @@ impl Render for SettingsPreview {
                     }),
                 ),
         );
+        let hidden_row = self.row(
+            "Show hidden games",
+            match app.hidden_games {
+                0 => "Games hidden in Game Settings > Presentation are listed again. None are hidden."
+                    .to_string(),
+                1 => "Games hidden in Game Settings > Presentation are listed again. 1 game is hidden."
+                    .to_string(),
+                count => format!(
+                    "Games hidden in Game Settings > Presentation are listed again. {count} games are hidden."
+                ),
+            },
+            self.toggle("show-hidden-games", app.show_hidden_games, cx, |s, cx| {
+                let next = !s.app.show_hidden_games;
+                s.app.show_hidden_games = next;
+                cx.emit(SettingsPreviewEvent::ShowHiddenGames(next));
+                cx.notify();
+            }),
+        );
         let glass_row = self.row(
             "Liquid Glass",
             if app.liquid_glass_available {
@@ -2738,6 +2760,7 @@ impl Render for SettingsPreview {
                         .child(library_layout)
                         .child(window_size)
                         .child(perf)
+                        .child(hidden_row)
                         .child(glass_row)
                         .children(transparency_row)
                         .child(retina.border_b_0()),

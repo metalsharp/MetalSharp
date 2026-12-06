@@ -602,6 +602,12 @@ impl SharpPreview {
                 }
                 for app in live.apps.clone() {
                     let id = s(&app, "id").to_owned();
+                    if self
+                        .hidden
+                        .contains(&crate::library_model::external_appid("windows", &id))
+                    {
+                        continue;
+                    }
                     let running = live.sharp_running.contains_key(&id);
                     let engine = super::sharp_live::app_engine(&app);
                     let size = app
@@ -808,6 +814,12 @@ impl SharpPreview {
                 }
                 for game in live.gog_games.clone() {
                     let id = s(&game, "productId").to_owned();
+                    if self
+                        .hidden
+                        .contains(&crate::library_model::external_appid("gog", &id))
+                    {
+                        continue;
+                    }
                     let running = b(&game, "running");
                     let installed = b(&game, "installed");
                     let downloading = s(&game, "status") == "downloading";
@@ -931,6 +943,12 @@ impl SharpPreview {
                 }
                 for game in live.gj_games.clone() {
                     let id = s(&game, "id").to_owned();
+                    if self
+                        .hidden
+                        .contains(&crate::library_model::external_appid("gamejolt", &id))
+                    {
+                        continue;
+                    }
                     let running = live.gj_running.contains_key(&id);
                     let native = b(&game, "native");
                     let title = self.name_title(true, &id, s(&game, "name"), cx);
