@@ -792,7 +792,7 @@ pub struct MetalSharpApp {
     copy: SetupCopy,
     developer_mode: bool,
     low_performance: bool,
-    /// Settings > Library: games hidden in their settings are listed again
+    /// Settings > General: games hidden in their settings are listed again
     show_hidden_games: bool,
     /// How many cards the shelf showed when last laid out (LibraryLayout::dock_slots)
     dock_slots: usize,

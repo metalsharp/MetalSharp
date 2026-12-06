@@ -1270,10 +1270,10 @@ impl MetalSharpApp {
             rows.push(p.setting_row(
                 "High resolution (Retina)",
                 if game.page() == LibraryPage::Steam {
-                    "The game at the display's full resolution. Default follows Settings > Graphics. Wine Steam \
+                    "The game at the display's full resolution. Default follows Settings > General. Wine Steam \
                      restarts for a game whose setting is not the one it is running with."
                 } else {
-                    "The game at the display's full resolution. Default follows Settings > Graphics. A launcher \
+                    "The game at the display's full resolution. Default follows Settings > General. A launcher \
                      that is already running keeps the one it started with."
                 },
                 self.choices(
@@ -1291,7 +1291,7 @@ impl MetalSharpApp {
         let target = game.clone();
         rows.push(p.setting_row(
             "Hide from library",
-            "Takes this game off its store page. Settings > Library > Show hidden games lists hidden games again.",
+            "Takes this game off its store page. Settings > General > Show hidden games lists hidden games again.",
             p.switch("game-setting-hidden", hidden)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.set_game_hidden(&target, !hidden, cx)

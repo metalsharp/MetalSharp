@@ -1555,7 +1555,7 @@ impl MetalSharpApp {
             toast::success(
                 cx,
                 format!(
-                    "{} is hidden. Settings > Library shows hidden games.",
+                    "{} is hidden. Settings > General shows hidden games.",
                     game.name
                 ),
             );
@@ -1563,7 +1563,7 @@ impl MetalSharpApp {
         self.apply_hidden_games(cx);
     }
 
-    /// Settings > Library > Show hidden games.
+    /// Settings > General > Show hidden games.
     pub(super) fn set_show_hidden_games(&mut self, show: bool, cx: &mut Context<Self>) {
         self.show_hidden_games = show;
         self.save_ui_state(cx);
