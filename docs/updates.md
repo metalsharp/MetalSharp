@@ -1,62 +1,129 @@
 # Updates
+**Updated:** 2026-12-06
 
-MetalSharp updates itself with [Sparkle](https://sparkle-project.org) 2.9.6. MetalSharp draws the update in its own sheet; Sparkle downloads, checks, installs and relaunches. A release carries a `.delta` patch from each of its last two Sparkle releases, so an update downloads only what changed.
+How MetalSharp updates itself, and how a release produces the update files. Building and releasing are covered in [Development](development.md).
 
-## How an update runs
+## Overview
 
-1. **Finding it.** The backend's `/update/check` compares the latest GitHub release with this build. That drives the update sheet: the release notes, the choice of builds, switching builds. This part hasn't changed.
-2. **Installing a newer version of the running build** (`ui_live.rs` `begin_update_download`, `sparkle.rs`, `app-gpui/sparkle/MSSparkleBridge.m`):
-   - Sparkle reads the build's appcast (`SUFeedURL`): `appcast.xml` for x86_64, `appcast-fex.xml` for FEX, both from `releases/latest/download/`.
-   - It downloads the `.delta` made from the version that is running. If there isn't one, it downloads the full `.zip`.
-   - It checks the download's EdDSA signature (`SUPublicEDKey`, `tools/sparkle/public-key.txt`) before extracting it. It checks the code signature against this app's.
-   - When the update is ready, MetalSharp does what `update.sh` did before replacing the app: it stops Steam and Wine (`/steam/stop`), writes `~/.metalsharp/.post-update-migration` for the new version's first launch, and stops the backend.
-   - Sparkle then installs. MetalSharp quits, and Sparkle's installer replaces `MetalSharp.app` and relaunches it. The relaunched app runs the post-update migration as before (the runtime refresh, `APP_UPDATE`).
-   - `MSSparkleBridge.m` is a Sparkle user driver that never shows Sparkle's windows. `sparkle::state()` is what the sheet draws: phase, version, bytes, extraction, error.
-3. **Everything else uses the release's DMG and `update.sh`, as before:**
-   - switching between the x86_64 and FEX builds (Sparkle only installs newer versions);
-   - a release whose appcast has nothing newer (releases before Sparkle);
-   - builds without Sparkle: development builds, or `METALSHARP_SPARKLE=0` when packaging.
+MetalSharp has two update paths. It draws both in its own update sheet.
 
-Sparkle never checks on its own (`SUEnableAutomaticChecks` is false), and it never sends a system profile. MetalSharp decides when to look.
+| Path | Used for | Installs |
+|---|---|---|
+| [Sparkle](https://sparkle-project.org) 2.9.6 | A newer version of the build that is running | The release's `.delta`, else its full `.zip` |
+| DMG and `app/updater/update.sh` | Switching between the x86_64 build and the Arm64 FEX build; a release whose appcast has nothing newer; apps packaged without Sparkle | The release's DMG |
 
-## Building
+- The backend's `GET /update/check` compares the latest GitHub release with the running build. The update sheet (release notes, choice of build, build switch) is driven by it.
+- Sparkle never checks on its own (`SUEnableAutomaticChecks` is false) and never sends a system profile. MetalSharp decides when to look.
 
-- `tools/sparkle/fetch-sparkle.sh` downloads Sparkle 2.9.6 (checksum-pinned) into `build/sparkle/2.9.6`. That gives `Sparkle.framework` plus `BinaryDelta`, `sign_update` and `generate_keys`.
-- `app-gpui/package-local-preview.sh` (through `package-app.sh`) does the rest:
+## Sparkle update
+
+Code: `begin_update_download` in `app-gpui/src/ui_live.rs`, `app-gpui/src/sparkle.rs`, `app-gpui/sparkle/MSSparkleBridge.m`.
+
+1. Sparkle reads the build's appcast (`SUFeedURL`).
+2. It downloads the `.delta` made from the running version, or the full `.zip` when there is none.
+3. It checks the download's EdDSA signature (`SUPublicEDKey`) before extracting it, and the update's code signature against the running app's.
+4. When the update is ready, MetalSharp stops Steam and Wine (`POST /steam/stop`), writes `~/.metalsharp/.post-update-migration` for the new version's first launch, and stops the backend.
+5. Sparkle installs: MetalSharp quits, Sparkle's installer replaces `MetalSharp.app` and relaunches it.
+6. The relaunched app runs the post-update migration.
+
+- `MSSparkleBridge.m` is a Sparkle user driver that never shows Sparkle's own windows.
+- `sparkle::state()` is what the sheet draws: phase, version, bytes expected and received, extraction progress, error.
+- If Sparkle reports nothing newer in the feed, MetalSharp falls back to the DMG update.
+
+| Build | Appcast | Feed URL |
+|---|---|---|
+| x86_64 build | `appcast.xml` | `https://github.com/metalsharp/MetalSharp/releases/latest/download/appcast.xml` |
+| Arm64 FEX build | `appcast-fex.xml` | `https://github.com/metalsharp/MetalSharp/releases/latest/download/appcast-fex.xml` |
+
+## DMG update
+
+Code: `app/src-c/runtime/updater.c`, `app-gpui/src/updater_bridge.rs`, `app/updater/update.sh`.
+
+1. The backend downloads the release's DMG (`POST /update/start`, `GET /update/progress`).
+2. The app starts `update.sh` detached and reads its progress from `update_install_status.json` in the MetalSharp home.
+3. `update.sh` checks the DMG, replaces the app and relaunches it.
+
+`update.sh` accepts a DMG only when:
+
+- it is named `MetalSharp-<version>-arm64.dmg` (x86_64 build) or `MetalSharp-<version>-arm64-FEX.dmg` (Arm64 FEX build);
+- the app inside has bundle id `com.metalsharp.app` and passes `codesign --verify --deep --strict`;
+- that app is signed by the same Developer ID team as the installed app.
+
+An ad-hoc signed release cannot be installed through the updater. `update.sh` installs a newer version, or the other build at the same version (a build switch).
+
+## Package with Sparkle
+
+```bash
+tools/sparkle/fetch-sparkle.sh
+```
+
+- Downloads Sparkle 2.9.6 (checksum-pinned) into `build/sparkle/2.9.6` and prints that path. It holds `Sparkle.framework` and `bin/` (`BinaryDelta`, `sign_update`, `generate_keys`, `generate_appcast`).
+- `app-gpui/package-app.sh` calls it for you. Through `package-local-preview.sh` it then:
   - builds with the `sparkle` cargo feature;
   - copies `Sparkle.framework` into `Contents/Frameworks`;
-  - writes the Sparkle keys into `Info.plist`;
-  - signs Sparkle inside-out as Sparkle documents: `Installer.xpc`, then `Downloader.xpc` (keeping its own entitlements), `Autoupdate`, `Updater.app`, and the framework. None of them gets MetalSharp's entitlements.
-- `package-app.sh`, the release identity that Release CI and the DMG builds use, turns Sparkle on. `METALSHARP_SPARKLE=0` packages without it. The side-by-side preview (`package-local-preview.sh` on its own) leaves it off unless `METALSHARP_SPARKLE=1`, so a preview never follows the release feed.
-- `app-gpui/build.rs` compiles `MSSparkleBridge.m` and links the framework, only with the `sparkle` feature. Without the feature (`cargo test`, development builds) nothing is linked, and `sparkle::available()` is false.
+  - writes `SUFeedURL`, `SUPublicEDKey` and the other Sparkle keys into `Info.plist`;
+  - signs Sparkle inside-out: `Installer.xpc`, `Downloader.xpc` (keeping its own entitlements), `Autoupdate`, `Updater.app`, then the framework. None of them gets MetalSharp's entitlements.
+- `app-gpui/build.rs` compiles `MSSparkleBridge.m` and links the framework only with the `sparkle` feature. Without it (`cargo test`, `cargo run`), nothing is linked and `sparkle::available()` is false.
 
-## Releasing
+| Variable | Default | Meaning |
+|---|---|---|
+| `METALSHARP_SPARKLE` | `1` in `package-app.sh`, `0` in `package-local-preview.sh` | `1` packages with Sparkle |
+| `METALSHARP_SPARKLE_FEED_URL` | The build's feed URL above | Overrides `SUFeedURL` |
+| `SPARKLE_DIR` | `build/sparkle/2.9.6` | Where `fetch-sparkle.sh` unpacks Sparkle |
+| `SPARKLE_FRAMEWORK_DIR` | `build/sparkle/2.9.6` | Folder holding `Sparkle.framework`, read by `build.rs` |
 
-Release CI (`.github/workflows/release.yml`), for each build, after the app is packaged and signed and before its DMG is made:
+`package-local-preview.sh` and `package-local-testing-app.sh` leave Sparkle off by default, so those builds never follow the release feed.
 
-1. **`sparkle_release.py notarize`:** notarizes the app itself and staples its ticket. Sparkle installs the app, not the DMG. The DMG is then made from the stapled app and notarized as before.
-2. **`sparkle_release.py publish`:**
-   - `MetalSharp-X.Y.Z-arm64[-FEX].zip`: the full update.
-   - `MetalSharp-X.Y.Z-arm64[-FEX]-from<old>.delta`: one from each of the last two releases that published this build's `.zip`. Each delta is applied to a copy of that release's app, which must come out byte-identical to the new app and pass `codesign --verify --deep --strict`. If not, the release stops.
-   - The build's appcast, with one item: this version, its archive and its deltas, each signed with `SPARKLE_ED_PRIVATE_KEY`.
+## Release files
 
-The release job publishes them next to the DMGs. Since apps read `releases/latest/download/<appcast>`, the newest release's appcast is the feed. A release is in it once it's published and not a prerelease.
+`.github/workflows/release.yml` runs these for each build, after the app is packaged and signed and before its DMG is made. Both steps run only on a `v*` tag with the signing secrets present.
 
-The first release with Sparkle has no deltas, because no earlier release has an archive. The regular build has none either while `MetalSharp-Wine-x86_64.app` ships `.dSYM` files: their code signatures are in extended attributes, which `BinaryDelta` cannot diff, so `sparkle_release.py` makes no delta from or to such an app, names the file in the log, and Sparkle installs the full `.zip`. Users on 1.2.0 and earlier reach it through their own DMG updater. From then on, updates come through Sparkle.
+```bash
+tools/sparkle/sparkle_release.py notarize --app app-gpui/target/MetalSharp.app
+tools/sparkle/sparkle_release.py publish --app app-gpui/target/MetalSharp.app \
+  --variant regular --version X.Y.Z --out dist/gpui
+```
 
-## The signing key
+- `notarize` notarizes the app itself and staples its ticket, because Sparkle installs the app, not the DMG. The DMG is then made from the stapled app and notarized separately.
+- `publish` writes the files below, each signed with `SPARKLE_ED_PRIVATE_KEY`.
+- The FEX job uses `--variant fex --out dist/gpui-fex`.
 
-- Updates are signed with an EdDSA key made for MetalSharp. The public half is in `tools/sparkle/public-key.txt`, which becomes `SUPublicEDKey`.
-- The private half is in the repository secret `SPARKLE_ED_PRIVATE_KEY`, and in the release maintainer's login keychain under the Sparkle account `metalsharp-releases`. To sign locally: `build/sparkle/2.9.6/bin/sign_update --account metalsharp-releases <file>`.
-- If the key is ever replaced, every installed MetalSharp rejects updates signed with the new one. It would have to ship in a release still signed with the old key first.
+| File | Contents |
+|---|---|
+| `MetalSharp-X.Y.Z-arm64.zip`, `MetalSharp-X.Y.Z-arm64-FEX.zip` | The full update |
+| `MetalSharp-X.Y.Z-arm64-from<old>.delta`, `MetalSharp-X.Y.Z-arm64-FEX-from<old>.delta` | A patch from each of the last two releases that published this build's `.zip` |
+| `appcast.xml`, `appcast-fex.xml` | One item: this version, its archive and its deltas |
 
-## Testing
+- Each delta is applied to a copy of the old release's app. The result must be identical to the new app and pass `codesign --verify --deep --strict`, or the release stops.
+- No delta is made from or to an app containing a file whose code signature is stored in extended attributes (a `.dSYM`, for example): `BinaryDelta` cannot diff those. The log names the file, and Sparkle installs the full `.zip`.
+- The release job publishes the files next to the DMGs. Apps read `releases/latest/download/<appcast>`, so the newest published, non-prerelease release is the feed.
 
-- `python3 -m unittest tools.sparkle.tests.test_sparkle_release`: naming, which releases deltas come from, `sign_update` parsing, the appcast.
-- `cargo test` (`sparkle::tests`): the bridge's state, the sheet's progress, the migration marker.
-- **`tools/sparkle/e2e/run-e2e.sh <scratch folder>`** runs the whole path on a Mac with a Developer ID identity and the keychain key:
-  1. builds a small host app (`host.m`) around `MSSparkleBridge.m` at 1.0.1 and 1.0.2, signed the way MetalSharp signs Sparkle;
-  2. makes 1.0.2's archive, delta and appcast with `sparkle_release.py publish`;
-  3. serves them locally and lets 1.0.1 update itself.
+## Signing key
 
-  It passes only if 1.0.1 relaunches as 1.0.2, the installed app verifies, and the delta (not the archive) was downloaded.
+- Updates are signed with an EdDSA key made for MetalSharp. The public half is in `tools/sparkle/public-key.txt` and becomes `SUPublicEDKey`.
+- The private half is the repository secret `SPARKLE_ED_PRIVATE_KEY`. `sparkle_release.py publish` reads it from that environment variable or from `--ed-key-file`.
+- Installed apps reject updates signed with any other key. A replacement key has to ship first in a release that is still signed with the current one.
+
+## Test
+
+```bash
+python3 -m unittest tools.sparkle.tests.test_sparkle_release -v
+cargo test --manifest-path app-gpui/Cargo.toml sparkle
+make -C app/src-c test
+```
+
+- The Python tests cover file naming, which releases deltas come from, `sign_update` output parsing, and the appcast.
+- `sparkle::tests` cover the bridge's state, the sheet's progress, and the migration marker.
+- `make -C app/src-c test` runs the `update.sh` tests in `app/updater/tests` and, for the x86_64 build, `app/src-c/tests/updater_test.py`.
+
+End-to-end, on a Mac with a Developer ID Application identity and the EdDSA private key in the login keychain:
+
+```bash
+tools/sparkle/e2e/run-e2e.sh <scratch folder>
+```
+
+1. Builds a small host app (`tools/sparkle/e2e/host.m`) around `MSSparkleBridge.m` at 1.0.1 and 1.0.2.
+2. Makes 1.0.2's archive, delta and appcast with `sparkle_release.py publish`.
+3. Serves them locally and lets 1.0.1 update itself.
+
+It passes only if 1.0.1 relaunches as 1.0.2, the installed app verifies, and the delta, not the archive, was downloaded. `SPARKLE_E2E_IDENTITY` selects the signing identity.
