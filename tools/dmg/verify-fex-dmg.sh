@@ -50,7 +50,6 @@ for required in \
   "$RESOURCES/runtime/metalsharp-backend" \
   "$RESOURCES/runtime/host/manifest.json" \
   "$RESOURCES/runtime/host/HostRuntimeABI.h" \
-  "$RESOURCES/scripts/tools/updater/update.py" \
   "$RESOURCES/scripts/tools/updater/update.sh" \
   "$RESOURCES/configs/mtsp-rules-fex.toml"
 do

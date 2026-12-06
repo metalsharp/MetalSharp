@@ -9,9 +9,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
-  actions: read
-  packages: write
+  contents: read
 
 jobs:
   shell:

@@ -38,30 +38,26 @@ def manifest_assets() -> list[str]:
 
 
 def check_package_resources(assets: list[str]) -> None:
-    """The GPUI release package must carry the same runtime payload the
-    Electron extraResources did."""
+    """Both builds carry the backend, host runtime, updater and their Wine app, and no runtime archives."""
     packaging = read("app-gpui/package-local-preview.sh")
     for needle in [
         "app/src-c/build/metalsharp-backend\" \"$CONTENTS/Resources/runtime/metalsharp-backend",
+        "$FEX_BACKEND_BUILD_DIR/metalsharp-backend\" \"$CONTENTS/Resources/runtime/metalsharp-backend",
         "app/native/host\" \"$CONTENTS/Resources/runtime/host",
         "app/updater\" \"$CONTENTS/Resources/scripts/tools/",
-        'cp "$source" "$CONTENTS/Resources/bundles/"',
-        "METALSHARP_GPUI_REQUIRE_BUNDLES",
+        "configs\" \"$CONTENTS/Resources/",
+        'WINE_APP_NAME="MetalSharp-Wine.app"',
+        'WINE_APP_NAME="MetalSharp-Wine-x86_64.app"',
+        'WINE_APP_SOURCE="${METALSHARP_WINE_APP:-}"',
+        'WINE_APP_SOURCE="$METALSHARP_WINE_X86_64_APP"',
+        'ditto "$WINE_APP_SOURCE" "$CONTENTS/Resources/$WINE_APP_NAME"',
+        'no longer matches its source signature',
     ]:
         if needle not in packaging:
             fail(f"GPUI packaging no longer stages {needle}")
-    # The bundle list: its first archives=(...) (the full one; a package carrying MetalSharp-Wine-x86_64.app narrows
-    # it), else the for archive in ... line that lists them itself.
-    lines = packaging.splitlines()
-    bundle_loop = next((line for line in lines if line.strip().startswith("archives=(")), "") or next(
-        (line for line in lines if line.strip().startswith("for archive in")), ""
-    )
-    bundle_loop = bundle_loop.replace("archives=(", " ").replace(")", " ")
-    for asset in assets:
-        if asset == "metalsharp-d3d12-developer-sdk.tar.zst":
-            continue
-        if asset.removesuffix(".tar.zst") not in {word.strip(";") for word in bundle_loop.split()}:
-            fail(f"GPUI packaging no longer bundles {asset}")
+    for forbidden in ["Resources/bundles", "METALSHARP_GPUI_REQUIRE_BUNDLES", "METALSHARP_GPUI_BUNDLE_SOURCE", *assets]:
+        if forbidden in packaging:
+            fail(f"GPUI packaging must not carry runtime archives: {forbidden}")
 
     release_package = read("app-gpui/package-app.sh")
     for needle in [
@@ -70,42 +66,48 @@ def check_package_resources(assets: list[str]) -> None:
         'METALSHARP_GPUI_APP_EXECUTABLE="MetalSharp"',
         "METALSHARP_GPUI_CARGO_PROFILE=release",
         "METALSHARP_GPUI_PACKAGE_BACKEND=1",
-        'METALSHARP_GPUI_REQUIRE_BUNDLES="${METALSHARP_GPUI_REQUIRE_BUNDLES:-1}"',
         "CMakeLists.txt",
     ]:
         if needle not in release_package:
             fail(f"app-gpui/package-app.sh lost release identity/contract: {needle}")
 
 
-def check_dmg_verifier(assets: list[str]) -> None:
-    verifier = read("tools/dmg/verify-dmg-runtime-assets.sh")
-    if "verify-developer-sdk.sh" in verifier:
-        fail("DMG verifier must not run D3D12 developer SDK validation")
-    for needle in [
-        "Contents/Resources",
-        "runtime/metalsharp-backend",
-        "runtime/host",
-        "scripts/tools/updater/update.py",
-        "scripts/tools/updater/update.sh",
-        "tools/bundles/verify-bundles.sh",
+def check_dmg_verifiers() -> None:
+    for path, wine_app, variant in [
+        ("tools/dmg/verify-x86_64-dmg.sh", "MetalSharp-Wine-x86_64.app", "regular"),
+        ("tools/dmg/verify-fex-dmg.sh", "MetalSharp-Wine.app", "fex"),
     ]:
-        if needle not in verifier:
-            fail(f"DMG verifier no longer checks {needle}")
-
-    for asset in assets:
-        if asset == "metalsharp-d3d12-developer-sdk.tar.zst":
-            continue
-        if asset not in verifier:
-            fail(f"DMG verifier no longer checks bundle asset {asset}")
+        verifier = read(path)
+        for needle in [
+            "Contents/Resources",
+            "runtime/metalsharp-backend",
+            "runtime/host/manifest.json",
+            "scripts/tools/updater/update.sh",
+            f'WINE_APP="$RESOURCES/{wine_app}"',
+            f'[ "$(plist "$INFO" MetalSharpVariant)" = "{variant}" ]',
+            'codesign --verify --deep --strict --verbose=2 "$WINE_APP"',
+            "Authority=Developer ID Application",
+            "CDHash",
+            "$RESOURCES/bundles",
+            "'*.tar.zst'",
+        ]:
+            if needle not in verifier:
+                fail(f"{path} no longer checks {needle}")
+    fex = read("tools/dmg/verify-fex-dmg.sh")
+    for needle in ["configs/mtsp-rules-fex.toml", "com.apple.developer.cross-architecture-support", "embedded.provisionprofile"]:
+        if needle not in fex:
+            fail(f"tools/dmg/verify-fex-dmg.sh no longer checks {needle}")
+    local_dmg = read("tools/dmg/build-dmg.sh")
+    for needle in ["app-gpui/package-app.sh", "package-gpui-dmg.sh", "verify-x86_64-dmg.sh", "verify-fex-dmg.sh"]:
+        if needle not in local_dmg:
+            fail(f"tools/dmg/build-dmg.sh no longer runs {needle}")
 
 
 def check_updater_handoff() -> None:
-    python_updater = read("app/updater/update.py")
-    shell_updater = read("app/updater/update.sh")
-    for path, updater in [("app/updater/update.py", python_updater), ("app/updater/update.sh", shell_updater)]:
-        for needle in ["hdiutil", "attach", "-mountpoint", "metalsharp-update-mount", "detach_mount(mount_point" if path.endswith(".py") else "detach_mount"]:
-            if needle not in updater:
-                fail(f"{path} no longer mounts the downloaded DMG on a private update mount point before install")
+    updater = read("app/updater/update.sh")
+    for needle in ["hdiutil", "attach", "-mountpoint", "metalsharp-update-mount", "detach_mount"]:
+        if needle not in updater:
+            fail("app/updater/update.sh no longer mounts the downloaded DMG on a private update mount point before install")
 
     bridge = read("app-gpui/src/updater_bridge.rs")
     controller = read("app-gpui/src/ui_live.rs")
@@ -121,10 +123,9 @@ def check_updater_handoff() -> None:
 
 
 def check_bundle_scripts() -> None:
+    """The bundles release feeds the D3D12 developer SDK only (release.yml's developer-sdk job)."""
     create_bundles = read("tools/dmg/create-bundles.sh")
     for needle in [
-        "tools/dmg/repair-runtime-bundle.py",
-        "repair_assets_fnalibs_bundle",
         "tools/bundles/verify-bundles.sh",
         "--bundle-dir \"$BUNDLE_DIR\" \"$asset\"",
         "Refreshing stale bundle",
@@ -136,10 +137,6 @@ def check_bundle_scripts() -> None:
     ]:
         if needle not in create_bundles:
             fail(f"create-bundles.sh no longer performs {needle}")
-
-    stage_bundles = read("tools/dmg/stage-release-bundles.sh")
-    if "asset-manifest.tsv" not in stage_bundles or "tar --use-compress-program=unzstd" not in stage_bundles:
-        fail("stage-release-bundles.sh no longer stages bundle manifest archives")
 
 
 def check_workflows() -> None:
@@ -204,13 +201,25 @@ def check_workflows() -> None:
         if required not in release:
             fail(f"release workflow missing signing fallback contract: {required}")
 
+    for required in [
+        # the FEX DMG carries MetalSharp-Wine.app from the same release
+        'ZIP="MetalSharp-Wine-${METALSHARP_WINE_TAG#v}-arm64.zip"',
+        'echo "METALSHARP_WINE_APP=$WINE_APP" >> "$GITHUB_ENV"',
+        "METALSHARP_VARIANT: fex",
+        "tools/dmg/package-gpui-dmg.sh app-gpui/target/MetalSharp.app dist/gpui-fex",
+        'tools/dmg/verify-fex-dmg.sh dist/gpui-fex/MetalSharp-*-arm64-FEX.dmg "$METALSHARP_WINE_APP"',
+    ]:
+        if required not in release:
+            fail(f"release workflow missing FEX publish step: {required}")
+
+    # both DMG jobs: everything between the developer-sdk job and the release job
     dmg_job = release.split("\n  build:\n", 1)[1].split("\n  release:\n", 1)[0]
     for excluded in [
-        "metalsharp-electron.tar.zst",
         "metalsharp-d3d12-developer-sdk.tar.zst",
         "tools/dmg/create-bundles.sh",
-        "tools/dmg/stage-release-bundles.sh",
+        "tools/bundles/verify-bundles.sh",
         "metalsharp-bundle-manifest.tsv",
+        "METALSHARP_GPUI_REQUIRE_BUNDLES",
     ]:
         if excluded in dmg_job:
             fail(f"DMG release job must not package or check excluded bundle: {excluded}")
@@ -296,11 +305,11 @@ def check_workflows() -> None:
 def main() -> int:
     assets = manifest_assets()
     check_package_resources(assets)
-    check_dmg_verifier(assets)
+    check_dmg_verifiers()
     check_updater_handoff()
     check_bundle_scripts()
     check_workflows()
-    print(f"DMG workflow contract verified ({len(assets)} mac bundle assets).")
+    print("DMG workflow contract verified.")
     return 0
 
 

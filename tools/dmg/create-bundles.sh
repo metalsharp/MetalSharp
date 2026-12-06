@@ -1,4 +1,7 @@
 #!/bin/bash
+# Download the bundles release's runtime archives into app/bundles, check each against the release's manifest and
+# tools/bundles/verify-bundles.sh, and copy them with a metalsharp-bundle-manifest.tsv into dist/bundles. The D3D12
+# developer SDK (release.yml's developer-sdk job) is built from them; the apps do not carry them.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -11,7 +14,6 @@ MANIFEST="$PROJECT_ROOT/tools/bundles/asset-manifest.tsv"
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/metalsharp-create-bundles.XXXXXX")"
 REMOTE_MANIFEST="$TMP_DIR/metalsharp-bundle-manifest.tsv"
 trap 'rm -rf "$TMP_DIR"' EXIT
-REPAIR_BUNDLES="${METALSHARP_REPAIR_BUNDLES:-1}"
 
 mkdir -p "$BUNDLE_DIR" "$OUT_DIR"
 curl -fL --retry 3 -o "$REMOTE_MANIFEST" \
@@ -65,47 +67,6 @@ download_asset() {
   mv "$partial" "$dest"
 }
 
-repair_assets_fnalibs_bundle() {
-  local assets_archive="$BUNDLE_DIR/metalsharp-assets.tar.zst"
-  local fnalibs_archive="$BUNDLE_DIR/fnalibs.tar.zst"
-  if [ ! -s "$assets_archive" ] || [ ! -s "$fnalibs_archive" ]; then
-    return 0
-  fi
-
-  local tmp assets_root fnalibs_root
-  tmp="$(mktemp -d "${TMPDIR:-/tmp}/metalsharp-assets-fnalibs.XXXXXX")"
-  assets_root="$tmp/assets"
-  fnalibs_root="$tmp/fnalibs"
-  mkdir -p "$assets_root" "$fnalibs_root"
-
-  tar --use-compress-program=unzstd -xf "$assets_archive" -C "$assets_root"
-  tar --use-compress-program=unzstd -xf "$fnalibs_archive" -C "$fnalibs_root"
-
-  if [ ! -d "$assets_root/assets" ] || [ ! -d "$fnalibs_root/fnalibs" ]; then
-    echo "Unable to repair assets fnalibs payload: unexpected bundle layout" >&2
-    rm -rf "$tmp"
-    return 1
-  fi
-
-  rm -rf "$assets_root/assets/fnalibs"
-  rm -rf "$assets_root/assets/eac-toggle"
-  mkdir -p "$assets_root/assets"
-  cp -R -p "$fnalibs_root/fnalibs" "$assets_root/assets/fnalibs"
-  mkdir -p "$assets_root/assets/fna-kickstart/osx"
-  for dylib in libFNA3D.0.dylib libSDL2-2.0.0.dylib libFAudio.0.dylib libtheorafile.dylib; do
-    cp -p "$fnalibs_root/fnalibs/$dylib" "$assets_root/assets/fna-kickstart/osx/$dylib"
-  done
-
-  (
-    cd "$assets_root"
-    tar -cf "$tmp/metalsharp-assets.tar" assets
-  )
-  zstd -q -19 -T0 -f "$tmp/metalsharp-assets.tar" -o "$assets_archive"
-  chmod 0644 "$assets_archive"
-  rm -rf "$tmp"
-  echo "repaired assets payload: $assets_archive (fnalibs refreshed, eac-toggle removed)"
-}
-
 while IFS=$'\t' read -r asset _root _platforms _notes; do
   case "$asset" in
     ""|\#*) continue ;;
@@ -113,26 +74,7 @@ while IFS=$'\t' read -r asset _root _platforms _notes; do
   download_asset "$asset" "$BUNDLE_DIR/$asset"
 done < "$MANIFEST"
 
-if [ "$REPAIR_BUNDLES" = "1" ]; then
-  repair_assets_fnalibs_bundle
-
-  REPAIR_ARGS=(
-    --archive "$BUNDLE_DIR/metalsharp-runtime.tar.zst"
-    --host-dir "$PROJECT_ROOT/app/native/host"
-    --backend "$PROJECT_ROOT/app/src-c/build/metalsharp-backend"
-  )
-  if [ -n "${METALSHARP_X87SIDECAR_PATH:-}" ]; then
-    REPAIR_ARGS+=(--x87sidecar "$METALSHARP_X87SIDECAR_PATH")
-  fi
-  python3 "$PROJECT_ROOT/tools/dmg/repair-runtime-bundle.py" "${REPAIR_ARGS[@]}"
-else
-  echo "bundle repair disabled; using verified release bundles as downloaded"
-fi
-
 VERIFY_ARGS=(--bundle-dir "$BUNDLE_DIR" --require mac)
-if [ -n "${METALSHARP_X87SIDECAR_PATH:-}" ]; then
-  export METALSHARP_REQUIRE_X87SIDECAR=1
-fi
 while IFS=$'\t' read -r asset _root _platforms _notes; do
   case "$asset" in
     ""|\#*) continue ;;

@@ -14,10 +14,19 @@ out/
 *.obj
 *.pdb
 *.ilk
-# Shipped Windows DLLs that must stay tracked (bundled into the runtime by
-# create-split-bundles.py): ntdll hook + controller input shims (x/d).
+# Tracked binaries the patterns above would otherwise hide: the ntdll hook and
+# controller input shims, the Steam and CEF wrappers, the DXMT build the D3D12
+# SDK tooling reads, and a license text named *.LIB.
 !lib/metalsharp/x86_64-windows/*.dll
 !lib/metalsharp/i386-windows/*.dll
+!app/bundles/steamwebhelper.exe
+!app/bundles/cefchildhook32.dll
+!app/bundles/cefchildhook64.dll
+!app/bundles/cefcompat-wrapper32.exe
+!app/bundles/cefcompat-wrapper64.exe
+!vendor/dxmt/build-metalsharp-x64/src/**/*.dll
+!vendor/dxmt/build-metalsharp-x64/src/**/*.so
+!LICENSES/WINEFORGE-COPYING.LIB
 # Bundled macOS bootstrap tools include an app-relative libpng dylib.
 !app/tools/lib/
 !app/tools/lib/*.dylib
@@ -30,46 +39,34 @@ compile_commands.json
 *~
 .clangd/
 dist/
-node_modules/
 
-app/native/
+# Host runtime staged by tools/package/create-host-runtime.sh, and the copy of
+# the process manager helper scripts/tools/native/build-helper.sh leaves beside its source
+app/native/host/
 scripts/tools/native/metalsharp-process-manager-helper
-src/fna/FNA/
-src/fna/FNA3D/
-build-x86/
+# Runtime archives downloaded by tools/dmg/create-bundles.sh
 app/bundles/*.tar.zst
-app/bundles/SteamSetup.exe
 
 # CMake build directories (in addition to the generic `build/`)
-/build-metal/
 /build-native/
-/build-x86/
-/build-clang/
 
 # Code intelligence
 .graphiq/
-metalsharp-*/
-!app-gpui/assets/metalsharp-liquid-glass.icon/
-!app-gpui/assets/metalsharp-liquid-glass.icon/**
 
 # SQLite runtime sidecars
 *.db-shm
 *.db-wal
-vkd3d-proton-reference/
 
 # Local MetalSharp runtime sidecars (NEVER commit user state)
 /.metalsharp/
 /.metalsharp-dev/
 
-# Local research artifacts (regeneratable from Steam API research)
-/game-database-*.md
-/tools/d3d12-metal-sdk/cache/
-/tools/d3d12-metal-sdk/external/
-
-# Electron build outputs (in addition to the generic `dist/`)
-/app/dist/
-/app/out/
-/app/release/
+# D3D12 SDK downloads; each folder's own .gitignore keeps its tracked files
+/tools/d3d12-metal-sdk/cache/*
+/tools/d3d12-metal-sdk/external/*
+!/tools/d3d12-metal-sdk/cache/.gitignore
+!/tools/d3d12-metal-sdk/external/.gitignore
+!/tools/d3d12-metal-sdk/external/README.md
 
 # macOS app bundles (regeneratable)
 *.dmg

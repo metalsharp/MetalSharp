@@ -10,11 +10,9 @@
 
 ## PR Readiness (MANDATORY)
 
-<!-- Process/review gates enforced by CI
-     (.github/workflows/pr-readiness-check.yml). Checked items must use [x].
+<!-- Review gates. Checked items must use [x].
      A real-game smoke test is required only when changed files affect game launch,
-     graphics, compatibility, or game-library behavior. To bypass intentionally,
-     apply the `checklist-exception` label. -->
+     graphics, compatibility, or game-library behavior. -->
 
 - [ ] Real-game launch test completed for game/runtime/graphics/compatibility changes (game + method below; otherwise mark N/A)
 - [ ] No hardcoded paths, secrets, or absolute `/Users/...` paths introduced

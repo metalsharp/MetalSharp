@@ -1,13 +1,5 @@
 version: 2
 updates:
-  - package-ecosystem: npm
-    directory: /app
-    schedule:
-      interval: weekly
-    labels:
-      - dependencies
-      - javascript
-
   - package-ecosystem: github-actions
     directory: /
     schedule:

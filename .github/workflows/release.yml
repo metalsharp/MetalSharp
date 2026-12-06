@@ -44,7 +44,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Download and verify release split bundles
-        run: METALSHARP_REPAIR_BUNDLES=0 METALSHARP_REQUIRE_X87SIDECAR=1 tools/dmg/create-bundles.sh
+        run: METALSHARP_REQUIRE_X87SIDECAR=1 tools/dmg/create-bundles.sh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           METALSHARP_BUNDLE_REPO: ${{ github.repository }}
@@ -203,7 +203,6 @@ jobs:
         # ready; ad-hoc otherwise. Notarization happens on the final DMG.
         run: |
           set -euo pipefail
-          METALSHARP_GPUI_REQUIRE_BUNDLES=0 \
           METALSHARP_GPUI_SIGN_IDENTITY="${APPLE_SIGNING_IDENTITY:--}" app-gpui/package-app.sh
 
       - name: Notarize app for Sparkle
@@ -393,7 +392,6 @@ jobs:
         # skipped by every signing loop and checked against its CDHash.
         run: |
           set -euo pipefail
-          METALSHARP_GPUI_REQUIRE_BUNDLES=0 \
           METALSHARP_GPUI_SIGN_IDENTITY="${APPLE_SIGNING_IDENTITY:--}" app-gpui/package-app.sh
 
       - name: Notarize app for Sparkle

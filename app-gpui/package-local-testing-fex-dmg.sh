@@ -37,7 +37,6 @@ export METALSHARP_BUILD_DIR="$BUILD_DIR"
 
 METALSHARP_VARIANT=fex \
 METALSHARP_WINE_APP="$WINE_APP" \
-METALSHARP_GPUI_REQUIRE_BUNDLES=0 \
   "$ROOT/app-gpui/package-app.sh"
 
 /usr/libexec/PlistBuddy -c 'Print :MetalSharpVariant' "$APP/Contents/Info.plist" | grep -Fx fex
