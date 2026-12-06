@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Verify a FEX DMG (MetalSharp-<ver>-arm64-FEX.dmg) without installing it:
 # - MetalSharp.app is com.metalsharp.app with MetalSharpVariant=fex and the
-#   backend, host runtime and updater the regular DMG also carries, and the FEX
+#   backend and updater the regular DMG also carries, and the FEX
 #   build's rule set (configs/mtsp-rules-fex.toml);
 # - Resources/MetalSharp-Wine.app is present, passes codesign --deep --strict,
 #   keeps its cross-architecture entitlement and provisioning profile, has
@@ -48,8 +48,6 @@ VERSION="$(plist "$INFO" CFBundleShortVersionString)"
 
 for required in \
   "$RESOURCES/runtime/metalsharp-backend" \
-  "$RESOURCES/runtime/host/manifest.json" \
-  "$RESOURCES/runtime/host/HostRuntimeABI.h" \
   "$RESOURCES/scripts/tools/updater/update.sh" \
   "$RESOURCES/configs/mtsp-rules-fex.toml"
 do

@@ -21,29 +21,12 @@ def read(path: str) -> str:
     return full.read_text()
 
 
-def manifest_assets() -> list[str]:
-    assets: list[str] = []
-    for line in read("tools/bundles/asset-manifest.tsv").splitlines():
-        if not line or line.startswith("#"):
-            continue
-        fields = line.split("\t")
-        if len(fields) < 3:
-            fail(f"invalid manifest row: {line}")
-        asset, _root, platforms = fields[:3]
-        if "mac" in platforms.split(","):
-            assets.append(asset)
-    if not assets:
-        fail("bundle manifest has no mac assets")
-    return assets
-
-
-def check_package_resources(assets: list[str]) -> None:
-    """Both builds carry the backend, host runtime, updater and their Wine app, and no runtime archives."""
+def check_package_resources() -> None:
+    """Both builds carry the backend, updater and their Wine app, and no runtime archives."""
     packaging = read("app-gpui/package-local-preview.sh")
     for needle in [
         "app/src-c/build/metalsharp-backend\" \"$CONTENTS/Resources/runtime/metalsharp-backend",
         "$FEX_BACKEND_BUILD_DIR/metalsharp-backend\" \"$CONTENTS/Resources/runtime/metalsharp-backend",
-        "app/native/host\" \"$CONTENTS/Resources/runtime/host",
         "app/updater\" \"$CONTENTS/Resources/scripts/tools/",
         "configs\" \"$CONTENTS/Resources/",
         'WINE_APP_NAME="MetalSharp-Wine.app"',
@@ -55,9 +38,17 @@ def check_package_resources(assets: list[str]) -> None:
     ]:
         if needle not in packaging:
             fail(f"GPUI packaging no longer stages {needle}")
-    for forbidden in ["Resources/bundles", "METALSHARP_GPUI_REQUIRE_BUNDLES", "METALSHARP_GPUI_BUNDLE_SOURCE", *assets]:
+    for forbidden in [
+        "Resources/bundles",
+        "METALSHARP_GPUI_REQUIRE_BUNDLES",
+        "METALSHARP_GPUI_BUNDLE_SOURCE",
+        ".tar.zst",
+        # the host runtime is MetalSharp Wine's (share/metalsharp/runtime/host); the app carries no copy
+        "Resources/runtime/host",
+        "shim-sources/fna",
+    ]:
         if forbidden in packaging:
-            fail(f"GPUI packaging must not carry runtime archives: {forbidden}")
+            fail(f"GPUI packaging must not carry: {forbidden}")
 
     release_package = read("app-gpui/package-app.sh")
     for needle in [
@@ -81,7 +72,6 @@ def check_dmg_verifiers() -> None:
         for needle in [
             "Contents/Resources",
             "runtime/metalsharp-backend",
-            "runtime/host/manifest.json",
             "scripts/tools/updater/update.sh",
             f'WINE_APP="$RESOURCES/{wine_app}"',
             f'[ "$(plist "$INFO" MetalSharpVariant)" = "{variant}" ]',
@@ -122,23 +112,6 @@ def check_updater_handoff() -> None:
         fail("the selected update variant must reach the updater handoff")
 
 
-def check_bundle_scripts() -> None:
-    """The bundles release feeds the D3D12 developer SDK only (release.yml's developer-sdk job)."""
-    create_bundles = read("tools/dmg/create-bundles.sh")
-    for needle in [
-        "tools/bundles/verify-bundles.sh",
-        "--bundle-dir \"$BUNDLE_DIR\" \"$asset\"",
-        "Refreshing stale bundle",
-        "metalsharp-bundle-manifest.tsv",
-        "REMOTE_MANIFEST",
-        "asset_matches_release_manifest",
-        "Downloaded bundle does not match release manifest",
-        "metalsharp/MetalSharp",
-    ]:
-        if needle not in create_bundles:
-            fail(f"create-bundles.sh no longer performs {needle}")
-
-
 def check_workflows() -> None:
     pr = read(".github/workflows/pr-ci.yml")
     main = read(".github/workflows/ci.yml")
@@ -157,7 +130,6 @@ def check_workflows() -> None:
         if "python3 -m unittest tools.dmg.tests.test_sign_notarize_dmg -v" not in workflow:
             fail(f"{workflow_name} must run the offline DMG signing pipeline tests")
     for forbidden in [
-        "Verify Developer SDK Bundle",
         "Build DMG",
         "Package DMG",
         "Verify DMG runtime assets",
@@ -165,13 +137,7 @@ def check_workflows() -> None:
     ]:
         if forbidden in main:
             fail(f"main CI should not run the full DMG build path: {forbidden}")
-    if "group: metalsharp-developer-sdk-bundles" in main:
-        fail("main CI verifier must not share the release SDK publish concurrency group")
-
     for required in [
-        "Publish Developer SDK Bundle",
-        "Publish developer SDK package",
-        "Publish developer SDK bundle",
         "Build DMG",
         "Sign and notarize distributable DMG",
         "Check Apple signing credentials",
@@ -180,7 +146,6 @@ def check_workflows() -> None:
         "Create GitHub Release",
         "Record release identity",
         "RELEASE-TAG.txt",
-        "METALSHARP_BUNDLE_REPO: ${{ github.repository }}",
         "Package GPUI app",
         "app-gpui/package-app.sh",
         'METALSHARP_GPUI_SIGN_IDENTITY="${APPLE_SIGNING_IDENTITY:--}"',
@@ -212,17 +177,21 @@ def check_workflows() -> None:
         if required not in release:
             fail(f"release workflow missing FEX publish step: {required}")
 
-    # both DMG jobs: everything between the developer-sdk job and the release job
-    dmg_job = release.split("\n  build:\n", 1)[1].split("\n  release:\n", 1)[0]
+    # nothing in a release downloads, builds or publishes runtime archives, the retired D3D12 developer SDK or a
+    # host runtime: both DMGs are the app around MetalSharp Wine's app
     for excluded in [
-        "metalsharp-d3d12-developer-sdk.tar.zst",
-        "tools/dmg/create-bundles.sh",
-        "tools/bundles/verify-bundles.sh",
+        "developer-sdk",
+        "developer_sdk",
+        "create-bundles.sh",
+        "verify-bundles.sh",
         "metalsharp-bundle-manifest.tsv",
         "METALSHARP_GPUI_REQUIRE_BUNDLES",
+        "releases/download/bundles",
+        "cmake",
     ]:
-        if excluded in dmg_job:
-            fail(f"DMG release job must not package or check excluded bundle: {excluded}")
+        for workflow_name, workflow in [("PR CI", pr), ("main CI", main), ("release workflow", release)]:
+            if excluded in workflow:
+                fail(f"{workflow_name} must not use the removed runtime archive or host runtime tooling: {excluded}")
     if "METALSHARP_UNSIGNED_DMG=1" not in read("tools/dmg/check-apple-signing-readiness.sh"):
         fail("unsigned DMG fallback must mark the build as unsigned")
     for forbidden in ["electron-builder", "npm ", "setup-node", "app/package.json", "dist/electron"]:
@@ -303,11 +272,9 @@ def check_workflows() -> None:
 
 
 def main() -> int:
-    assets = manifest_assets()
-    check_package_resources(assets)
+    check_package_resources()
     check_dmg_verifiers()
     check_updater_handoff()
-    check_bundle_scripts()
     check_workflows()
     print("DMG workflow contract verified.")
     return 0

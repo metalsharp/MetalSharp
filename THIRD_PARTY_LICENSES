@@ -26,8 +26,8 @@ example `lib/mullion/LICENSE`).
 ## DXMT — Metal-based D3D11/D3D10 translation layer
 
 - Builds: Neither app; both carry Mullion, a DXMT fork, inside MetalSharp Wine
-  (below). Source and a pre-built copy are in `vendor/dxmt/`, and the D3D12
-  developer SDK stages DXMT files.
+  (below). The `bundles` release's `metalsharp-graphics-dll.tar.zst` holds
+  these pre-built files.
 - Repository: https://github.com/3Shain/dxmt
 - Version: v0.80-44-g391c23b
 - License: GNU Lesser General Public License v2.1 (LGPL-2.1)
@@ -35,21 +35,21 @@ example `lib/mullion/LICENSE`).
 - Used as: Pre-built PE DLLs (d3d11.dll, dxgi.dll, d3d10core.dll, d3d12.dll,
   winemetal.dll) and Mach-O shared library (winemetal.so), distributed under
   LGPL-2.1 section 6.
-- Source code available at the repository URL above.
+- Source code available at the repository URL above; the tree those files
+  were built from is `vendor/dxmt/` in this repository's history (tag v1.9.0).
 
 ## WineForge-derived Wine / Wine runtime payload
 
 - Builds: Neither app; both carry MetalSharp Wine, a WineForge-derived Wine
-  (below). The D3D12 developer SDK stages this runtime from the `bundles`
-  release's `metalsharp-runtime.tar.zst`.
+  (below). The `bundles` release's `metalsharp-runtime.tar.zst` holds this
+  runtime.
 - WineForge source: https://github.com/Alien4042x/WineForge
 - Upstream Wine: https://gitlab.winehq.org/wine/wine
 - Version: WineForge 0.6.0.4, based on Wine 11.17
 - License: GNU Lesser General Public License v2.1 or later
 - Files: `LICENSES/WINEFORGE-LICENSE`, `LICENSES/WINEFORGE-COPYING.LIB`,
   and `LICENSES/WINEFORGE-NOTICES.md`
-- Used as: The WineForge-derived Wine 11.17 runtime of the `bundles` release,
-  which the D3D12 developer SDK's probes run on.
+- Used as: The WineForge-derived Wine 11.17 runtime of the `bundles` release.
 - Notes: WineForge is based on Wine and does not replace Wine's upstream
   license or notices. Runtime bundle manifests and release assets preserve
   the redistributed payload boundary. MetalSharp's build adds its own
@@ -88,14 +88,6 @@ example `lib/mullion/LICENSE`).
 - Used as: D3DMetal.framework, libd3dshared, and D3DMetal PE route DLLs for the D3DMetal lane, staged to `~/.metalsharp/runtime/d3dmetal-gptk*/` from `MetalSharp-Wine-x86_64.app`.
 - Notes: GPTK and the Apple-specific D3DMetal runtime layer remain proprietary and governed by Apple's license terms.
 
-## MinGW-w64 DirectX headers
-
-- Builds: Source only (vendor tree)
-- Repository: https://github.com/mingw-w64/mingw-w64
-- License: permissive MinGW-w64 runtime/header terms
-- Files: `vendor/dxmt/include/native/directx/COPYING.MinGW-w64.txt`
-- Used as: Native DirectX header surface inside the DXMT vendor tree.
-
 ## FNA / FAudio / SDL / FNA3D runtime lane
 
 - Builds: Both builds (from MetalSharp Wine's `share/metalsharp/`)
@@ -107,8 +99,7 @@ example `lib/mullion/LICENSE`).
   use the zlib License. FNA.dll is distributed via the fna-xna-wrapper NuGet
   package (MIT) at version 22.12.2.
 - Used as: Runtime-compatible assembly/native-library staging for Windows
-  XNA/FNA games such as Celeste and Terraria. MetalSharp also ships local
-  compatibility shims and stubs in `src/fna/`.
+  XNA/FNA games such as Celeste and Terraria.
 
 ## fnalibs — FNA native library bundle
 

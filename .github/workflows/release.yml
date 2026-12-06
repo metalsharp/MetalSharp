@@ -4,13 +4,6 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
-    inputs:
-      developer_sdk:
-        description: "Build & publish the D3D12 developer SDK bundle (1 = yes, 0 = skip)"
-        required: false
-        default: '0'
-        type: choice
-        options: ['0', '1']
 
 # Set the repository variable METALSHARP_RELEASE_RUNNER to `local` to run on
 # the self-hosted runner labelled `metalsharp-release`; otherwise GitHub's
@@ -24,92 +17,12 @@ concurrency:
 permissions:
   contents: write
   actions: read
-  packages: write
 
 jobs:
-  developer-sdk:
-    name: Publish Developer SDK Bundle
-    # Only build/publish the D3D12 developer SDK when explicitly enabled:
-    #   - manual run with developer_sdk=1, or
-    #   - repository variable METALSHARP_BUILD_DEVELOPER_SDK == '1'.
-    # Defaults to skipped so the DMG + GitHub Release are never blocked by it.
-    if: >-
-      (github.event_name == 'workflow_dispatch' && inputs.developer_sdk == '1') ||
-      vars.METALSHARP_BUILD_DEVELOPER_SDK == '1'
-    runs-on: ${{ vars.METALSHARP_RELEASE_RUNNER == 'local' && fromJSON('["self-hosted","macOS","ARM64","metalsharp-release"]') || 'macos-26' }}
-    concurrency:
-      group: metalsharp-developer-sdk-bundles
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Download and verify release split bundles
-        run: METALSHARP_REQUIRE_X87SIDECAR=1 tools/dmg/create-bundles.sh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          METALSHARP_BUNDLE_REPO: ${{ github.repository }}
-
-      - name: Build self-contained developer SDK
-        run: |
-          tools/bundles/create-developer-sdk.py \
-            --bundle-dir app/bundles \
-            --out-dir dist/developer-sdk \
-            --manifest dist/bundles/metalsharp-bundle-manifest.tsv
-          tools/bundles/verify-developer-sdk.sh \
-            dist/developer-sdk/metalsharp-d3d12-developer-sdk.tar.zst
-
-      - name: Setup ORAS
-        uses: oras-project/setup-oras@v2
-
-      - name: Publish developer SDK package
-        run: |
-          set -euo pipefail
-          OWNER="$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
-          PACKAGE="ghcr.io/$OWNER/metalsharp-d3d12-developer-sdk"
-          VERSION="${GITHUB_REF_NAME#v}"
-          ARCHIVE="dist/developer-sdk/metalsharp-d3d12-developer-sdk.tar.zst"
-          SHA="$(shasum -a 256 "$ARCHIVE" | awk '{print $1}')"
-          echo "$GH_TOKEN" | oras login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          oras push "$PACKAGE:$VERSION" \
-            "$ARCHIVE:application/vnd.metalsharp.d3d12-developer-sdk.layer.v1.tar+zstd" \
-            --artifact-type application/vnd.metalsharp.d3d12-developer-sdk.v1 \
-            --annotation "org.opencontainers.image.title=MetalSharp D3D12 Developer SDK" \
-            --annotation "org.opencontainers.image.description=Self-contained MetalSharp D3D12 developer SDK with staged Wine runtime and DXMT files" \
-            --annotation "org.opencontainers.image.version=$VERSION" \
-            --annotation "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
-            --annotation "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --annotation "org.opencontainers.image.digest.sha256=$SHA"
-          oras tag "$PACKAGE:$VERSION" latest
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Verify downloaded release bundle layout
-        run: |
-          set -euo pipefail
-          METALSHARP_REQUIRE_X87SIDECAR=1 tools/bundles/verify-bundles.sh --bundle-dir dist/bundles --require mac \
-            metalsharp-graphics-dll.tar.zst \
-            metalsharp-runtime.tar.zst \
-            metalsharp-assets.tar.zst \
-            fnalibs.tar.zst \
-            metalsharp-scripts-tools.tar.zst \
-            metalsharp-steam.tar.zst
-          ! tar --use-compress-program=unzstd -tf dist/bundles/metalsharp-assets.tar.zst \
-            | grep -E '^assets/eac-toggle/'
-
-      - name: Publish developer SDK bundle
-        run: |
-          tools/bundles/publish-release-assets.sh bundles \
-            dist/developer-sdk/metalsharp-d3d12-developer-sdk.tar.zst \
-            dist/developer-sdk/metalsharp-bundle-manifest.tsv
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
   build:
     name: Build DMG
     # The x86_64 build: MetalSharp.app around MetalSharp Wine's signed and notarized
     # MetalSharp-Wine-x86_64.app, carried unchanged. No runtime bundles.
-    # Decoupled from developer-sdk: the DMG must build and the GitHub Release
-    # must publish even when the D3D12 developer SDK build is disabled (=0).
     runs-on: ${{ vars.METALSHARP_RELEASE_RUNNER == 'local' && fromJSON('["self-hosted","macOS","ARM64","metalsharp-release"]') || 'macos-26' }}
     env:
       METALSHARP_WINE_REPO: metalsharp/MetalSharp-Wine
@@ -124,12 +37,6 @@ jobs:
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           tools/release/set-version.sh "$VERSION"
-
-      - name: Build host runtime
-        run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=OFF
-          cmake --build build --target metalsharp_host_runtime --parallel $(sysctl -n hw.ncpu)
-          METALSHARP_BUILD_DIR="$PWD/build" tools/package/create-host-runtime.sh
 
       - name: Build C backend
         run: make -C app/src-c
@@ -189,14 +96,6 @@ jobs:
           APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-
-      - name: Adhoc-sign the host runtime for unsigned local packaging
-        run: |
-          if [ -n "${CSC_KEYCHAIN:-}" ]; then
-            echo "Developer ID signing enabled; skipping ad-hoc pre-sign."
-            exit 0
-          fi
-          find app/native/host -type f \( -name '*.dylib' -o -name '*.so' \) -print0 | xargs -0 -I{} codesign --force --sign - "{}" 2>/dev/null || true
 
       - name: Package GPUI app
         # Developer ID (hardened runtime, release entitlements) when signing is
@@ -344,12 +243,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build host runtime
-        run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=OFF
-          cmake --build build --target metalsharp_host_runtime --parallel $(sysctl -n hw.ncpu)
-          METALSHARP_BUILD_DIR="$PWD/build" tools/package/create-host-runtime.sh
-
       - name: Build C backend (FEX)
         run: make -C app/src-c VARIANT=fex BUILD_DIR="$PWD/app/src-c/build/fex"
 
@@ -378,14 +271,6 @@ jobs:
           APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-
-      - name: Adhoc-sign the host runtime for unsigned local packaging
-        run: |
-          if [ -n "${CSC_KEYCHAIN:-}" ]; then
-            echo "Developer ID signing enabled; skipping ad-hoc pre-sign."
-            exit 0
-          fi
-          find app/native/host -type f \( -name '*.dylib' -o -name '*.so' \) -print0 | xargs -0 -I{} codesign --force --sign - "{}" 2>/dev/null || true
 
       - name: Package FEX GPUI app
         # Signed inside-out without --deep; Resources/MetalSharp-Wine.app is

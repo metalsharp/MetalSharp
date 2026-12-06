@@ -14,18 +14,9 @@ out/
 *.obj
 *.pdb
 *.ilk
-# Tracked binaries the patterns above would otherwise hide: the ntdll hook and
-# controller input shims, the Steam and CEF wrappers, the DXMT build the D3D12
-# SDK tooling reads, and a license text named *.LIB.
-!lib/metalsharp/x86_64-windows/*.dll
-!lib/metalsharp/i386-windows/*.dll
+# Tracked files the patterns above would otherwise hide: the Steam web helper
+# wrapper the backend's tests read, and a license text named *.LIB.
 !app/bundles/steamwebhelper.exe
-!app/bundles/cefchildhook32.dll
-!app/bundles/cefchildhook64.dll
-!app/bundles/cefcompat-wrapper32.exe
-!app/bundles/cefcompat-wrapper64.exe
-!vendor/dxmt/build-metalsharp-x64/src/**/*.dll
-!vendor/dxmt/build-metalsharp-x64/src/**/*.so
 !LICENSES/WINEFORGE-COPYING.LIB
 # Bundled macOS bootstrap tools include an app-relative libpng dylib.
 !app/tools/lib/
@@ -40,15 +31,8 @@ compile_commands.json
 .clangd/
 dist/
 
-# Host runtime staged by tools/package/create-host-runtime.sh, and the copy of
-# the process manager helper scripts/tools/native/build-helper.sh leaves beside its source
-app/native/host/
-scripts/tools/native/metalsharp-process-manager-helper
-# Runtime archives downloaded by tools/dmg/create-bundles.sh
+# Runtime archives of the bundles release, when a developer puts them here
 app/bundles/*.tar.zst
-
-# CMake build directories (in addition to the generic `build/`)
-/build-native/
 
 # Code intelligence
 .graphiq/
@@ -60,13 +44,6 @@ app/bundles/*.tar.zst
 # Local MetalSharp runtime sidecars (NEVER commit user state)
 /.metalsharp/
 /.metalsharp-dev/
-
-# D3D12 SDK downloads; each folder's own .gitignore keeps its tracked files
-/tools/d3d12-metal-sdk/cache/*
-/tools/d3d12-metal-sdk/external/*
-!/tools/d3d12-metal-sdk/cache/.gitignore
-!/tools/d3d12-metal-sdk/external/.gitignore
-!/tools/d3d12-metal-sdk/external/README.md
 
 # macOS app bundles (regeneratable)
 *.dmg

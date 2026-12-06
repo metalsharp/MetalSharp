@@ -9,7 +9,7 @@ Checks: >
   -performance-no-int-to-ptr,
   -performance-avoid-endl
 WarningsAsErrors: ''
-HeaderFilterRegex: 'include/metalsharp/.*\.h$'
+HeaderFilterRegex: 'include/metalsharp_backend/.*\.h$'
 FormatStyle: file
 CheckOptions:
   - key: readability-identifier-naming.VariableCase

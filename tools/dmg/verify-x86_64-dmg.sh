@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Verify an x86_64-build DMG (MetalSharp-<ver>-arm64.dmg) without installing it:
 # - MetalSharp.app is com.metalsharp.app with MetalSharpVariant=regular and the
-#   backend, host runtime and updater;
+#   backend and updater;
 # - Resources/MetalSharp-Wine-x86_64.app is present, passes codesign --deep
 #   --strict, has Contents/MacOS/wine, is Developer ID signed and by the outer
 #   app's team;
@@ -48,8 +48,6 @@ VERSION="$(plist "$INFO" CFBundleShortVersionString)"
 
 for required in \
   "$RESOURCES/runtime/metalsharp-backend" \
-  "$RESOURCES/runtime/host/manifest.json" \
-  "$RESOURCES/runtime/host/HostRuntimeABI.h" \
   "$RESOURCES/scripts/tools/updater/update.sh"
 do
   [ -s "$required" ] || fail "missing ${required#"$APP/"}"

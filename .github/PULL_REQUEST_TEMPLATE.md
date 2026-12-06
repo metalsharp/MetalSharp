@@ -39,16 +39,14 @@
 > Run locally before pushing. All of these also run automatically in CI.
 
 - [ ] C backend builds and tests: `make -C app/src-c test`
-- [ ] Host runtime builds if changed: `cmake -B build-native -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON && cmake --build build-native`
 - [ ] `clang-format --dry-run --Werror` passes on any changed C/C++/Obj-C file
-- [ ] `ctest --test-dir build-native` passes if tests changed
 - [ ] GPUI app builds and tests if changed: `cd app-gpui && cargo fmt --check && cargo test`
 - [ ] Shell scripts lint if changed: `tools/ci/shellcheck.sh`
 - [ ] `tools/ci/validate-rules-toml.py` and `tools/rules/generate-fex-rules.py --check` pass if a rule set changed
 - [ ] `python3 tools/ci/verify-dmg-workflow.py` passes if release/bundle tooling changed
 - [ ] If game/runtime/graphics/compatibility behavior changed, test at least one game (which one, launch method, and drive?)
 - [ ] No hardcoded paths, secrets, or absolute `/Users/...` paths
-- [ ] No new files should be added to the repo root; place them under `app/`, `tools/`, `tests/`, etc.
+- [ ] No new files should be added to the repo root; place them under `app/`, `app-gpui/`, `tools/`, etc.
 
 ## Test notes
 
