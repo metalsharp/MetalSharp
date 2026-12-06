@@ -797,28 +797,23 @@ impl SharpPreview {
             }
             SharpSource::Gog => {
                 let status = live.gog_status.clone().unwrap_or(Value::Null);
-                if !b(&status, "gogdlAvailable")
-                    && live.gog_status.is_some()
-                    && !b(&status, "prefixInitialized")
-                {
-                    return self.gate(t!("Initialize Prefix To Get Started"), "");
-                }
+                // the Library view's wording (`deck_gate`)
                 if !b(&status, "prefixInitialized") {
                     return self.gate(
-                        t!("Initialize GOG Prefix"),
-                        t!("Create the isolated Wine prefix before connecting games."),
+                        t!("Create the GOG prefix"),
+                        t!("MetalSharp keeps GOG games in their own Wine prefix."),
                     );
                 }
                 if !b(&status, "authenticated") {
                     return self.gate(
-                        t!("Login to GOG to connect your games"),
-                        t!("MetalSharp will capture the GOG login code from a controlled sign-in window."),
+                        t!("Log in to GOG"),
+                        t!("MetalSharp captures the GOG login code from a sign-in window, then lists your games."),
                     );
                 }
                 if live.gog_games.is_empty() {
                     return self.gate(
-                        t!("No GOG games synced"),
-                        t!("Click Sync Library after adding games to your GOG account."),
+                        t!("No GOG games yet"),
+                        t!("Sync after adding games to your GOG account."),
                     );
                 }
                 for game in live.gog_games.clone() {

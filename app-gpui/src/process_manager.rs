@@ -1,5 +1,4 @@
-//! Electron Process Manager (`ProcessManagerOverlay.vue` plus the main-process
-//! `process-manager:*` handlers): Cmd+P toggles a 720×540 live-session HUD that
+//! The Process Manager: Cmd+P opens and closes a 720×540 live-session window that
 //! samples `metalsharp-process-manager-helper` every 1.5 s, drives MetalFX and
 //! force-kills non-Steam Wine game processes.
 use crate::live::{self, Live};
@@ -122,7 +121,6 @@ pub struct ProcessManager {
     focus: FocusHandle,
     sample: Option<Value>,
     sampling: bool,
-    gpu_accel_armed: bool,
     status: String,
     metalfx: Option<Value>,
     metalfx_busy: bool,
@@ -137,8 +135,7 @@ impl ProcessManager {
             focus: cx.focus_handle(),
             sample: None,
             sampling: true,
-            gpu_accel_armed: false,
-            status: t!("Cmd+P toggles this overlay mid-session").into(),
+            status: t!("Cmd+P opens and closes this window").into(),
             metalfx: None,
             metalfx_busy: false,
             factor_menu_open: false,
@@ -326,7 +323,7 @@ impl ProcessManager {
             move |ok, error| {
                 if ok {
                     t!(
-                        "MetalFX factor {0}× saved — applies on relaunch (DXMT Config reloads at launch)",
+                        "MetalFX factor {0}× saved — applies on relaunch (Mullion's config reloads at launch)",
                         format!("{factor:.2}")
                     )
                 } else {
@@ -340,19 +337,8 @@ impl ProcessManager {
         );
     }
 
-    fn toggle_gpu_acceleration(&mut self, cx: &mut Context<Self>) {
-        self.gpu_accel_armed = !self.gpu_accel_armed;
-        self.status = if self.gpu_accel_armed {
-            t!("GPU acceleration visual surface armed; runtime hook pending")
-        } else {
-            t!("GPU acceleration visual surface parked; runtime hook pending")
-        }
-        .into();
-        cx.notify();
-    }
-
     fn quit_game(&mut self, cx: &mut Context<Self>) {
-        self.status = t!("Force-killing non-Steam Wine game PIDs...").into();
+        self.status = t!("Quitting the game's processes…").into();
         cx.notify();
         cx.spawn(async move |this, cx| {
             let result = cx
@@ -564,7 +550,7 @@ fn fallback_sample() -> Value {
         "ram_used_bytes": total.saturating_sub(free),
         "ram_total_bytes": total,
         "gpu_percent": null,
-        "gpu_label": t!("Metal session telemetry hook pending"),
+        "gpu_label": t!("Not available"),
         "chip": chip,
         "processes": [],
     })
@@ -1109,18 +1095,6 @@ impl Render for ProcessManager {
             .child(q_strong)
             .child(q_small)
             .on_click(cx.listener(|pm, _, _, cx| pm.quit_game(cx)));
-        let [g_span, g_strong, g_small] = Self::action_text(
-            t!("GPU Acceleration"),
-            t!("Planned").into(),
-            t!("runtime control coming soon"),
-            ACCENT,
-        );
-        let gpu_card = Self::action_card("pm-gpu", self.gpu_accel_armed, false)
-            .cursor_pointer()
-            .child(g_span)
-            .child(g_strong)
-            .child(g_small)
-            .on_click(cx.listener(|pm, _, _, cx| pm.toggle_gpu_acceleration(cx)));
         let actions = div()
             .flex()
             .gap(px(9.0))
@@ -1128,8 +1102,8 @@ impl Render for ProcessManager {
             .pb(px(10.0))
             .child(metalfx_card)
             .child(quit_card)
-            .child(gpu_card)
-            // `.pm-action-grid` has four columns for three actions.
+            // four columns for two actions, so the cards keep their width
+            .child(div().flex_1().min_w_0())
             .child(div().flex_1().min_w_0());
 
         let process_rows = if processes.is_empty() {

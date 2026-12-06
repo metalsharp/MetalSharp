@@ -1,4 +1,4 @@
-//! Categorized Settings overlay. Live controls preserve the Electron app's requests and IPC.
+//! Categorized Settings overlay. Live controls call the backend and the app's own host actions.
 use crate::live::{self, error_text, is_ok};
 use crate::page_palette::PagePalette;
 use crate::toast;
@@ -46,7 +46,7 @@ pub enum SettingsPreviewEvent {
     MoveData(crate::data_location::Target),
 }
 
-/// App-level state the Electron overlay injects from `App.vue`.
+/// App-level state the app (`ui.rs`) hands the overlay.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AppState {
     pub live: bool,
@@ -327,14 +327,14 @@ fn format_cache(cache: Option<&Value>) -> (String, bool) {
     match cache.get("status").and_then(Value::as_str) {
         Some("missing") => (t!("Missing").into(), false),
         Some("empty") => (t!("Empty").into(), false),
-        _ => (
-            t!(
-                "{0} · {1} files",
-                format_bytes(cache.get("bytes").and_then(Value::as_u64).unwrap_or(0)),
-                cache.get("files").and_then(Value::as_u64).unwrap_or(0)
-            ),
-            true,
-        ),
+        _ => {
+            let size = format_bytes(cache.get("bytes").and_then(Value::as_u64).unwrap_or(0));
+            let summary = match cache.get("files").and_then(Value::as_u64).unwrap_or(0) {
+                1 => t!("{0} · 1 file", size),
+                files => t!("{0} · {1} files", size, files),
+            };
+            (summary, true)
+        }
     }
 }
 
@@ -786,7 +786,7 @@ impl SettingsPreview {
                             toast::error(
                                 cx,
                                 error_text(r.as_ref())
-                                    .unwrap_or_else(|| t!("Failed to start Steam").into()),
+                                    .unwrap_or_else(|| t!("Failed to start Wine Steam").into()),
                             );
                         }
                         cx.emit(SettingsPreviewEvent::RefreshLaunchers);
@@ -926,7 +926,7 @@ impl SettingsPreview {
                 },
             );
         } else {
-            toast::success(cx, t!("Starting Steam..."));
+            toast::success(cx, t!("Starting Wine Steam…"));
             live::call(
                 cx,
                 "POST",
@@ -935,12 +935,12 @@ impl SettingsPreview {
                 live::STEAM_LAUNCH_TIMEOUT,
                 |_, r, cx| {
                     if r.as_ref().is_some_and(is_ok) {
-                        toast::success(cx, t!("Steam started"));
+                        toast::success(cx, t!("Wine Steam started"));
                     } else {
                         toast::error(
                             cx,
                             error_text(r.as_ref())
-                                .unwrap_or_else(|| t!("Failed to start Steam").into()),
+                                .unwrap_or_else(|| t!("Failed to start Wine Steam").into()),
                         );
                     }
                     cx.emit(SettingsPreviewEvent::RefreshLaunchers);
@@ -1065,7 +1065,7 @@ impl SettingsPreview {
             return;
         };
         self.backend_restarting = true;
-        toast::success(cx, t!("Restarting backend..."));
+        toast::success(cx, t!("Restarting game services…"));
         cx.notify();
         cx.spawn(async move |this, cx| {
             let result = cx
@@ -1078,9 +1078,9 @@ impl SettingsPreview {
             let _ = this.update(cx, |this, cx| {
                 this.backend_restarting = false;
                 match result {
-                    (Ok(()), true) => toast::success(cx, t!("Backend restarted")),
+                    (Ok(()), true) => toast::success(cx, t!("Game services restarted")),
                     (Err(error), _) => toast::error(cx, error),
-                    _ => toast::error(cx, t!("Backend did not come back online")),
+                    _ => toast::error(cx, t!("Game services did not come back")),
                 }
                 cx.emit(SettingsPreviewEvent::BackendRestarted);
                 cx.notify();
@@ -1329,9 +1329,9 @@ impl SettingsPreview {
         }
     }
 
-    /// `kind` is "shader" or "pipeline", or a lane from `cache_lanes()`.
-    fn clear_cache(&mut self, kind: &'static str, cx: &mut Context<Self>) {
-        self.clear_cache_with(kind, false, cx);
+    /// `lane` is a lane from `cache_lanes()`.
+    fn clear_cache(&mut self, lane: &'static str, cx: &mut Context<Self>) {
+        self.clear_cache_with(lane, false, cx);
     }
 
     /// Mullion's Metal cache that every Mullion game shares, which the user confirmed clearing.
@@ -1345,14 +1345,13 @@ impl SettingsPreview {
     }
 
     /// `shared`: also Metal's Mullion cache in the user's cache folder (asked first).
-    fn clear_cache_with(&mut self, kind: &'static str, shared: bool, cx: &mut Context<Self>) {
-        let lane = cache_lanes().iter().find(|(id, ..)| *id == kind);
-        let body = match lane {
-            Some((id, ..)) => json!({"type": "lane", "lane": id, "shared": shared}),
-            None => json!({"type": kind}),
+    fn clear_cache_with(&mut self, lane: &'static str, shared: bool, cx: &mut Context<Self>) {
+        let Some((id, name, _)) = cache_lanes().iter().find(|(id, ..)| *id == lane) else {
+            return;
         };
+        let body = json!({"type": "lane", "lane": id, "shared": shared});
         // MetalSharp's own Mullion caches go first; Metal's shared one only once the user agrees.
-        let ask_shared = kind == "dxmt" && !shared && self.mullion_shared_cache_bytes() > 0;
+        let ask_shared = lane == "dxmt" && !shared && self.mullion_shared_cache_bytes() > 0;
         live::call(
             cx,
             "POST",
@@ -1363,16 +1362,7 @@ impl SettingsPreview {
                 if let Some(r) = r.filter(is_ok) {
                     let freed =
                         format_bytes(r.get("bytes_freed").and_then(Value::as_u64).unwrap_or(0));
-                    toast::success(
-                        cx,
-                        if let Some((_, name, _)) = lane {
-                            t!("{0} cache cleared — {1} freed", name, freed)
-                        } else if kind == "shader" {
-                            t!("Shader cache cleared — {0} freed", freed)
-                        } else {
-                            t!("Pipeline cache cleared — {0} freed", freed)
-                        },
-                    );
+                    toast::success(cx, t!("{0} cache cleared — {1} freed", name, freed));
                     if ask_shared {
                         this.confirm = Some(ConfirmAction::ClearMullionShared);
                         cx.notify();
@@ -1436,8 +1426,8 @@ impl SettingsPreview {
             let failures = cx
                 .background_executor()
                 .spawn(async move {
-                    // Stop every managed Wine session (Steam, Ubisoft, GOG, Epic Games,
-                    // games) so nothing recreates files in the prefixes.
+                    // Stop every managed Wine session (the launchers and their games) so nothing
+                    // recreates files in the prefixes.
                     let body = json!({});
                     let _ = live.request(
                         "POST",
@@ -1465,7 +1455,7 @@ impl SettingsPreview {
                 format!(
                     "{} {}\n\n{}",
                     t!(
-                        "All MetalSharp-owned Wine prefixes (Steam, Ubisoft, GOG, Epic), bottles, Steam data, runtime, caches and settings have been deleted."
+                        "All MetalSharp-owned Wine prefixes (Steam, Ubisoft, Battle.net, GOG, Epic Games and Windows Programs), bottles, Steam data, runtime, caches and settings have been deleted."
                     ),
                     if trashing {
                         t!("When you close this window, MetalSharp will be moved to the Trash.")
@@ -1672,7 +1662,7 @@ impl SettingsPreview {
             ),
             ConfirmAction::Uninstall => (
                 t!("Uninstall MetalSharp?").into(),
-                t!("Permanently delete the Steam, Ubisoft, GOG and Epic Wine prefixes, bottles, Steam installation, both Wine runtimes (FEX and x86_64), shader caches, and settings, and move MetalSharp to the Trash? The app will close after cleanup.").into(),
+                t!("Permanently delete the Steam, Ubisoft, Battle.net, GOG, Epic Games and Windows Programs Wine prefixes, bottles, Steam installation, both Wine runtimes (FEX and x86_64), shader caches, and settings, and move MetalSharp to the Trash? The app will close after cleanup.").into(),
                 t!("Uninstall").into(),
             ),
             ConfirmAction::UninstallRuntime(variant) => {
@@ -2221,14 +2211,14 @@ impl Render for SettingsPreview {
                 ),
         );
         let restart = self.row(
-            self.tr("ui.settings.restartBackend"),
+            t!("Restart game services"),
             t!("Restart game services if a launcher stops responding."),
             self.action_button(
                 "restart-backend",
                 if self.backend_restarting {
                     self.tr("ui.settings.restarting")
                 } else {
-                    self.tr("ui.settings.restartBackend")
+                    t!("Restart game services").into()
                 },
                 false,
             )
@@ -2459,7 +2449,7 @@ impl Render for SettingsPreview {
         );
         let logs = self.row(
             self.tr("ui.settings.graphicsLogs"),
-            t!("Opt in to DXMT graphics logs for future launches. Off by default to keep routine launches quiet unless requested."),
+            t!("Opt in to Mullion graphics logs for future launches. Off by default to keep routine launches quiet unless requested."),
             div()
                 .flex()
                 .items_center()
@@ -2529,11 +2519,10 @@ impl Render for SettingsPreview {
                     .items_center()
                     .gap(px(8.))
                     .child(this.badge(status, good))
-                    .children(
-                        app_count
-                            .filter(|_| apps)
-                            .map(|n| this.text_control(t!("{0} apps", n))),
-                    )
+                    .children(app_count.filter(|_| apps).map(|n| match n {
+                        1 => this.text_control(t!("1 app").to_owned()),
+                        n => this.text_control(t!("{0} apps", n)),
+                    }))
                     .children(modified.map(|m| this.text_control(m)))
                     .child(
                         this.action_button(id, this.tr("ui.settings.clear"), false)
@@ -2597,7 +2586,10 @@ impl Render for SettingsPreview {
                 .items_center()
                 .gap(px(8.))
                 .child(self.badge(
-                    format!("v{}", current.unwrap_or_else(|| t!("unknown").into())),
+                    match current {
+                        Some(current) => format!("v{current}"),
+                        None => t!("Unknown version").to_owned(),
+                    },
                     status_ok,
                 ))
                 .when(!app.update_downloading, |d| {
@@ -3191,6 +3183,10 @@ mod tests {
         assert_eq!(
             format_cache(Some(&json!({"status":"active","bytes":2048,"files":3}))).0,
             "2.0 KB · 3 files"
+        );
+        assert_eq!(
+            format_cache(Some(&json!({"status":"active","bytes":2048,"files":1}))).0,
+            "2.0 KB · 1 file"
         );
     }
 }

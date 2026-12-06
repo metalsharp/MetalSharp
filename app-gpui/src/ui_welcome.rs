@@ -6,8 +6,7 @@
 use super::*;
 use crate::live::{self, is_ok};
 
-pub(super) const FEX_WELCOME_TITLE: &str =
-    tn!("Welcome To MetalSharp 1.1.0: An Arm64 Wine with FEX");
+pub(super) const FEX_WELCOME_TITLE: &str = tn!("Welcome To MetalSharp: An Arm64 Wine with FEX");
 const ISSUES_URL: &str = "https://github.com/metalsharp/MetalSharp/issues";
 
 /// The welcome's pages: heading and paragraphs. The graphics page follows the FEX build's routing
@@ -43,7 +42,7 @@ pub(super) const FEX_WELCOME_PAGES: [(&str, &[&str]); 3] = [
                 "OpenGL: Wine's own Direct3D on WineMetalGL; games with an OpenGL renderer (Unity, Unreal, Source) \
              are started with it."
             ),
-            tn!("Each game's lane is in the pipeline menu on its card in the library."),
+            tn!("Each game's lane is in the menu next to its Play button."),
         ],
     ),
     (
@@ -254,7 +253,7 @@ mod tests {
         assert_eq!(FEX_WELCOME_PAGES[2].0, "Get Into It");
         assert_eq!(
             FEX_WELCOME_TITLE,
-            "Welcome To MetalSharp 1.1.0: An Arm64 Wine with FEX"
+            "Welcome To MetalSharp: An Arm64 Wine with FEX"
         );
         let graphics = FEX_WELCOME_PAGES[1].1.join(" ");
         for lane in ["VKD3D / DXVK", "Mullion", "OpenGL"] {

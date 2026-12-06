@@ -1,5 +1,5 @@
-//! Live Sharp Library sources (Installers, GOG, GameJolt) ported from
-//! `SharpView.vue`. Rendering reuses the approved Sharp card/page styling.
+//! Live Sharp Library sources (Windows programs, GOG, Game Jolt): their state and backend
+//! requests. Rendering reuses the Sharp card/page styling.
 use super::*;
 use crate::live::{self, error_text, is_ok};
 use crate::toast;
@@ -450,7 +450,7 @@ impl SharpPreview {
                                 r.as_ref()
                                     .and_then(|r| r.get("message"))
                                     .and_then(Value::as_str)
-                                    .unwrap_or(t!("Installer started. Finish setup, then refresh Sharp Library."))
+                                    .unwrap_or(t!("Installer started. Finish setup, then refresh Windows Programs."))
                                     .to_owned(),
                             );
                             this.load(cx);
@@ -1337,7 +1337,7 @@ impl SharpPreview {
                 this.live_mut().gj_loading = false;
                 let Some(r) = r.filter(is_ok) else {
                     if show {
-                        toast::error(cx, t!("GameJolt scan failed"));
+                        toast::error(cx, t!("Game Jolt scan failed"));
                     }
                     cx.notify();
                     return;
@@ -1359,9 +1359,9 @@ impl SharpPreview {
                     toast::success(
                         cx,
                         if count == 1 {
-                            t!("Found 1 GameJolt game").to_owned()
+                            t!("Found 1 Game Jolt game").to_owned()
                         } else {
-                            t!("Found {0} GameJolt games", count)
+                            t!("Found {0} Game Jolt games", count)
                         },
                     );
                 }
@@ -1373,7 +1373,7 @@ impl SharpPreview {
     pub(super) fn choose_gamejolt_storage(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             let Some(folder) = rfd::AsyncFileDialog::new()
-                .set_title(t!("Choose the parent folder for GameJolt games"))
+                .set_title(t!("Choose the parent folder for Game Jolt games"))
                 .pick_folder()
                 .await
             else {
@@ -1395,7 +1395,7 @@ impl SharpPreview {
                             toast::error(
                                 cx,
                                 error_text(r.as_ref()).unwrap_or_else(|| {
-                                    t!("Could not change GameJolt storage").into()
+                                    t!("Could not change Game Jolt storage").into()
                                 }),
                             );
                         }
@@ -1567,7 +1567,7 @@ impl SharpPreview {
                     toast::error(
                         cx,
                         error_text(r.as_ref())
-                            .unwrap_or_else(|| t!("Could not save GameJolt launch option").into()),
+                            .unwrap_or_else(|| t!("Could not save Game Jolt launch option").into()),
                     );
                     cx.notify();
                 }
@@ -1602,7 +1602,7 @@ impl SharpPreview {
             ),
             SharpConfirm::UninstallGameJolt(_, name, _) => (
                 t!("Uninstall {0}?", name),
-                t!("This removes its GameJolt folder and cannot be undone.").into(),
+                t!("This removes its Game Jolt folder and cannot be undone.").into(),
                 t!("Uninstall"),
             ),
         }
@@ -1627,7 +1627,7 @@ impl SharpPreview {
             }
             _ => {
                 self.load(cx);
-                toast::success(cx, t!("Sharp Library refreshed"));
+                toast::success(cx, t!("Windows Programs refreshed"));
             }
         }
     }

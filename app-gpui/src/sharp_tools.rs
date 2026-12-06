@@ -1,4 +1,4 @@
-//! Sharp Library installer tooling ported from `SharpView.vue`: app bottles and
+//! Sharp Library installer tooling: app bottles and
 //! the D3DMetal launch path, Launch Doctor and recent diagnostics, inline app /
 //! GameJolt renames, and cover framing.
 use super::*;
@@ -52,7 +52,7 @@ pub(super) fn doctor_action_label(check: &Value, app: &Value) -> &'static str {
     if s(check, "detail").to_lowercase().contains("steam") {
         return tn!("Restart Steam");
     }
-    tn!("Open logs")
+    tn!("Open Logs")
 }
 
 /// `sharpAppExeAbsolute`.
@@ -790,7 +790,7 @@ impl SharpPreview {
             input
         });
         let handle = gpui::Focusable::focus_handle(input.read(cx), cx);
-        // GameJolt saves on blur (`@blur="saveGameJoltName(game)"`).
+        // A Game Jolt name saves when its field loses focus.
         let blur = gamejolt.then(|| {
             let id = id.clone();
             cx.on_blur(&handle, window, move |this, _, cx| {
@@ -932,7 +932,7 @@ impl SharpPreview {
                     None => toast::error(
                         cx,
                         error_text(r.as_ref())
-                            .unwrap_or_else(|| t!("Could not save GameJolt name").into()),
+                            .unwrap_or_else(|| t!("Could not save Game Jolt name").into()),
                     ),
                 }
                 cx.notify();

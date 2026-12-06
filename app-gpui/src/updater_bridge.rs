@@ -1,6 +1,5 @@
-//! Port of the Electron main-process `UpdaterBridge` (`app/src/main/updater-bridge.ts`).
-//! The backend downloads the DMG; this module resolves `update.sh`, spawns it
-//! fully detached exactly as Electron did, and reads its JSON status file.
+//! The app's side of an update. The backend downloads the DMG; this module resolves `update.sh`, spawns it
+//! fully detached, and reads its JSON status file.
 use crate::live::Live;
 use serde_json::Value;
 use std::path::{Path, PathBuf};

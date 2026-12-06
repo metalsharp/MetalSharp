@@ -58,7 +58,7 @@ impl MetalSharpApp {
         }
     }
 
-    /// Start the owned backend; `retry_once` tries a second time as a launch does (Electron index.ts:1373-1384).
+    /// Start the owned backend; `retry_once` tries a second time as a launch does.
     pub(super) fn boot_backend(&mut self, retry_once: bool, cx: &mut Context<Self>) {
         let Some(live) = Live::get(cx) else { return };
         self.live.data_prompt = None;

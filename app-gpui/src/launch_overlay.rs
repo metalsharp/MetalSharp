@@ -1,4 +1,4 @@
-//! Electron `showLaunchOverlay` (main/index.ts): a click-through "Now Playing"
+//! The launch overlay: a click-through "Now Playing"
 //! pill at the right edge of the primary display, shown 5 s after a launch and
 //! removed after 9.1 s.
 use gpui::{

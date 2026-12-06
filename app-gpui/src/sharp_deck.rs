@@ -442,7 +442,7 @@ impl SharpPreview {
                     .map(|entry| text(&entry, "install_dir").to_owned())
                     .filter(|dir| !dir.is_empty())
                 else {
-                    crate::toast::error(cx, t!("Could not find {0}'s GameJolt folder", title));
+                    crate::toast::error(cx, t!("Could not find {0}'s Game Jolt folder", title));
                     return;
                 };
                 self.uninstall_gamejolt(id.to_owned(), title, dir, cx)

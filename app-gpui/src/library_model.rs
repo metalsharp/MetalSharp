@@ -1,5 +1,5 @@
-//! Library data model and the pure rules ported from the Electron renderer
-//! (`App.vue` loadLibrary merge, `LibraryView.vue` ordering/pipeline helpers).
+//! Library data model and its pure rules: merging the launchers' lists into one library, ordering it, and the
+//! lane (pipeline) helpers.
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -568,9 +568,6 @@ pub fn pipeline_label(id: &str) -> String {
             .to_owned();
     }
     let id = crate::variant::x86_64_pipeline(id);
-    if id == "fna_arm64" {
-        return "Mono/FNA".into();
-    }
     PIPELINE_OPTIONS
         .iter()
         .find(|(pid, _)| *pid == id)
@@ -586,7 +583,7 @@ pub fn normalize_pipeline(id: &str) -> String {
         };
     }
     let id = crate::variant::x86_64_pipeline(id);
-    if id == "fna_arm64" || PIPELINE_OPTIONS.iter().any(|(pid, _)| *pid == id) {
+    if PIPELINE_OPTIONS.iter().any(|(pid, _)| *pid == id) {
         id.to_owned()
     } else {
         "auto".into()
@@ -1143,7 +1140,7 @@ mod tests {
     fn launch_routes_match_renderer() {
         let g = game(json!({"appid":10,"name":"x","launch_method":"dxmt"}));
         assert_eq!(launch_request(&g).0, "/steam/launch-game");
-        let g = game(json!({"appid":10,"name":"x","launch_method":"mono"}));
+        let g = game(json!({"appid":10,"name":"x","launch_method":"auto"}));
         assert_eq!(launch_request(&g).0, "/game/launch-auto");
         let g = game(json!({"appid":10,"name":"x"}));
         assert_eq!(

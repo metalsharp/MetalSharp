@@ -1520,8 +1520,7 @@ impl MetalSharpApp {
                 if installed {
                     t!("Installed in MetalSharp's folder (metalvr-runtime).").to_string()
                 } else {
-                    t!("Downloads MetalVR 0.2.5, checks it, and installs it in Terminal.")
-                        .to_string()
+                    t!("Downloads MetalVR, checks it, and installs it in Terminal.").to_string()
                 },
                 Action::Step(
                     if installed {

@@ -82,7 +82,7 @@ fn library_search_placeholder(window_width: f32) -> &'static str {
     if window_width <= 800.0 {
         t!("Search")
     } else {
-        t!("Search games, genres, or tags...")
+        t!("Search games…")
     }
 }
 
@@ -133,8 +133,6 @@ struct SetupCopy {
     next: String,
     directx: String,
     directx_desc: String,
-    fna: String,
-    fna_desc: String,
     steam: String,
     steam_desc: String,
     get_started: String,
@@ -177,9 +175,12 @@ impl SetupCopy {
     /// setup text says so. The locale files have only the regular wording; this text comes from the app's languages.
     fn for_variant(mut self) -> Self {
         if crate::variant::is_fex() {
-            self.runtime_lede = t!("MetalSharp installs MetalSharp Wine, a native Arm64 Wine that runs Windows x86 games with FEX and Direct3D through Mullion (Metal), along with Steam support files and Mono/FNA support.").into();
+            self.runtime_lede = t!("MetalSharp installs MetalSharp Wine, a native Arm64 Wine that runs Windows x86 games with FEX and Direct3D through Mullion (Metal), along with Steam support files.").into();
             self.tool_extraction = t!("Archive extraction").into();
             self.directx_desc = t!("Direct3D through Mullion, on Metal.").into();
+        } else {
+            // the locale files' wording still names the Mono/FNA lane, which is gone
+            self.runtime_lede = t!("Installs the Wine runtime, graphics runtimes and Steam support files. GPTK is not installed during first-time setup.").into();
         }
         self
     }
@@ -2034,7 +2035,7 @@ impl MetalSharpApp {
             let (label, disabled) = if !steam {
                 (t!("Uninstall {0}…", self.page_launcher_name()), false)
             } else if self.live.steam_fix_busy {
-                (t!("Fixing Steam...").to_owned(), true)
+                (t!("Fixing Steam…").to_owned(), true)
             } else {
                 (t!("Fix Steam").to_owned(), false)
             };
@@ -2884,7 +2885,7 @@ impl MetalSharpApp {
         )
     }
 
-    /// App.vue update banner.
+    /// The update banner.
     fn render_update_banner(&self, cx: &mut Context<Self>) -> Option<gpui::Div> {
         if !self.update_available() || self.live.update_dismissed {
             return None;
@@ -2986,7 +2987,7 @@ impl MetalSharpApp {
         )
     }
 
-    /// LibraryFooter.vue.
+    /// The library's footer: library status, the update control and streaming.
     fn render_footer(&self, layout: LibraryLayout, cx: &mut Context<Self>) -> gpui::Div {
         let theme = self.theme;
         let live = self.live.enabled;
@@ -3028,7 +3029,7 @@ impl MetalSharpApp {
                 t!("Updating… {0}%", progress),
                 if self.live.update_message.is_empty() {
                     self.update_field("latest_version")
-                        .unwrap_or_else(|| t!("Up To Date").into())
+                        .unwrap_or_else(|| t!("Downloading…").into())
                 } else {
                     self.live.update_message.clone()
                 },
@@ -5127,7 +5128,7 @@ impl MetalSharpApp {
             ),
             Some("gamejolt") => (
                 t!("Uninstall {0}?", game.name),
-                t!("This removes its GameJolt folder and cannot be undone."),
+                t!("This removes its Game Jolt folder and cannot be undone."),
                 t!("Uninstall"),
             ),
             _ => (
@@ -6559,7 +6560,7 @@ impl MetalSharpApp {
                         .child(copy.back.clone()),
                 )
                 .child(
-                    // Electron's Next is never disabled (SetupWizard.vue goToDoneStep).
+                    // Next is never disabled.
                     div()
                         .id("setup-next")
                         .flex()
@@ -6699,7 +6700,7 @@ impl MetalSharpApp {
         let has_logs = !flow.install_logs.is_empty();
         let steam_installed = flow.steam_installed;
         let steam_installing = flow.steam_installing;
-        // SetupWizard.vue installButtonLabel.
+        // The install button's label.
         let runtime_label = if runtime_ready {
             copy.install_complete.clone()
         } else if runtime_installing {
@@ -7004,12 +7005,6 @@ fn render_welcome_body(copy: &SetupCopy) -> gpui::Div {
                     copy.directx.clone(),
                     copy.directx_desc.clone(),
                     false,
-                ))
-                .child(render_feature(
-                    "▤",
-                    copy.fna.clone(),
-                    copy.fna_desc.clone(),
-                    true,
                 ))
                 .child(render_feature(
                     "⌘",
@@ -7438,10 +7433,7 @@ mod tests {
     fn narrow_library_uses_short_search_copy() {
         assert_eq!(super::library_search_placeholder(720.0), "Search");
         assert_eq!(super::library_search_placeholder(800.0), "Search");
-        assert_eq!(
-            super::library_search_placeholder(1040.0),
-            "Search games, genres, or tags..."
-        );
+        assert_eq!(super::library_search_placeholder(1040.0), "Search games…");
         let app = MetalSharpApp::new();
         assert!(!app.streaming_open && !app.streaming_installed && !app.streaming_running);
         assert!(!app.live.enabled);

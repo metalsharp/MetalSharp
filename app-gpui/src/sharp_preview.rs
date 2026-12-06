@@ -776,8 +776,8 @@ impl Render for SharpPreview {
                 ("sync", t!("↻  Sync GOG"), false, true),
             ],
             SharpSource::GameJolt => vec![
-                ("storage", t!("Open GameJolt"), false, true),
-                ("sync", t!("↻  Sync GameJolt"), false, true),
+                ("storage", t!("Game Jolt Folder"), false, true),
+                ("sync", t!("↻  Sync Game Jolt"), false, true),
             ],
         };
         let live_pc = self.live.is_some();
@@ -904,23 +904,24 @@ impl Render for SharpPreview {
                     t!("No applications installed"),
                     t!("Install a Windows program to add it to the Sharp Library."),
                 )),
-                SharpSource::Gog if !self.state.installed[source.index()] => {
-                    Some((t!("Initialize Prefix To Get Started"), ""))
-                }
+                SharpSource::Gog if !self.state.installed[source.index()] => Some((
+                    t!("Create the GOG prefix"),
+                    t!("MetalSharp keeps GOG games in their own Wine prefix."),
+                )),
                 SharpSource::Gog if !self.state.authenticated[source.index()] => Some((
-                    t!("Login to GOG to connect your games"),
+                    t!("Log in to GOG"),
                     t!(
-                        "MetalSharp will capture the GOG login code from a controlled sign-in window."
+                        "MetalSharp captures the GOG login code from a sign-in window, then lists your games."
                     ),
                 )),
                 SharpSource::Gog => Some((
-                    t!("No GOG games synced"),
-                    t!("Click Sync Library after adding games to your GOG account."),
+                    t!("No GOG games yet"),
+                    t!("Sync after adding games to your GOG account."),
                 )),
                 SharpSource::GameJolt => Some((
-                    t!("No GameJolt games found"),
+                    t!("No Game Jolt games yet"),
                     t!(
-                        "Place each game in its own folder inside the GameJolt directory, then sync."
+                        "Download a game in the Game Jolt browser below, or put each game in its own folder in the Game Jolt folder and sync."
                     ),
                 )),
             }
@@ -1133,7 +1134,7 @@ impl Render for SharpPreview {
                             .justify_center()
                             .text_size(px(12.0))
                             .text_color(rgb(crate::page_palette::tc(0x6f777a)))
-                            .child(t!("GameJolt browser · disabled in the offline preview")),
+                            .child(t!("Game Jolt browser · disabled in the offline preview")),
                     ),
             );
         }
@@ -1329,7 +1330,7 @@ fn dialog_copy(k: &str) -> (&'static str, &'static str, &'static str) {
             t!("Run sample checks"),
         ),
         "diagnostics" => (
-            t!("Logs & crash reports"),
+            t!("Logs and crash reports"),
             t!("Review recent launch logs and crash reports for the selected app."),
             t!("Load sample report"),
         ),

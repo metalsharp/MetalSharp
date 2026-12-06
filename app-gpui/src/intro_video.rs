@@ -1,7 +1,6 @@
-//! App.vue first-launch startup video: `MetalSharp-Startup.mp4` plays muted over
+//! The first-launch startup video: `MetalSharp-Startup.mp4` plays muted over
 //! the whole window with a "Skip intro" button. Ending, failing or skipping
-//! dismisses it; the caller then records it as seen (Electron's localStorage
-//! `metalsharp-startup-video-seen`).
+//! dismisses it; the caller then records it as seen.
 use gpui::Window;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};

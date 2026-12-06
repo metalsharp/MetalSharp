@@ -1,4 +1,5 @@
-//! LogsView.vue parity using only explicitly synthetic, memory-only preview records.
+//! The Logs page: live logs, log files and crash reports from the backend, or, offline, explicitly synthetic,
+//! memory-only preview records.
 use crate::page_palette::PagePalette;
 use gpui::{
     ClipboardItem, Context, FontWeight, Render, Window, div, linear_color_stop, linear_gradient,
@@ -795,7 +796,12 @@ mod tests {
             assert_eq!(crash_pipeline_for(raw, true), "VKD3D / DXVK");
         }
         assert_eq!(crash_pipeline_for("wine_bare", true), "OpenGL");
-        assert_eq!(crash_pipeline_for("fna_x86", true), "Mullion (DXMT)");
+        for raw in ["fna_x86", "fna_arm64", "fna_mono_xna", "mono_fna_xna"] {
+            assert_eq!(crash_pipeline_for(raw, true), "Mullion (DXMT)");
+            assert_eq!(crash_pipeline_for(raw, false), "Mullion (DXMT)");
+        }
+        assert_eq!(crash_pipeline_for("m32", true), "OpenGL");
+        assert_eq!(crash_pipeline_for("m32", false), "OpenGL");
         for raw in ["d3dmetal", "m13"] {
             assert_eq!(crash_pipeline_for(raw, false), "D3DMetal");
         }
@@ -806,7 +812,6 @@ mod tests {
             assert_eq!(crash_pipeline_for(raw, false), "Mullion (DXMT)");
         }
         assert_eq!(crash_pipeline_for("wine_bare", false), "OpenGL");
-        assert_eq!(crash_pipeline_for("fna_arm64", false), "Other");
         for fex in [false, true] {
             assert_eq!(crash_pipeline_for("metalvr", fex), "MetalVR");
             assert_eq!(crash_pipeline_for("system", fex), "System");

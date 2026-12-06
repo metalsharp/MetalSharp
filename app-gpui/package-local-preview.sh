@@ -217,14 +217,12 @@ if [ "${METALSHARP_GPUI_PACKAGE_BACKEND:-0}" = "1" ]; then
   else
     make -C "$ROOT/app/src-c"
   fi
-  "$ROOT/tools/package/create-host-runtime.sh"
-  mkdir -p "$CONTENTS/Resources/runtime" "$CONTENTS/Resources/tools" "$CONTENTS/Resources/scripts/tools/native" "$CONTENTS/Resources/licenses" "$CONTENTS/Resources/runtime/shim-sources/fna/shims" "$CONTENTS/Resources/runtime/shim-sources/wine/shims"
+  mkdir -p "$CONTENTS/Resources/runtime" "$CONTENTS/Resources/tools" "$CONTENTS/Resources/scripts/tools/native" "$CONTENTS/Resources/licenses" "$CONTENTS/Resources/runtime/shim-sources/wine/shims"
   if [ "$VARIANT" = "fex" ]; then
     install -m 0755 "$FEX_BACKEND_BUILD_DIR/metalsharp-backend" "$CONTENTS/Resources/runtime/metalsharp-backend"
   else
     install -m 0755 "$ROOT/app/src-c/build/metalsharp-backend" "$CONTENTS/Resources/runtime/metalsharp-backend"
   fi
-  cp -R "$ROOT/app/native/host" "$CONTENTS/Resources/runtime/host"
   for tool in zstd unzstd wrestool icotool unar lsar; do
     [ -f "$ROOT/app/tools/$tool" ] || { echo "Missing required packaged tool: $tool" >&2; exit 1; }
     install -m 0755 "$ROOT/app/tools/$tool" "$CONTENTS/Resources/tools/$tool"
@@ -234,11 +232,9 @@ if [ "${METALSHARP_GPUI_PACKAGE_BACKEND:-0}" = "1" ]; then
   done
   cp -R "$ROOT/LICENSES/." "$CONTENTS/Resources/licenses/"
   install -m 0644 "$ROOT/THIRD_PARTY_LICENSES" "$CONTENTS/Resources/THIRD_PARTY_LICENSES"
-  cp -R "$ROOT/src/fna/shims/." "$CONTENTS/Resources/runtime/shim-sources/fna/shims/"
   cp -R "$ROOT/src/wine/shims/." "$CONTENTS/Resources/runtime/shim-sources/wine/shims/"
   for entry in "$ROOT"/app/native/*; do
     [ -e "$entry" ] || continue
-    [ "$(basename "$entry")" = host ] && continue
     cp -R "$entry" "$CONTENTS/Resources/scripts/tools/native/"
   done
   [ ! -d "$ROOT/app/tools/steam-art-manager" ] || cp -R "$ROOT/app/tools/steam-art-manager" "$CONTENTS/Resources/tools/"
@@ -336,8 +332,8 @@ else
       --sign "$SIGN_IDENTITY" ${KEYCHAIN_ARGS[@]+"${KEYCHAIN_ARGS[@]}"} "$1"
   }
   fi
-  # Loose Mach-O code in Resources (backend, host runtime, native helpers,
-  # tools), deepest paths first; nested apps are signed as bundles below.
+  # Loose Mach-O code in Resources (backend, native helpers, tools),
+  # deepest paths first; nested apps are signed as bundles below.
   while IFS= read -r file; do
     case "${file#"$CONTENTS/Resources/"}" in "$WINE_APP_NAME"/*|*.app/*) continue ;; esac
     if file -b "$file" | grep -q 'Mach-O'; then

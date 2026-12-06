@@ -208,9 +208,7 @@ pub fn verify_data_access(home: &Path) -> Value {
         "sharp-library",
         "shader-cache",
         "pipeline-cache",
-        "runtime/fna",
         "runtime/shims",
-        "runtime/mono-x86",
         "runtime/dxvk-1.10.3",
     ];
     for dir in dirs {

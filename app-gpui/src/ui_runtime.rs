@@ -274,8 +274,9 @@ impl MetalSharpApp {
                 if !reply.as_ref().is_some_and(is_ok) {
                     toast::error(
                         cx,
-                        error_text(reply.as_ref())
-                            .unwrap_or_else(|| t!("Could not set up the VC++ 2022 runtime").into()),
+                        error_text(reply.as_ref()).unwrap_or_else(|| {
+                            t!("Could not set up the VC++ 2015–2022 runtime").into()
+                        }),
                     );
                 }
             },

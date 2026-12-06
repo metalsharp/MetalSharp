@@ -1,6 +1,5 @@
-//! Production behaviour for the approved GPUI shell, ported 1:1 from the
-//! Electron renderer (`App.vue`, `SetupWizard.vue`, `LibraryView.vue`,
-//! `LibraryTopbar.vue`, `StreamingOverlay.vue`) and main process.
+//! Production behaviour for the app's shell (`ui.rs`): startup, setup, the library's loads and launches,
+//! Steam, streaming and updates, against the backend and the host.
 use super::*;
 use crate::library_model::{self, LibGame};
 use crate::live::{self, Live, error_text, is_ok};
@@ -20,7 +19,7 @@ pub(super) enum LogClass {
     Active,
 }
 
-/// SetupWizard.vue local state.
+/// The setup wizard's state.
 #[derive(Default)]
 pub(super) struct SetupFlow {
     pub install_progress: usize,
@@ -59,7 +58,7 @@ pub(super) struct StreamingState {
     pub polling: bool,
 }
 
-/// App.vue + LibraryView.vue reactive state.
+/// The app's and the library's live state.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum SteamPending {
     Starting,
@@ -78,9 +77,9 @@ pub(super) enum UpdateDialog {
 
 pub(super) struct LiveState {
     pub enabled: bool,
-    /// App.vue `showStartupVideo`: attach the native overlay on next render.
+    /// The startup video is due: attach the native overlay on next render.
     pub intro_pending: bool,
-    /// LibraryView localStorage `defaultRulesAppliedKey`.
+    /// Whether the default rules were applied to the library (kept in the app's preferences).
     pub default_rules_applied: bool,
     /// Run the startup update check once the first library load returns.
     pub update_check_after_library: bool,
@@ -494,7 +493,7 @@ impl MetalSharpApp {
             app.observers
                 .push(cx.observe(&cache, |_, _, cx| cx.notify()));
         }
-        // Window focus reloads the library (App.vue wireSteamappsRefresh).
+        // Window focus reloads the library.
         cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() && this.live.health_started {
                 this.live.steamapps_reload_at = Some(Instant::now() + MS(500));
@@ -670,7 +669,7 @@ impl MetalSharpApp {
     pub(super) fn after_backend_started(&mut self, cx: &mut Context<Self>) {
         let Some(live) = Live::get(cx) else { return };
         ensure_metalsharp_dirs(&live.home());
-        // App.vue onMounted: checkBackend → migration → first launch → setup/initApp.
+        // Startup: check_backend → migration → first launch → setup or init_app.
         self.check_backend(cx);
         let home = live.home();
         cx.spawn(async move |this, cx| {
@@ -717,9 +716,8 @@ impl MetalSharpApp {
                         if first_launch || migration_required {
                             this.open_setup(false, cx);
                         } else {
-                            // App.vue awaits initApp (library load) before
-                            // checkForUpdates; on the single-threaded backend a
-                            // network update check must not delay the library.
+                            // The library loads before the update check: on the single-threaded
+                            // backend a network update check must not delay the library.
                             this.live.update_check_after_library = true;
                             this.init_app(cx);
                         }
@@ -826,7 +824,7 @@ impl MetalSharpApp {
         );
     }
 
-    /// App.vue `initApp`.
+    /// Brings the connected app up once the backend answers and setup is done.
     pub(super) fn init_app(&mut self, cx: &mut Context<Self>) {
         // The FEX build's welcome, once after an x86_64 install moved to it.
         self.check_fex_welcome(cx);
@@ -1194,7 +1192,7 @@ impl MetalSharpApp {
 
     // ─────────────────────────── library ───────────────────────────
 
-    /// App.vue `refreshSteamStatus`.
+    /// Refreshes Steam's status from the backend.
     pub(super) fn refresh_steam_status(&mut self, cx: &mut Context<Self>) {
         live::call(
             cx,
@@ -1362,7 +1360,7 @@ impl MetalSharpApp {
         );
     }
 
-    /// App.vue `loadLibrary`: coalesced Steam + Ubisoft load and merge.
+    /// Loads the library: coalesced Steam + Ubisoft load and merge.
     pub(super) fn load_library(&mut self, force: bool, cx: &mut Context<Self>) {
         if self.live.library_in_flight {
             if force {
@@ -2832,7 +2830,7 @@ impl MetalSharpApp {
                             if result.get("cache_files_ok").and_then(Value::as_bool) == Some(false)
                             {
                                 t!(
-                                    "Steam Emu enabled, but no backup cache found — restore from OFF may rely on .orig files only"
+                                    "Steam emulator is on, but there is no backup of the original files to restore from"
                                 )
                             } else {
                                 t!("Steam Emu enabled; original Steam DLLs cached for safe restore")
@@ -3345,16 +3343,15 @@ impl MetalSharpApp {
                 if ok {
                     this.live.wine_steam_running = true;
                 }
-                toast::show(
-                    cx,
-                    error_text(result.as_ref())
-                        .unwrap_or_else(|| t!("Starting Wine Steam...").into()),
-                    if ok {
-                        toast::ToastKind::Success
-                    } else {
-                        toast::ToastKind::Error
-                    },
-                );
+                if ok {
+                    toast::success(cx, t!("Wine Steam started"));
+                } else {
+                    toast::error(
+                        cx,
+                        error_text(result.as_ref())
+                            .unwrap_or_else(|| t!("Failed to start Wine Steam").into()),
+                    );
+                }
                 if reload {
                     this.load_library(false, cx);
                 }
@@ -3475,7 +3472,7 @@ impl MetalSharpApp {
         }
         self.steam_options_open = false;
         self.live.steam_fix_busy = true;
-        toast::info(cx, t!("Fixing Steam..."));
+        toast::info(cx, t!("Fixing Steam…"));
         let Some(live) = Live::get(cx) else { return };
         cx.notify();
         cx.spawn(async move |this, cx| {
@@ -3493,7 +3490,7 @@ impl MetalSharpApp {
                     Ok(output) => toast::success(
                         cx,
                         if output.is_empty() {
-                            t!("Fix Steam").into()
+                            t!("Steam fixed").into()
                         } else {
                             output
                         },
@@ -3501,7 +3498,7 @@ impl MetalSharpApp {
                     Err(error) => toast::error(
                         cx,
                         if error.is_empty() {
-                            t!("Fix Steam").into()
+                            t!("Could not fix Steam").into()
                         } else {
                             error
                         },
@@ -4193,7 +4190,7 @@ impl MetalSharpApp {
         }
     }
 
-    /// App.vue `beginUpdateDownload`. A newer version of the build that is running comes through Sparkle when this
+    /// Starts an update's download. A newer version of the build that is running comes through Sparkle when this
     /// MetalSharp has it (a `.delta` when the release carries one for this version); switching to the other build,
     /// and a release whose feed has nothing newer, take the release's DMG as before.
     pub(super) fn begin_update_download(&mut self, variant: &'static str, cx: &mut Context<Self>) {
@@ -4364,7 +4361,7 @@ impl MetalSharpApp {
             }
         };
         let Some(pid) = live.backend_pid() else {
-            toast::error(cx, t!("Cannot get backend PID"));
+            toast::error(cx, t!("Could not find game services' process"));
             return;
         };
         let Some(target) = self
@@ -4396,7 +4393,7 @@ impl MetalSharpApp {
                 if variant == "fex" {
                     t!("FEX update DMG is unavailable")
                 } else {
-                    t!("Update DMG asset is unavailable")
+                    t!("This update's download is not available")
                 },
             );
             return;
@@ -5053,9 +5050,7 @@ fn ensure_metalsharp_dirs(home: &std::path::Path) {
         "sharp-library",
         "shader-cache",
         "pipeline-cache",
-        "runtime/fna",
         "runtime/shims",
-        "runtime/mono-x86",
         "runtime/dxvk-1.10.3",
     ] {
         let _ = std::fs::create_dir_all(home.join(dir));

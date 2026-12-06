@@ -7,7 +7,6 @@
 #   METALSHARP_WINE_APP           signed MetalSharp-Wine.app to carry (required)
 #   METALSHARP_GPUI_SIGN_IDENTITY Developer ID Application identity; ad-hoc (-) by default
 #   METALSHARP_GPUI_APP_VERSION   app version (default: CMakeLists.txt)
-#   METALSHARP_BUILD_DIR          C++ build dir holding the host runtime (default: build/)
 #   METALSHARP_DMG_OUT_DIR        output directory (default: dist/gpui-testing-fex)
 #
 # MetalSharp-Wine.app is copied with ditto and never re-signed; a Developer ID
@@ -17,7 +16,6 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WINE_APP="${METALSHARP_WINE_APP:?set METALSHARP_WINE_APP to a signed MetalSharp-Wine.app}"
 OUT_DIR="${METALSHARP_DMG_OUT_DIR:-$ROOT/dist/gpui-testing-fex}"
-BUILD_DIR="${METALSHARP_BUILD_DIR:-$ROOT/build}"
 APP="$ROOT/app-gpui/target/MetalSharp.app"
 
 [ "$(uname)" = "Darwin" ] || { echo "DMG creation requires macOS" >&2; exit 1; }
@@ -27,13 +25,6 @@ if ! command -v cargo >/dev/null && [ -x "$HOME/.cargo/bin/cargo" ]; then
 fi
 [ -x "$WINE_APP/Contents/MacOS/wine" ] || { echo "Not a MetalSharp-Wine.app: $WINE_APP" >&2; exit 1; }
 codesign --verify --deep --strict --verbose=2 "$WINE_APP"
-
-# The host runtime comes from the CMake build, as in release CI.
-if ! ls "$BUILD_DIR"/libmetalsharp_host_runtime.* >/dev/null 2>&1; then
-  cmake -S "$ROOT" -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=OFF
-  cmake --build "$BUILD_DIR" --target metalsharp_host_runtime --parallel "$(sysctl -n hw.ncpu)"
-fi
-export METALSHARP_BUILD_DIR="$BUILD_DIR"
 
 METALSHARP_VARIANT=fex \
 METALSHARP_WINE_APP="$WINE_APP" \

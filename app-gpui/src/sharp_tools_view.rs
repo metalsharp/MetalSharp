@@ -1,4 +1,4 @@
-//! Rendering for the Sharp installer tooling (`SharpView.vue` installer card:
+//! Rendering for the Sharp installer tooling (the Windows program card:
 //! inline rename, positioned cover, cover sliders, Launch Doctor, diagnostics).
 use super::*;
 use serde_json::Value;
