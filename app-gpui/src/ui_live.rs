@@ -3003,18 +3003,23 @@ impl MetalSharpApp {
         if game.has_native_build || !game.installed {
             return;
         }
-        let default_dir = [&game.executable_path, &game.game_dir, &game.wine_game_path]
-            .into_iter()
-            .flatten()
-            .find(|p| !p.is_empty())
-            .map(|p| {
-                let path = std::path::PathBuf::from(p);
-                if path.is_file() {
-                    path.parent().map(|p| p.to_path_buf()).unwrap_or(path)
-                } else {
-                    path
-                }
-            });
+        let default_dir = [
+            &game.executable_path,
+            &game.launched_executable,
+            &game.game_dir,
+            &game.wine_game_path,
+        ]
+        .into_iter()
+        .flatten()
+        .find(|p| !p.is_empty())
+        .map(|p| {
+            let path = std::path::PathBuf::from(p);
+            if path.is_file() {
+                path.parent().map(|p| p.to_path_buf()).unwrap_or(path)
+            } else {
+                path
+            }
+        });
         cx.spawn(async move |this, cx| {
             let mut dialog = rfd::AsyncFileDialog::new()
                 .set_title("Choose game executable")
@@ -3052,13 +3057,21 @@ impl MetalSharpApp {
                             .unwrap_or(selected);
                         for list in [&mut this.games, &mut this.live.library] {
                             if let Some(entry) = list.iter_mut().find(|g| g.key() == game.key()) {
-                                entry.executable_path = Some(saved.clone());
+                                // a Windows program's or Game Jolt game's is the one the Sharp Library launches
+                                if entry.launched_executable.is_some() {
+                                    entry.launched_executable = Some(saved.clone());
+                                } else {
+                                    entry.executable_path = Some(saved.clone());
+                                }
                             }
                         }
                         toast::success(cx, format!("{}: launch executable saved", game.name));
-                        // GOG's entries come from the Sharp Library's lists: reload them
-                        // so the deck keeps the new executable.
-                        if game.page() == LibraryPage::Gog {
+                        // GOG's, Windows programs' and Game Jolt's entries come from the Sharp Library's lists:
+                        // reload them so the deck keeps the new executable.
+                        if matches!(
+                            game.page(),
+                            LibraryPage::Gog | LibraryPage::WindowsPrograms | LibraryPage::GameJolt
+                        ) {
                             if let Some(sharp) = this.sharp_preview.clone() {
                                 sharp.update(cx, |sharp, cx| sharp.reload(cx));
                             }

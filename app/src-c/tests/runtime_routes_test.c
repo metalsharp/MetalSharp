@@ -1546,6 +1546,108 @@ int main(int argc, char** argv) {
         free(gj_home);
     }
     {
+        /* Game Settings > Runtime > Choose EXE for a Game Jolt game: a program in its folder, kept while it is there */
+        char* gj_home = join(home, "gamejolt-exe");
+        char *response, *game_id = NULL, *game_dir = NULL, *found = NULL;
+        const char* other;
+        char parse_error[96], request[PATH_MAX + 128], expected[PATH_MAX + 64], found_text[PATH_MAX + 64];
+        ms_json* parsed;
+        const ms_json* game;
+        fixture(home, "gamejolt-exe/GameJolt/Example/Game.exe", "game");
+        fixture(home, "gamejolt-exe/GameJolt/Example/bin/Other.exe", "other");
+        fixture(home, "gamejolt-exe/GameJolt/Example/readme.txt", "text");
+        fixture(home, "gamejolt-exe/Outside.exe", "outside");
+        response = ms_gamejolt_json(gj_home);
+        parsed = response ? ms_json_parse(response, strlen(response), parse_error, sizeof(parse_error)) : NULL;
+        assert(parsed && ms_json_array_length(ms_json_object_get(parsed, "games")) == 1);
+        game = ms_json_array_get(ms_json_object_get(parsed, "games"), 0);
+        assert(ms_json_as_string(ms_json_object_get(game, "id"), &game_id));
+        assert(ms_json_as_string(ms_json_object_get(game, "install_dir"), &game_dir));
+        /* whichever of the folder's two programs the scan found, the other is chosen */
+        assert(ms_json_as_string(ms_json_object_get(game, "exe_path"), &found));
+        other = strstr(found, "/bin/Other.exe") ? "Game.exe" : "bin/Other.exe";
+        snprintf(found_text, sizeof(found_text), "\"exe_path\":\"%s\"", found);
+        ms_json_free(parsed);
+        free(response);
+        snprintf(request, sizeof(request), "{\"id\":\"%s\",\"executablePath\":\"%s/%s\"}", game_id, game_dir, other);
+        response = ms_gamejolt_save_executable_json(gj_home, (const unsigned char*)request, strlen(request));
+        assert(response && strstr(response, "\"ok\":true") && strstr(response, other));
+        free(response);
+        response = ms_gamejolt_json(gj_home);
+        snprintf(expected, sizeof(expected), "\"exe_path\":\"%s/%s\"", game_dir, other);
+        assert(response && strstr(response, expected));
+        free(response);
+        /* not a program, not in the game's folder, not a game */
+        snprintf(request, sizeof(request), "{\"id\":\"%s\",\"executablePath\":\"%s/readme.txt\"}", game_id, game_dir);
+        response = ms_gamejolt_save_executable_json(gj_home, (const unsigned char*)request, strlen(request));
+        assert(response && strstr(response, "choose a Windows program"));
+        free(response);
+        snprintf(request, sizeof(request), "{\"id\":\"%s\",\"executablePath\":\"%s/Outside.exe\"}", game_id, gj_home);
+        response = ms_gamejolt_save_executable_json(gj_home, (const unsigned char*)request, strlen(request));
+        assert(response && strstr(response, "in the game's folder"));
+        free(response);
+        snprintf(request, sizeof(request), "{\"id\":\"gamejolt_0\",\"executablePath\":\"%s/Game.exe\"}", game_dir);
+        response = ms_gamejolt_save_executable_json(gj_home, (const unsigned char*)request, strlen(request));
+        assert(response && strstr(response, "GameJolt game not found"));
+        free(response);
+        /* the chosen program gone: the game starts the one found for it again */
+        snprintf(request, sizeof(request), "%s/%s", game_dir, other);
+        assert(unlink(request) == 0);
+        response = ms_gamejolt_json(gj_home);
+        assert(response && strstr(response, found_text));
+        free(response);
+        free(found);
+        free(game_id);
+        free(game_dir);
+        free(gj_home);
+    }
+    {
+        /* The same for a Windows program: its entry's executable, and its folder when the program is elsewhere */
+        char* sharp_home = join(home, "sharp-exe");
+        char library[PATH_MAX * 3], request[PATH_MAX + 128], expected[PATH_MAX + 64];
+        char *response, *saved;
+        fixture(home, "sharp-exe/games/Tool/Tool.exe", "MZ tool");
+        fixture(home, "sharp-exe/games/Tool/bin/Real.exe", "MZ real");
+        fixture(home, "sharp-exe/games/Elsewhere/Moved.exe", "MZ moved");
+        fixture(home, "sharp-exe/games/Tool/notes.txt", "text");
+        snprintf(library, sizeof(library),
+                 "[{\"id\":\"sharp-exe\",\"name\":\"Tool\",\"exe_path\":\"%s/games/Tool/Tool.exe\","
+                 "\"install_dir\":\"%s/games/Tool\",\"engine\":\"auto\",\"bottle_id\":null}]",
+                 sharp_home, sharp_home);
+        fixture(home, "sharp-exe/sharp-library/library.json", library);
+        snprintf(request, sizeof(request), "{\"id\":\"sharp-exe\",\"executablePath\":\"%s/games/Tool/bin/Real.exe\"}",
+                 sharp_home);
+        response = ms_sharp_action_json(sharp_home, (const unsigned char*)request, strlen(request), "save-executable");
+        assert(response && strstr(response, "\"ok\":true") && strstr(response, "/bin/Real.exe\""));
+        free(response);
+        snprintf(library, sizeof(library), "%s/sharp-library/library.json", sharp_home);
+        saved = slurp(library);
+        snprintf(expected, sizeof(expected), "\"install_dir\":\"%s/games/Tool\"", sharp_home);
+        assert(saved && strstr(saved, "/games/Tool/bin/Real.exe\"") && strstr(saved, expected));
+        free(saved);
+        snprintf(request, sizeof(request), "{\"id\":\"sharp-exe\",\"executablePath\":\"%s/games/Elsewhere/Moved.exe\"}",
+                 sharp_home);
+        response = ms_sharp_action_json(sharp_home, (const unsigned char*)request, strlen(request), "save-executable");
+        assert(response && strstr(response, "\"ok\":true"));
+        free(response);
+        snprintf(library, sizeof(library), "%s/sharp-library/library.json", sharp_home);
+        saved = slurp(library);
+        snprintf(expected, sizeof(expected), "\"install_dir\":\"%s/games/Elsewhere\"", sharp_home);
+        assert(saved && strstr(saved, "/games/Elsewhere/Moved.exe\"") && strstr(saved, expected));
+        free(saved);
+        snprintf(request, sizeof(request), "{\"id\":\"sharp-exe\",\"executablePath\":\"%s/games/Tool/notes.txt\"}",
+                 sharp_home);
+        response = ms_sharp_action_json(sharp_home, (const unsigned char*)request, strlen(request), "save-executable");
+        assert(response && strstr(response, "choose a Windows program"));
+        free(response);
+        snprintf(request, sizeof(request), "{\"id\":\"nope\",\"executablePath\":\"%s/games/Tool/Tool.exe\"}",
+                 sharp_home);
+        response = ms_sharp_action_json(sharp_home, (const unsigned char*)request, strlen(request), "save-executable");
+        assert(response && strstr(response, "\"ok\":false"));
+        free(response);
+        free(sharp_home);
+    }
+    {
         /* The x86_64 runtime's lanes, as Steam games have them (#822): no DXMT(32) or D3D9 of their own any more */
         const char* expected[] = {"d3dmetal", "vkd3d", "dxmt", "wine_bare"};
         const char* expected_names[] = {"D3DMetal", "VKD3D / DXVK", "Mullion (DXMT)", "OpenGL"};

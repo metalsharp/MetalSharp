@@ -210,6 +210,19 @@ impl LibGame {
                     serde_json::json!({"productId": self.external_id, "executablePath": path}),
                 );
             }
+            // the Sharp Library's entry, and a Game Jolt game's choice among its folder's programs
+            LibraryPage::WindowsPrograms => {
+                return (
+                    "/sharp-library/save-executable".into(),
+                    serde_json::json!({"id": self.external_id, "executablePath": path}),
+                );
+            }
+            LibraryPage::GameJolt => {
+                return (
+                    "/gamejolt/save-executable".into(),
+                    serde_json::json!({"id": self.external_id, "executablePath": path}),
+                );
+            }
             _ => {}
         }
         match self.launcher_route() {
@@ -901,6 +914,21 @@ mod tests {
             battlenet.save_executable_request("/x/Overwatch.exe").0,
             "/battlenet/save-executable"
         );
+        // Windows programs and Game Jolt games save theirs in the Sharp Library, by its id for them
+        for (source, endpoint) in [
+            ("windows", "/sharp-library/save-executable"),
+            ("gamejolt", "/gamejolt/save-executable"),
+        ] {
+            let mut sharp = game(json!({"appid": 9, "source": source}));
+            sharp.external_id = Some("entry".into());
+            assert_eq!(
+                sharp.save_executable_request("/x/Game.exe"),
+                (
+                    endpoint.to_owned(),
+                    json!({"id": "entry", "executablePath": "/x/Game.exe"})
+                )
+            );
+        }
         let steam = game(json!({"appid": 400}));
         assert!(!steam.is_launcher_game());
         assert_eq!(

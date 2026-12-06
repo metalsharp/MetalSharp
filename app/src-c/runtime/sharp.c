@@ -1904,7 +1904,8 @@ char* ms_sharp_action_json(const char* home, const unsigned char* body, size_t l
     bool needs_id = !strcmp(action, "uninstall") || !strcmp(action, "rename") || !strcmp(action, "set-cover") ||
                     !strcmp(action, "set-cover-position") || !strcmp(action, "set-launch-args") ||
                     !strcmp(action, "set-engine") || !strcmp(action, "launch") || !strcmp(action, "doctor") ||
-                    !strcmp(action, "relaunch") || !strcmp(action, "set-preferences");
+                    !strcmp(action, "relaunch") || !strcmp(action, "set-preferences") ||
+                    !strcmp(action, "save-executable");
     if (!j || ms_json_type_of(j) != MS_JSON_OBJECT) {
         ms_json_free(j);
         return failure("invalid JSON body");
@@ -2186,6 +2187,68 @@ char* ms_sharp_action_json(const char* home, const unsigned char* body, size_t l
                     }
                     free(item_id);
                 }
+            }
+        }
+        /* Game Settings > Runtime > Choose EXE: the program this entry starts. Its folder follows when the program
+         * is outside the one the entry had, as the launch starts in it. */
+        if (!strcmp(action, "save-executable")) {
+            char* exe = field(j, "executablePath", "");
+            size_t exe_length = strlen(exe);
+            struct stat exe_stat;
+            char *old_dir = NULL, *quoted;
+            bool known = false, inside = false, saved;
+            for (size_t i = 0; i < ms_json_array_length(a) && !known; i++) {
+                char* item_id = field(ms_json_array_get(a, i), "id", "");
+                if (!strcmp(item_id, id)) {
+                    known = true;
+                    old_dir = field(ms_json_array_get(a, i), "install_dir", "");
+                }
+                free(item_id);
+            }
+            if (!known || exe[0] != '/' || exe_length < 5 || strcasecmp(exe + exe_length - 4, ".exe") ||
+                stat(exe, &exe_stat) != 0 || !S_ISREG(exe_stat.st_mode)) {
+                free(exe);
+                free(old_dir);
+                ms_json_free(a);
+                free(id);
+                ms_json_free(j);
+                return failure(known ? "choose a Windows program (.exe)" : "application not found");
+            }
+            if (old_dir && old_dir[0]) {
+                size_t dir_length = strlen(old_dir);
+                while (dir_length > 1 && old_dir[dir_length - 1] == '/')
+                    dir_length--;
+                inside = !strncmp(exe, old_dir, dir_length) && exe[dir_length] == '/';
+            }
+            quoted = ms_json_quote(exe);
+            saved = quoted && replace_field(home, id, "exe_path", quoted);
+            free(quoted);
+            if (saved && !inside) {
+                char* folder = parent_dir(exe);
+                quoted = folder ? ms_json_quote(folder) : NULL;
+                saved = quoted && replace_field(home, id, "install_dir", quoted);
+                free(quoted);
+                free(folder);
+            }
+            free(old_dir);
+            ms_json_free(a);
+            free(id);
+            ms_json_free(j);
+            if (!saved) {
+                free(exe);
+                return failure("failed to save Sharp Library");
+            }
+            {
+                ms_json_writer w;
+                ms_json_writer_init(&w);
+                ms_json_writer_object_begin(&w);
+                ms_json_writer_key(&w, "ok");
+                ms_json_writer_bool(&w, true);
+                ms_json_writer_key(&w, "executablePath");
+                ms_json_writer_string(&w, exe);
+                ms_json_writer_object_end(&w);
+                free(exe);
+                return ms_json_writer_take(&w);
             }
         }
         if (!strcmp(action, "set-preferences")) {

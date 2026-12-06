@@ -118,6 +118,39 @@ static char* engines_config_path(const char* home) {
     return path;
 }
 
+static char* executables_config_path(const char* home) {
+    char* dir = join_path(home, "gamejolt");
+    char* path = dir ? join_path(dir, "executables.json") : NULL;
+    free(dir);
+    return path;
+}
+
+static bool path_within(const char* directory, const char* path);
+static bool is_regular_file(const char* path);
+
+static bool is_windows_executable(const char* path) {
+    size_t length = path ? strlen(path) : 0;
+    return length > 4 && !strcasecmp(path + length - 4, ".exe");
+}
+
+/* The executable chosen for a game in Game Settings (gamejolt/executables.json), while it is still a program in the
+ * game's folder; NULL otherwise, and the game starts the one found for it. */
+static char* chosen_game_executable(const char* home, const char* id, const char* game_directory) {
+    char* config_path = executables_config_path(home);
+    char* raw = config_path ? read_text(config_path) : NULL;
+    char error[96];
+    ms_json* config = raw ? ms_json_parse(raw, strlen(raw), error, sizeof(error)) : NULL;
+    char* chosen = field(config, id, "");
+    free(config_path);
+    free(raw);
+    ms_json_free(config);
+    if (chosen && chosen[0] && is_windows_executable(chosen) && path_within(game_directory, chosen) &&
+        is_regular_file(chosen))
+        return chosen;
+    free(chosen);
+    return NULL;
+}
+
 static char* custom_game_name(const char* home, const char* id, const char* fallback) {
     char* config_path = names_config_path(home);
     char* raw = config_path ? read_text(config_path) : NULL;
@@ -1119,6 +1152,106 @@ char* ms_gamejolt_set_name_json(const char* home, const unsigned char* body, siz
     }
 }
 
+char* ms_gamejolt_save_executable_json(const char* home, const unsigned char* body, size_t length) {
+    char error[96];
+    ms_json* request =
+        ms_json_parse((const char*)(body ? body : (const unsigned char*)"{}"), body ? length : 2, error, sizeof(error));
+    char* id = field(request, "id", "");
+    char* executable = field(request, "executablePath", "");
+    char* games = ms_gamejolt_json(home);
+    ms_json* library = games ? ms_json_parse(games, strlen(games), error, sizeof(error)) : NULL;
+    const ms_json* array = library ? ms_json_object_get(library, "games") : NULL;
+    char* install_dir = NULL;
+    bool native = false;
+    char* config_path = executables_config_path(home);
+    char* config_dir = join_path(home, "gamejolt");
+    char* raw = config_path ? read_text(config_path) : NULL;
+    ms_json* previous = raw ? ms_json_parse(raw, strlen(raw), error, sizeof(error)) : NULL;
+    const char* problem = NULL;
+    char* serialized = NULL;
+    ms_json_writer writer;
+    FILE* file;
+    bool found = false;
+    for (size_t i = 0; array && id[0] && i < ms_json_array_length(array) && !install_dir; ++i) {
+        const ms_json* game = ms_json_array_get(array, i);
+        char* item_id = field(game, "id", "");
+        if (!strcmp(item_id, id)) {
+            install_dir = field(game, "install_dir", "");
+            (void)ms_json_as_bool(ms_json_object_get(game, "native"), &native);
+        }
+        free(item_id);
+    }
+    if (!request || !id[0] || !install_dir || !install_dir[0])
+        problem = "GameJolt game not found";
+    else if (native)
+        problem = "this GameJolt game is a Mac app";
+    else if (!is_windows_executable(executable) || !is_regular_file(executable))
+        problem = "choose a Windows program (.exe)";
+    else if (!path_within(install_dir, executable))
+        problem = "choose a program in the game's folder";
+    else if (!config_path || !config_dir || !mkdir_p(config_dir))
+        problem = "failed to save GameJolt executable";
+    if (!problem) {
+        ms_json_writer_init(&writer);
+        ms_json_writer_object_begin(&writer);
+        if (previous && ms_json_type_of(previous) == MS_JSON_OBJECT) {
+            for (size_t i = 0; i < ms_json_object_length(previous); ++i) {
+                const char* key = ms_json_object_key_at(previous, i);
+                char* value = NULL;
+                if (key && !strcmp(key, id)) {
+                    ms_json_writer_key(&writer, key);
+                    ms_json_writer_string(&writer, executable);
+                    found = true;
+                } else if (key && ms_json_as_string(ms_json_object_value_at(previous, i), &value)) {
+                    ms_json_writer_key(&writer, key);
+                    ms_json_writer_string(&writer, value);
+                    free(value);
+                }
+            }
+        }
+        if (!found) {
+            ms_json_writer_key(&writer, id);
+            ms_json_writer_string(&writer, executable);
+        }
+        ms_json_writer_object_end(&writer);
+        serialized = ms_json_writer_take(&writer);
+        file = serialized ? fopen(config_path, "wb") : NULL;
+        if (!file || fputs(serialized, file) < 0)
+            problem = "failed to save GameJolt executable";
+        if (file)
+            fclose(file);
+    }
+    free(serialized);
+    ms_json_free(request);
+    ms_json_free(library);
+    ms_json_free(previous);
+    free(games);
+    free(install_dir);
+    free(config_path);
+    free(config_dir);
+    free(raw);
+    if (problem) {
+        free(id);
+        free(executable);
+        return error_json(problem);
+    }
+    {
+        ms_json_writer result;
+        ms_json_writer_init(&result);
+        ms_json_writer_object_begin(&result);
+        ms_json_writer_key(&result, "ok");
+        ms_json_writer_bool(&result, true);
+        ms_json_writer_key(&result, "id");
+        ms_json_writer_string(&result, id);
+        ms_json_writer_key(&result, "executablePath");
+        ms_json_writer_string(&result, executable);
+        ms_json_writer_object_end(&result);
+        free(id);
+        free(executable);
+        return ms_json_writer_take(&result);
+    }
+}
+
 /* Put the chosen route's DLLs next to the game's exe right away (launches
  * stage too, through the shared external-launch path). */
 static void gamejolt_stage_route(const char* home, const char* id, const char* engine) {
@@ -1333,6 +1466,16 @@ static void write_games_from_directory(ms_json_writer* writer, const char* home,
         executable = native ? strdup(game_dir) : NULL;
         if (!executable)
             find_game_assets(game_dir, 0, &executable, &native, &cover);
+        if (executable && !native) {
+            /* Game Settings > Runtime > Choose EXE */
+            char id[64];
+            char* chosen;
+            snprintf(id, sizeof(id), "gamejolt_%llx", path_hash(game_dir));
+            if ((chosen = chosen_game_executable(home, id, game_dir))) {
+                free(executable);
+                executable = chosen;
+            }
+        }
         if (native && executable && !cover)
             cover = native_app_cover(game_dir, executable);
         if (executable) {

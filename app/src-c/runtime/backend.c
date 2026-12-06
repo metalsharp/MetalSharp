@@ -1887,6 +1887,13 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
         set_json_response(response, 200, body);
         return true;
     }
+    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/gamejolt/save-executable") == 0) {
+        body = ms_gamejolt_save_executable_json(context->metalsharp_home, request->body, request->body_length);
+        if (body == NULL)
+            return false;
+        set_json_response(response, 200, body);
+        return true;
+    }
     if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/gamejolt/engine") == 0) {
         body = ms_gamejolt_set_engine_json(context->metalsharp_home, request->body, request->body_length);
         if (body == NULL)
@@ -2136,6 +2143,13 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
     }
     if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/sharp-library/set-preferences") == 0) {
         body = ms_sharp_action_json(context->metalsharp_home, request->body, request->body_length, "set-preferences");
+        if (body == NULL)
+            return false;
+        set_json_response(response, 200, body);
+        return true;
+    }
+    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/sharp-library/save-executable") == 0) {
+        body = ms_sharp_action_json(context->metalsharp_home, request->body, request->body_length, "save-executable");
         if (body == NULL)
             return false;
         set_json_response(response, 200, body);

@@ -637,12 +637,15 @@ impl MetalSharpApp {
     fn runtime_rows(&self, game: &LibGame, narrow: bool, cx: &mut Context<Self>) -> Vec<gpui::Div> {
         let p = self.theme.page_palette();
         let mut rows = self.metal_hud_rows(narrow, cx);
-        // Windows programs and Game Jolt games keep their executable in the Sharp Library.
-        let sharp_app = matches!(game.source.as_deref(), Some("windows" | "gamejolt"));
-        if game.installed && !game.needs_install && !game.has_native_build && !sharp_app {
+        // A Game Jolt game that is a Mac app has no Windows program to choose (it has no engines either).
+        let mac_app =
+            game.source.as_deref() == Some("gamejolt") && game.deck_engine_options.is_none();
+        if game.installed && !game.needs_install && !game.has_native_build && !mac_app {
+            // Windows programs and Game Jolt games start the executable the Sharp Library has for them.
             let executable_name = game
                 .executable_path
                 .as_deref()
+                .or(game.launched_executable.as_deref())
                 .filter(|path| !path.is_empty())
                 .and_then(|path| path.rsplit(['/', '\\']).next())
                 .map(str::to_owned)
