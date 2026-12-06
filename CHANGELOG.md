@@ -21,10 +21,14 @@ MetalSharp 1.10.0 lets you hide games from their store pages, gives every game i
 
 - **Open launch log opens the log** — on a Windows program whose last launch exited, **Open launch log** asked the backend for a route it never had and showed "Failed to open launch log". It now opens the program's newest launch log.
 - **The Logs page groups crashes by the routes there are** — D3DMetal, VKD3D / DXVK, Mullion (DXMT), MetalVR and OpenGL (then System and Other). MetalVR was missing, and a report from a route of an older version is listed under the route it became.
+- **Wording** — "Game Jolt" is written one way, Mullion is no longer called DXMT in Settings and the Process Manager, Settings says "game services" where it said "backend", the full uninstall names every prefix it deletes, and the search field no longer promises genres and tags.
 
 ### Removed
 
 - **Code nothing used** — about 17,000 lines of the backend (the kernel-translation, diagnostics and Wine Mono routes, the unused MTSP, setup, Steam and bottle routes, and the Homebrew GPTK installer and `m13` launch path), 1,500 lines of the app (its typed backend client, the Sharp Library source picker, three launch flags), and the scripts, workflow and assets of the runtime archives the apps no longer carry. A game saved on `m13` runs on D3DMetal. `make asan-test`, which no longer ran, is gone.
+- **The Mono/FNA route and the 32-bit Wine fallback** — the only routes are D3DMetal, VKD3D / DXVK, Mullion, MetalVR and OpenGL. Terraria, Celeste, Stardew Valley and DREDGE, which ran on native Mono, now run through Wine on Mullion, and a game saved on a Mono/FNA lane does too; one saved on `m32` runs on OpenGL. Setup no longer installs or asks for native Mono, and its "FNA & XNA" row is gone. What an earlier version left in `~/.metalsharp/runtime` (`mono-*`, `fnalibs`, `fna-kickstart`) is not removed, and a Terraria that version patched keeps its patched `Terraria.exe` (the original is beside it as `Terraria.exe.metalsharp-original`).
+- **Sources this repository no longer builds from** — `vendor/dxmt`, the D3D12 developer SDK and its release job, the host runtime library and its cmake build (the installed one comes from MetalSharp Wine), the ntdll hook, the CEF wrapper sources and the FNA shims: about 255 MB. `CMakeLists.txt` only carries the version.
+- **The Process Manager's GPU Acceleration card**, a placeholder for a feature that does not exist.
 
 ## v1.9.0 — 2026-12-04
 

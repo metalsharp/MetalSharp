@@ -36,19 +36,19 @@ app/
 │   └── Makefile                Backend build and test entry point
 ├── native/                     Native helpers packaged into the app
 ├── tools/                      Bundled CLI tools (zstd, unar, wrestool, ...)
-├── bundles/                    CEF and Steam web helper wrappers; downloaded `bundles` archives
+├── bundles/                    Steam web helper wrapper (`steamwebhelper.exe` and its source)
 ├── updater/                    Updater scripts (update.sh)
 └── tests/                      Node source-contract tests for the backend
 
 app-gpui/                       GPUI desktop app: UI, translations, backend supervision, packaging
 
-src/                            Host runtime, FNA shims, Wine shims, and the ntdll hook
-include/                        Host runtime ABI header
-tests/                          Host runtime ABI test
-tools/                          Packaging, DMG, release, rules, CI, Sparkle, and D3D12 SDK tooling
-configs/                        Rule sets and Mono configs
+src/wine/shims/                 CPU topology shim source; packaged, and compiled by the backend at launch
+scripts/tools/native/           Source and build script of the process manager helper in app/native
+tools/                          DMG, release, rules, CI, and Sparkle tooling; Wine patches (tools/bundles)
+configs/                        Rule sets
 docs/                           Architecture, development, updates, and user docs
-CMakeLists.txt                  Host runtime build (and the app version)
+LICENSES/                       License texts packaged into the app
+CMakeLists.txt                  The app version only; nothing is built with CMake
 ```
 
 The C backend is the only backend. Packaging builds it from `app/src-c` and installs it as `Contents/Resources/runtime/metalsharp-backend`. The app supervises it on `~/.metalsharp/run/backend.sock`.
@@ -58,7 +58,9 @@ The C backend is the only backend. Packaging builds it from `app/src-c` and inst
 - Steam games use `steam_<appid>` bottles in the shared Steam prefix. Wine Steam stays running as the background client.
 - The backend writes each game's route to `<game>/.metalsharp/launch.env`. MetalSharp Wine applies it however the game starts.
 - Lanes on both runtimes: Mullion (`dxmt`), VKD3D / DXVK (`vkd3d`), OpenGL (`wine_bare`), MetalVR (`metalvr`). The x86_64 runtime adds D3DMetal (`d3dmetal`). A saved `m13` or `gptk` lane means `d3dmetal`.
-- The rule set can also send a Steam game to Mono/FNA (`fna_arm64`, `fna_x86`): native Mono, without Wine. The app does not offer it as a choice.
+- These five are the only lanes. The native Mono/FNA route is gone: XNA/FNA games run as Windows programs on Mullion. A saved `fna_arm64`, `fna_x86`, `fna_mono_xna` or `mono_fna_xna` lane means `dxmt`; a saved `m32` means `wine_bare`.
+- The app shows each game's lane in the menu next to its Play button.
+- The host runtime (`~/.metalsharp/runtime/host`) comes from MetalSharp Wine's app (`share/metalsharp/runtime/host`). It is not built here.
 - Rule sets: `configs/mtsp-rules.toml` (x86_64) and `configs/mtsp-rules-fex.toml` (FEX). `tools/rules/generate-fex-rules.py` generates the FEX file. Do not edit it by hand.
 - Details: [Architecture](docs/architecture.md).
 
@@ -135,14 +137,6 @@ ACTOOL=/path/to/Xcode.app/Contents/Developer/usr/bin/actool ./package-app.sh
 - Release builds need a `CARGO_TARGET_DIR` on the internal disk.
 - See [Development](docs/development.md).
 
-### Host runtime
-
-```bash
-cmake -S . -B build-native -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON
-cmake --build build-native --parallel "$(sysctl -n hw.ncpu)"
-ctest --test-dir build-native --output-on-failure
-```
-
 ### DMG
 
 After `package-app.sh`:
@@ -159,17 +153,17 @@ tools/dmg/verify-fex-dmg.sh dist/gpui-fex/MetalSharp-*-arm64-FEX.dmg
 
 `tools/dmg/build-dmg.sh` runs all three steps (package, DMG, verify) for the build named by `METALSHARP_VARIANT`.
 
-DMGs carry the Wine app and no runtime archives. The archives of the `bundles` release are only the source of the D3D12 developer SDK. Do not rebuild them unless explicitly requested.
+DMGs carry the Wine app and no runtime archives.
 
 ## CI
 
 | Workflow | Runs |
 |---|---|
-| `pr-ci.yml` | Shell checks, both rule sets, doc freshness, DMG and Sparkle tooling tests, C backend tests for both builds, source contracts, clang-format, host runtime build and tests |
+| `pr-ci.yml` | Shell checks, both rule sets, doc freshness, DMG and Sparkle tooling tests, C backend tests for both builds, source contracts, clang-format |
 | `ci.yml` | The same on `main`, with the x86_64 backend tests only |
 | `gpui-preview.yml` | Rust format, route inventory check, translation catalog check, `cargo test`, backend smoke test, preview packaging |
 | `tag-release.yml` | Tags a version bump merged to `main` and starts Release CI |
-| `release.yml` | Developer SDK bundle, then the x86_64 DMG (`build`) and the FEX DMG (`build-fex`): each downloads its Wine app from the pinned MetalSharp-Wine release, packages, signs, notarizes, verifies and publishes |
+| `release.yml` | The x86_64 DMG (`build`) and the FEX DMG (`build-fex`): each downloads its Wine app from the pinned MetalSharp-Wine release, packages, signs, notarizes, verifies and publishes |
 
 ## Versioning
 

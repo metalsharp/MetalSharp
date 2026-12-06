@@ -50,7 +50,7 @@ Play clicked
 
 - MetalSharp Wine reads `launch.env` however the game starts: from Steam (`steam://run`, so cloud saves sync), from a launcher, or directly.
 - `launch-exe` and `launch-args` beside it pick the executable and its arguments. `launch.local.env` holds the game's own environment variables.
-- MetalSharp Wine serves each lane's Direct3D DLLs from inside the Wine app. No DLLs are copied into game folders.
+- MetalSharp Wine serves each lane's Direct3D DLLs from inside the Wine app. No DLLs are copied into game folders, except for a D3DMetal bottle (see [Graphics Lanes](#graphics-lanes)).
 - Launch endpoints: `POST /steam/launch-game`, `POST /game/launch-auto` (the rule set's route), `GET /game/running`, and each store's `launch-game`.
 
 ## Graphics Lanes
@@ -65,7 +65,8 @@ Play clicked
 
 - The lane lists the app shows are `X86_64_PIPELINE_OPTIONS` and `FEX_PIPELINE_OPTIONS` in `app-gpui/src/variant.rs`.
 - These five are the only graphics lanes. The Homebrew Game Porting Toolkit lane (`m13`, `gptk`) is gone: a game saved on it runs on `d3dmetal`.
-- Mono/FNA (`fna_arm64`, `fna_x86`) is not a graphics lane and the app does not offer it. See [Mono](#mono).
+- The native Mono/FNA route is gone: a game saved on it runs on Mullion. See [Mono](#mono).
+- The app shows a game's lane in the menu next to its Play button.
 - Older IDs map onto these lanes (`variant.rs` `x86_64_pipeline`, `fex_pipeline`; `mtsp.c` `ms_mtsp_fex_lane`):
 
 | Saved ID | x86_64 runtime | FEX runtime |
@@ -73,10 +74,11 @@ Play clicked
 | `m13`, `gptk`, `d3dmetal` | `d3dmetal` | `vkd3d` |
 | `d3d9`, `m9`, `dxvk`, `dxvk_32` | `vkd3d` | `vkd3d` |
 | `dxmt_32`, `m10`, `m11` | `dxmt` | `dxmt` |
+| `fna_arm64`, `fna_x86`, `fna_mono_xna`, `mono_fna_xna` | `dxmt` | `dxmt` |
 | `m32`, `wine` | `wine_bare` | `wine_bare` |
 
 - Wine Steam itself runs on Mullion. Ubisoft Connect, Battle.net, the Rockstar Games Launcher and the Epic Games Launcher run on D3DMetal on the x86_64 runtime and on Mullion on the FEX runtime.
-- D3DMetal's payload is in `~/.metalsharp/runtime/d3dmetal-gptk*/` (`d3dmetal.c`). `POST /d3dmetal/bottles/{status,save,repair-gptk-payload,seed-prefix,play}` are used by the Windows Programs tools.
+- D3DMetal's payload is in `~/.metalsharp/runtime/d3dmetal-gptk*/` (`d3dmetal.c`). `POST /d3dmetal/bottles/{status,save,repair-gptk-payload,seed-prefix,play}` are used by the Windows Programs tools. A D3DMetal bottle's state has two steps: `bundled_payload` (the payload is installed) and `game_local_dlls` (its DLLs are staged beside the program's executable).
 - Executables in `later_gl_entry_point_apps` (`steam_actions.c`) get WineMetalGL's `LaterEntryPoints` registry value.
 
 ### Rule sets
@@ -142,7 +144,7 @@ Play clicked
 
 ```text
 ~/.metalsharp/
-├── run/                          backend.sock, steam-bridge.sock (0700, owner-only)
+├── run/                          backend.sock (0700, owner-only)
 ├── config/                       active-runtime, game-tuning/, game-executables/, library-locations.json
 ├── configs/                      rule sets staged from the app
 ├── runtime/
@@ -150,8 +152,8 @@ Play clicked
 │   ├── MetalSharp-Wine-x86_64.app  x86_64 runtime
 │   ├── wine/                     the active runtime: bin/, lib/, share/, etc/
 │   ├── .inactive-<variant>/      the other runtime's files
-│   ├── mono-arm64/, mono-x86/    native Mono
-│   └── host/                     host runtime ABI dylib
+│   ├── host/                     host runtime, from MetalSharp Wine
+│   └── shims/                    CPU topology shim, compiled at launch
 ├── downloads/                    a downloaded Wine app
 ├── prefix-steam/                 Wine Steam and its games; also the Rockstar Games Launcher
 ├── prefix-ubisoft/               Ubisoft Connect
@@ -223,40 +225,20 @@ After an update, `migration.c` picks a path from the running build, the build re
 
 ## Mono
 
-| Mono | Path | Used for |
-|---|---|---|
-| Wine Mono 11.3.0 | `runtime/wine/share/mono/wine-mono-11.3.0/`, inside the Wine runtime | .NET programs inside Wine |
-| Native Mono x86_64 | `runtime/mono-x86/bin/mono` | FNA games, under Rosetta |
-| Native Mono arm64 | `runtime/mono-arm64/bin/mono` | Stardew Valley |
+- Wine Mono 11.3.0 runs .NET programs inside Wine. It is in the Wine runtime, at `runtime/wine/share/mono/wine-mono-11.3.0/`.
+- There is no native Mono. XNA/FNA games (Terraria, Celeste, Stardew Valley) run as Windows programs on Mullion.
 
-The Mono/FNA route (`steam_actions.c`, `spawn_fna_game`):
+## Host Runtime
 
-- A rule in `configs/mtsp-rules.toml` sends a Steam game to `fna_arm64` or `fna_x86`. The backend treats both as `fna_arm64`.
-- The game runs on native Mono, without Wine, with a Mono config from `configs/` (`celeste-x86-mono.config`, `terraria-mono.config`, `stardew-mono.config`, else `generic-fna-mono.config`).
-- In the FEX rule set, an `fna_arm64` rule becomes Mullion (the game runs as a Windows program) and an `fna_x86` rule stays. An x86_64 Mono game on the FEX runtime needs Rosetta 2.
-
-Shim sources are in `src/fna/shims/`. Packaging copies them into the app as `runtime/shim-sources/fna/shims`:
-
-- `csteamworks_shim.c`: Steamworks.NET's `CSteamworks` calls. `METALSHARP_FNA_STEAM_PASSTHROUGH=1` forwards them to the native Steam client. Build with `build_csteamworks.sh`.
-- `fmod_stub.c`, `fmodstudio_stub.c`: silent FMOD stubs. Build with `build_fmod_stubs.sh`.
-- `kernel32_shim.c`, `user32_shim.c`, `system_native_stub.c`: dllmap shims.
-- `carbon_interpose.c`, `carbon_hiview_shim.m`: Carbon shims. The backend compiles `carbon_interpose.c` at launch when `clang` is available.
-
-## Host Runtime ABI
-
-`include/metalsharp/HostRuntimeABI.h` is the boundary between the shims and macOS services.
-
-- Every struct has a `struct_size` field. Callers reject a different major version and accept larger structs.
-- Structs: `MetalSharpHostAbiVersion`, `MetalSharpHostRuntimePaths`, `MetalSharpSteamBridgeConfig`, `MetalSharpManagedRuntimeConfig`, `MetalSharpHostCapabilities`.
-- Functions: `metalsharp_host_get_abi_version()`, `metalsharp_host_query_capabilities()`, `metalsharp_host_self_test()`.
-- The Steam bridge listens on the owner-only socket `$METALSHARP_HOME/run/steam-bridge.sock`.
-- The host runtime's `manifest.json` names the Mono variables: `METALSHARP_MONO_LIB`, `METALSHARP_MONO_ROOT`, `METALSHARP_MONO_ASSEMBLY_DIR` and `METALSHARP_MONO_CONFIG_DIR`.
-- Built as `libmetalsharp_host_runtime.dylib` (`CMakeLists.txt`), staged into `app/native/host` by `tools/package/create-host-runtime.sh`, installed to `runtime/host/`.
-- Test: `tests/test_host_runtime_abi.cpp`.
+- `~/.metalsharp/runtime/host/` holds the host runtime library and its `manifest.json`.
+- It comes from MetalSharp Wine's app (`share/metalsharp/runtime/host`) and is not built in this repository.
+- x86_64 runtime: copied from the app with the rest of `share/metalsharp/runtime/`. FEX runtime: a link into the app (`link_metalsharp_wine_host_runtime` in `setup.c`).
+- Setup reports it as the `metalsharp_host_runtime` dependency.
 
 ## Packaging
 
 - DMGs carry the Wine app for their build in `Contents/Resources/` and no runtime archives. `tools/dmg/verify-x86_64-dmg.sh` and `tools/dmg/verify-fex-dmg.sh` check this.
 - An x86_64 app packaged without a Wine app carries no runtime. Setup downloads the Wine app.
 - `release.yml` downloads the Wine apps from the pinned MetalSharp-Wine release and checks the zip's SHA-256.
-- The `bundles` release holds the runtime archives listed in `tools/bundles/asset-manifest.tsv` and the D3D12 developer SDK built from them (`release.yml`, job `developer-sdk`). Check the SDK with `tools/bundles/verify-developer-sdk.sh`.
+- The app also carries the backend, the tools from `app/tools`, the process manager helper (`app/native`), the CPU topology shim source (`src/wine/shims`), the updater and `configs`. It carries no host runtime: that is in the Wine app.
+- No workflow builds or publishes runtime archives. `tools/ci/verify-dmg-workflow.py` checks this.

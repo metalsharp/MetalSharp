@@ -1,7 +1,7 @@
 # Development
 **Updated:** 2026-12-06
 
-Build, run, test, package and release MetalSharp from source. Requires an Apple Silicon Mac. Native code targets macOS 14.0 (`CMAKE_OSX_DEPLOYMENT_TARGET` in `CMakeLists.txt`, `MACOSX_DEPLOYMENT_TARGET` in `app/src-c/Makefile`).
+Build, run, test, package and release MetalSharp from source. Requires an Apple Silicon Mac. The backend targets macOS 14.0 (`MACOSX_DEPLOYMENT_TARGET` in `app/src-c/Makefile`).
 
 ## The two builds
 
@@ -22,7 +22,7 @@ MetalSharp Wine is built in a separate repository, [metalsharp/MetalSharp-Wine](
 ```bash
 xcode-select --install
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-brew install cmake zstd
+brew install zstd
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ```
 
@@ -35,18 +35,6 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 git clone https://github.com/metalsharp/MetalSharp.git
 cd MetalSharp
 ```
-
-## Build the host runtime
-
-```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON
-cmake --build build --parallel "$(sysctl -n hw.ncpu)"
-tools/package/create-host-runtime.sh
-```
-
-- Output: `build/libmetalsharp_host_runtime.dylib`.
-- `create-host-runtime.sh` copies the library, `HostRuntimeABI.h` and a `manifest.json` into `app/native/host`. It reads the build directory from `METALSHARP_BUILD_DIR` (default `build`).
-- Packaging runs `create-host-runtime.sh` itself, so the library must exist in `build/` (or `METALSHARP_BUILD_DIR`) before you package.
 
 ## Build the C backend
 
@@ -170,14 +158,6 @@ python3 app-gpui/i18n-catalog.py --check        # fails when en.json is stale or
 
 The setup wizard and part of Settings still read the older `app-gpui/assets/setup-locales.json` and `app-gpui/assets/settings-locales.json`. The script does not cover those two files.
 
-## Test the host runtime
-
-```bash
-cmake -S . -B build-native -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON
-cmake --build build-native --parallel "$(sysctl -n hw.ncpu)"
-ctest --test-dir build-native --output-on-failure
-```
-
 ## Other checks
 
 ```bash
@@ -214,7 +194,7 @@ ditto -x -k wine-download/MetalSharp-Wine-12.0-arm64.zip wine-apps    # Arm64 FE
 
 ## Package the app
 
-Build the host runtime first. `package-app.sh` builds the backend and the release app itself (through `package-local-preview.sh`, which does the work for every packaging script).
+`package-app.sh` builds the backend and the release app itself (through `package-local-preview.sh`, which does the work for every packaging script).
 
 x86_64 build:
 
@@ -238,7 +218,7 @@ METALSHARP_WINE_APP="$PWD/wine-apps/MetalSharp-Wine.app" \
 - Output: `app-gpui/target/MetalSharp.app`, bundle id `com.metalsharp.app`, version from `CMakeLists.txt`. Each run replaces it.
 - Keep `CARGO_TARGET_DIR` on the internal disk. Release builds can fail on an external volume.
 - The app is ad-hoc signed unless `METALSHARP_GPUI_SIGN_IDENTITY` is set.
-- The bundle holds the backend (`Contents/Resources/runtime/metalsharp-backend`), the host runtime, the tools from `app/tools`, the updater (`app/updater`), `configs`, Sparkle, and the Wine app.
+- The bundle holds the backend (`Contents/Resources/runtime/metalsharp-backend`), the tools from `app/tools`, the process manager helper from `app/native`, the shim source from `src/wine/shims`, the updater (`app/updater`), `configs`, the licenses, Sparkle, and the Wine app. The host runtime is inside the Wine app.
 - Without `METALSHARP_WINE_X86_64_APP`, the x86_64 build carries no runtime. Setup then downloads the Wine app from the MetalSharp Wine release. Releases always carry it.
 
 | Variable | Default | Meaning |
@@ -249,7 +229,6 @@ METALSHARP_WINE_APP="$PWD/wine-apps/MetalSharp-Wine.app" \
 | `ACTOOL` | `xcrun --find actool` | Path of Xcode's `actool` |
 | `CARGO_TARGET_DIR` | `app-gpui/target` | Cargo's build directory |
 | `CARGO_BUILD_JOBS` | `3` | Parallel cargo jobs |
-| `METALSHARP_BUILD_DIR` | `build` | CMake build directory holding the host runtime |
 | `METALSHARP_FEX_BACKEND_BUILD_DIR` | `app/src-c/build/fex` | Where the FEX backend is built |
 | `METALSHARP_GPUI_SIGN_IDENTITY` | `-` (ad-hoc) | Developer ID Application identity |
 | `METALSHARP_GPUI_APP_VERSION` | version in `CMakeLists.txt` | App version |
@@ -293,23 +272,6 @@ tools/dmg/package-gpui-dmg.sh app-gpui/target/MetalSharp.app dist/gpui
 | `tools/dmg/verify-x86_64-dmg.sh <dmg> [MetalSharp-Wine-x86_64.app]` | x86_64 DMG carrying `MetalSharp-Wine-x86_64.app` and no runtime archives |
 | `tools/dmg/verify-fex-dmg.sh <dmg> [MetalSharp-Wine.app]` | FEX DMG carrying `MetalSharp-Wine.app`, its entitlement and profile intact |
 
-## Runtime bundles
-
-The `bundles` release of `metalsharp/MetalSharp` holds six runtime archives, listed in `tools/bundles/asset-manifest.tsv`. The apps and DMGs do not carry them. They are the source of the D3D12 developer SDK (`release.yml`, job `developer-sdk`), and CI's D3D12 Metal SDK contract step reads two of them.
-
-```bash
-tools/dmg/create-bundles.sh
-```
-
-- Downloads the archives into `app/bundles` and checks each against the release's manifest (SHA-256 and size) and with `tools/bundles/verify-bundles.sh`.
-- Copies them with a `metalsharp-bundle-manifest.tsv` into `dist/bundles`.
-- Do not rebuild the runtime archives unless that is the task.
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `METALSHARP_BUNDLE_TAG` | `bundles` | Release tag to download from |
-| `METALSHARP_BUNDLE_REPO` | `metalsharp/MetalSharp` | Repository holding that release |
-
 ## Side-by-side test builds
 
 These package the app under other bundle ids so it can sit beside the installed MetalSharp. They still use `~/.metalsharp` and its backend socket.
@@ -349,17 +311,17 @@ The script rewrites the version in these files and then verifies them:
 
 | Workflow | Trigger | Does |
 |---|---|---|
-| `pr-ci.yml` | Pull requests to `main` | ShellCheck, both rule sets, doc freshness, DMG workflow and Sparkle tooling tests, C backend tests for both builds, source contracts, format check, host runtime tests |
-| `ci.yml` | Pushes to `main` | ShellCheck, rule sets, doc freshness, DMG workflow and Sparkle tooling tests, C backend tests, source contracts, format check, host runtime tests |
+| `pr-ci.yml` | Pull requests to `main` | ShellCheck, both rule sets, doc freshness, DMG workflow and Sparkle tooling tests, C backend tests for both builds, source contracts, format check |
+| `ci.yml` | Pushes to `main` | ShellCheck, rule sets, doc freshness, DMG workflow and Sparkle tooling tests, C backend tests (x86_64 build), source contracts, format check |
 | `gpui-preview.yml` | Pull requests and pushes to `main` touching `app-gpui/` or `app/src-c/` | Rust format, route inventory, translation catalog, app tests, isolated backend test, side-by-side package |
 | `tag-release.yml` | Pushes to `main` changing `CMakeLists.txt` | Tags a new version and starts `release.yml` |
-| `release.yml` | `v*` tags, manual dispatch | Jobs `build` (x86_64 DMG), `build-fex` (FEX DMG), `release`; optional `developer-sdk` |
+| `release.yml` | `v*` tags, manual dispatch | Jobs `build` (x86_64 DMG), `build-fex` (FEX DMG), `release` |
 
 Each build job in `release.yml` runs these steps:
 
 1. `tools/release/set-version.sh` with the tag's version.
-2. Download the Wine app (`METALSHARP_WINE_TAG`) and check it against `SHA256SUMS`.
-3. Build the host runtime and the backend.
+2. Build the backend.
+3. Download the Wine app (`METALSHARP_WINE_TAG`) and check it against `SHA256SUMS`. (`build-fex` does this before it builds the backend.)
 4. `tools/dmg/check-apple-signing-readiness.sh`, then `tools/dmg/prepare-apple-signing.sh`.
 5. `app-gpui/package-app.sh` with `METALSHARP_GPUI_SIGN_IDENTITY` (hardened runtime, `tools/dmg/entitlements.mac.plist`).
 6. `tools/sparkle/sparkle_release.py notarize`, then `publish`.
@@ -403,9 +365,7 @@ Skip with `git commit --no-verify`. CI runs the same checks.
 
 | Problem | Fix |
 |---|---|
-| `cmake` fails | Check that `xcode-select -p` returns a path |
 | `can't find crate` in a release build | Move `CARGO_TARGET_DIR` to the internal disk |
-| `No metalsharp_host_runtime shared library found` | [Build the host runtime](#build-the-host-runtime) first |
 | `Apple actool from full Xcode is required` | Install Xcode, or set `ACTOOL` or `DEVELOPER_DIR` |
 | `The fex variant needs METALSHARP_WINE_APP` | Set it to a `MetalSharp-Wine.app`; see [Get MetalSharp Wine](#get-metalsharp-wine) |
 | `The x86_64 DMG needs METALSHARP_WINE_X86_64_APP` | Set it to a `MetalSharp-Wine-x86_64.app`; see [Get MetalSharp Wine](#get-metalsharp-wine) |
