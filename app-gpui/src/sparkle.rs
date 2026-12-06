@@ -49,17 +49,17 @@ impl State {
     pub fn message(&self) -> String {
         let mb = |bytes: u64| bytes as f64 / 1_000_000.0;
         match self.phase.as_str() {
-            "checking" => "Checking for the update...".into(),
-            "downloading" if self.expected > 0 => format!(
-                "Downloading MetalSharp {}: {:.0} of {:.0} MB",
+            "checking" => t!("Checking for the update...").into(),
+            "downloading" if self.expected > 0 => t!(
+                "Downloading MetalSharp {0}: {1} of {2} MB",
                 self.version,
-                mb(self.received.min(self.expected)),
-                mb(self.expected)
+                format!("{:.0}", mb(self.received.min(self.expected))),
+                format!("{:.0}", mb(self.expected))
             ),
-            "downloading" => format!("Downloading MetalSharp {}...", self.version),
-            "extracting" => "Preparing the update...".into(),
-            "ready" => "Closing MetalSharp to install the update...".into(),
-            "installing" => "Installing the update...".into(),
+            "downloading" => t!("Downloading MetalSharp {0}...", self.version),
+            "extracting" => t!("Preparing the update...").into(),
+            "ready" => t!("Closing MetalSharp to install the update...").into(),
+            "installing" => t!("Installing the update...").into(),
             "error" => self.error.clone(),
             _ => String::new(),
         }

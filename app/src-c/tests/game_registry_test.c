@@ -46,8 +46,6 @@ static int count(const char* text, const char* needle) {
 
 int main(int argc, char** argv) {
     char home[PATH_MAX], calls_path[PATH_MAX], prefix[PATH_MAX], marker[PATH_MAX];
-    const ms_game_registry_value* values;
-    size_t n;
     FILE* file;
     char* calls;
     assert(argc == 2 && realpath(argv[1], base));
@@ -65,13 +63,10 @@ int main(int argc, char** argv) {
     assert(chmod(at("home/runtime/wine/bin/wine"), 0755) == 0);
 
     /* A game with no values: nothing to do. */
-    assert(!ms_game_registry_values(570, &n) && n == 0);
     assert(ms_game_registry_apply(home, prefix, 570));
     assert(access(calls_path, F_OK) != 0);
 
     /* Assetto Corsa: its launcher's assembly folder and the game's d3dx11_43, once. */
-    values = ms_game_registry_values(244210, &n);
-    assert(values && n == 2);
     assert(ms_game_registry_apply(home, prefix, 244210));
     calls = read_text(calls_path);
     assert(count(calls,

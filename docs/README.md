@@ -1,17 +1,20 @@
 # MetalSharp Docs
-**Updated:** 2026-10-28
+**Updated:** 2026-12-06
 
-**Using MetalSharp**
+## Using MetalSharp
 
-- [User Guide](user-guide.md): the two builds, install, play, game settings, Sharp Library, controllers, streaming, logs
-- [Ubisoft Connect](ubisoft-connect.md)
-- [Supported Games](games-supported.md)
-- [Fix a Broken Update](Fix%20a%20Broken%20Update.md)
+| Doc | What it covers |
+| --- | --- |
+| [User Guide](user-guide.md) | Install, runtimes, playing games from each store, Windows programs, game settings, streaming, logs, updates, uninstall |
+| [Ubisoft Connect](ubisoft-connect.md) | Install Ubisoft Connect, install its games, play them |
+| [Supported Games](games-supported.md) | Games confirmed to run, by graphics lane |
 
-**Working on MetalSharp**
+## Working on MetalSharp
 
-- [Development](development.md): build, run, test, package, release signing
-- [Architecture](architecture.md): the two builds, launch routes, rule sets, Wine runtimes, updates between builds, bottles, bundles
-- [Arm64 FEX plan](arm64-fex-1.0-plan.md): the design record for 1.0.0's Arm64 FEX build
-- [Building MetalSharp Wine](building-wine.md)
-- [D3D12 Metal SDK](../tools/d3d12-metal-sdk/README.md)
+| Doc | What it covers |
+| --- | --- |
+| [Development](development.md) | Build, run, test, translate, package, build a DMG |
+| [Architecture](architecture.md) | Builds and runtimes, launch flow, graphics lanes, Wine runtime, logs, stores and launchers, packaging |
+| [Updates](updates.md) | How the app updates itself with Sparkle, and how update files are built and released |
+
+MetalSharp Wine is built in its own repository, [metalsharp/MetalSharp-Wine](https://github.com/metalsharp/MetalSharp-Wine).

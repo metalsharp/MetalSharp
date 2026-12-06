@@ -92,19 +92,21 @@ pub const X86_64_PIPELINE_OPTIONS: [(&str, &str); 5] = [
 ];
 
 /// On the x86_64 runtime GPTK reads as D3DMetal, DXVK and the D3D9 route as VKD3D / DXVK, 32-bit
-/// DXMT as Mullion and Wine's own Direct3D as OpenGL, as the backend runs them. Mono/FNA stays.
+/// DXMT as Mullion and Wine's own Direct3D as OpenGL, as the backend runs them. A saved Mono/FNA lane, which is
+/// gone, reads as Mullion.
 pub fn x86_64_pipeline(id: &str) -> &str {
     match id {
         "m13" | "gptk" => "d3dmetal",
         "d3d9" | "m9" | "dxvk" | "dxvk_32" => "vkd3d",
-        "dxmt_32" | "m10" | "m11" | "m10_32" | "m11_32" => "dxmt",
+        "dxmt_32" | "m10" | "m11" | "m10_32" | "m11_32" | "fna_arm64" | "fna_x86"
+        | "fna_mono_xna" | "mono_fna_xna" => "dxmt",
         "m32" | "wine" => "wine_bare",
         other => other,
     }
 }
 
-/// The pipelines a game can pick on FEX. D3DMetal, GPTK and the D3D9 route are not part of it, nor
-/// Mono/FNA (FNA games run as Windows programs under FEX). VKD3D / DXVK is one lane, as on x86_64:
+/// The pipelines a game can pick on FEX. D3DMetal, GPTK and the D3D9 route are not part of it. VKD3D / DXVK is one
+/// lane, as on x86_64:
 /// MetalSharp Wine (since 9.0) runs VKD3D-Proton's D3D12 with the full DXVK (D3D11 to D3D3, 64- and 32-bit) in it.
 pub const FEX_PIPELINE_OPTIONS: [(&str, &str); 4] = [
     ("dxmt", "Mullion (DXMT)"),
@@ -116,12 +118,13 @@ pub const FEX_PIPELINE_OPTIONS: [(&str, &str); 4] = [
 ];
 
 /// On FEX the backend runs D3DMetal and GPTK (D3D12 games), DXVK and the D3D9 route on the VKD3D / DXVK
-/// lane, and 32-bit DXMT and Mono/FNA on Mullion, so a saved or recommended pipeline of one of
-/// those reads as that lane. Every other id is unchanged.
+/// lane, and 32-bit DXMT on Mullion, so a saved or recommended pipeline of one of those reads as that lane, as does
+/// a saved Mono/FNA lane (gone), on Mullion. Every other id is unchanged.
 pub fn fex_pipeline(id: &str) -> &str {
     match id {
         "d3dmetal" | "m13" | "d3d9" | "m9" | "dxvk" | "dxvk_32" => "vkd3d",
-        "dxmt_32" | "m10" | "m11" | "m10_32" | "m11_32" | "fna_arm64" | "fna_x86" => "dxmt",
+        "dxmt_32" | "m10" | "m11" | "m10_32" | "m11_32" | "fna_arm64" | "fna_x86"
+        | "fna_mono_xna" | "mono_fna_xna" => "dxmt",
         "m32" | "wine" => "wine_bare",
         other => other,
     }
@@ -173,7 +176,7 @@ pub fn x86_64_options(
 /// FEX keeps the Sharp tools' D3DMetal flow: Apple's Game Porting Toolkit in its own prefix,
 /// through Rosetta. These name it so.
 pub const FEX_GPTK_LABEL: &str = "GPTK (Rosetta)";
-pub const FEX_GPTK_PLAY_LABEL: &str = "Play with GPTK (Rosetta)";
+pub const FEX_GPTK_PLAY_LABEL: &str = tn!("Play with GPTK (Rosetta)");
 
 /// The Wine the backend runs, for the Settings backend row.
 pub const FEX_WINE_LABEL: &str = "MetalSharp Wine (Arm64, FEX)";
@@ -262,6 +265,17 @@ mod tests {
                 ("wine_bare", "OpenGL"),
             ])
         );
+    }
+
+    // The Mono/FNA lane is gone: a saved one reads as Mullion, and the old Wine lane as OpenGL, on both runtimes
+    #[test]
+    fn saved_fna_lanes_read_as_mullion_and_m32_as_opengl() {
+        for id in ["fna_arm64", "fna_x86", "fna_mono_xna", "mono_fna_xna"] {
+            assert_eq!(x86_64_pipeline(id), "dxmt", "{id}");
+            assert_eq!(fex_pipeline(id), "dxmt", "{id}");
+        }
+        assert_eq!(x86_64_pipeline("m32"), "wine_bare");
+        assert_eq!(fex_pipeline("m32"), "wine_bare");
     }
 
     #[test]

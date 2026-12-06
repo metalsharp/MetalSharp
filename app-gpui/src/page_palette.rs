@@ -3,7 +3,6 @@ use gpui::{FontWeight, SharedString, div, prelude::*, px, rgb, rgba};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PagePalette {
     pub accent: u32,
-    pub border: u32,
     pub control_border: u32,
     pub control_bg: u32,
     pub control_text: u32,
@@ -19,7 +18,6 @@ impl Default for PagePalette {
     fn default() -> Self {
         Self {
             accent: 0xe8d6b7,
-            border: 0xe8d6b7,
             control_border: 0xffffff38,
             control_bg: 0x080a0d,
             control_text: 0xffffff,

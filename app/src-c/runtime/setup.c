@@ -29,7 +29,6 @@
 #define MS_DXMT_MANIFEST               "metalsharp-dxmt-runtime.json"
 #define MS_MOLTENVK_LIBRARY_SHA256     "8249d81ebf2d46f82b16ca166c2e5cca5d76d91d0a412cd6d3db1aaa6e8430bf"
 #define MS_MOLTENVK_LANE_ICD_SHA256    "578ff08cd0d8734619357541771a5abc9c3470ca300030219a971a9e9dbbe466"
-#define MS_MOLTENVK_RUNTIME_ICD_SHA256 "e0936f00fb33c331123a810be9bd3d0eceb9f69d029739616a57eadfed0dd9ed"
 #define MS_DXMT_SCHEMA                 "metalsharp.dxmt-runtime.v2"
 
 static const char* const dxmt_pe[] = {"d3d10core.dll", "d3d11.dll", "dxgi.dll", "winemetal.dll"};
@@ -155,7 +154,6 @@ static bool sha256_matches(const char* path, const char* expected) {
 
 static bool mkdir_p(const char* path);
 static bool x86_64_runtime_from_app(const char* home);
-static bool run_brew_install(const char* package);
 static void optional_string(ms_json_writer*, const char*, const char*);
 
 static char* find_bundle_archive(const char* home, const char* name) {
@@ -503,30 +501,10 @@ static void remove_path_tree(const char* path);
 static bool copy_file_path(const char* source, const char* destination);
 static bool fex_stage_archive(const char* home, const char* name);
 
-static char* find_setup_source(const char* relative) {
-    char cwd[PATH_MAX];
-    if (getcwd(cwd, sizeof(cwd))) {
-        char* current = strdup(cwd);
-        for (int i = 0; current && i < 8; i++) {
-            char* candidate = join_path(current, relative);
-            if (candidate && access(candidate, R_OK) == 0) {
-                free(current);
-                return candidate;
-            }
-            free(candidate);
-            char* slash = strrchr(current, '/');
-            if (!slash || slash == current)
-                break;
-            *slash = 0;
-        }
-        free(current);
-    }
-    return access(relative, R_OK) == 0 ? strdup(relative) : NULL;
-}
-
 /* Whether a compiler is really installed (Xcode or its Command Line Tools), asked of xcode-select: running
  * /usr/bin/clang without them opens macOS's "install the command line developer tools" dialog. Setup no longer
- * needs them, so the shims it would build only get built where they are there. */
+ * needs them, so the shim a launch would build (steam_actions.c performance_core_shim) only gets built where they
+ * are there. */
 bool ms_setup_clang_usable(void) {
     char developer[PATH_MAX] = "", clang[PATH_MAX];
     FILE* pipe = popen("/usr/bin/xcode-select -p 2>/dev/null", "r");
@@ -543,106 +521,6 @@ bool ms_setup_clang_usable(void) {
            (snprintf(clang, sizeof(clang), "%s/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang", developer) <
                 (int)sizeof(clang) &&
             access(clang, X_OK) == 0);
-}
-
-static bool compile_fna_shim(const char* source, const char* destination, bool objective_c,
-                             bool undefined_dynamic_lookup) {
-    pid_t pid;
-    int wait_status;
-    char* args[32];
-    char install_name[PATH_MAX];
-    size_t n = 0;
-    const char* output_name = strrchr(destination, '/') ? strrchr(destination, '/') + 1 : destination;
-    snprintf(install_name, sizeof(install_name), "@loader_path/%s", output_name);
-    args[n++] = (char*)"clang";
-    args[n++] = (char*)"-dynamiclib";
-    args[n++] = (char*)"-O2";
-    args[n++] = (char*)"-arch";
-    args[n++] = (char*)"arm64";
-    args[n++] = (char*)"-arch";
-    args[n++] = (char*)"x86_64";
-    if (objective_c)
-        args[n++] = (char*)"-fobjc-arc";
-    if (undefined_dynamic_lookup) {
-        args[n++] = (char*)"-undefined";
-        args[n++] = (char*)"dynamic_lookup";
-    }
-    args[n++] = (char*)"-o";
-    args[n++] = (char*)destination;
-    args[n++] = (char*)source;
-    args[n++] = (char*)"-install_name";
-    args[n++] = install_name;
-    if (objective_c) {
-        args[n++] = (char*)"-framework";
-        args[n++] = (char*)"Cocoa";
-        args[n++] = (char*)"-framework";
-        args[n++] = (char*)"Carbon";
-    }
-    args[n] = NULL;
-    pid = fork();
-    if (pid < 0)
-        return false;
-    if (pid == 0) {
-        execvp("clang", args);
-        _exit(127);
-    }
-    while (waitpid(pid, &wait_status, 0) < 0 && errno == EINTR) {
-    }
-    return WIFEXITED(wait_status) && WEXITSTATUS(wait_status) == 0 && file_nonempty(destination);
-}
-
-static void precompile_fna_shims(const char* home) {
-    struct shim_spec {
-        const char* output;
-        const char* source;
-        bool objc;
-        bool undefined;
-    };
-    const struct shim_spec specs[] = {
-        {"libkernel32.dylib", "src/fna/shims/kernel32_shim.c", false, false},
-        {"libuser32.dylib", "src/fna/shims/user32_shim.c", false, false},
-        {"libCarbon.dylib", "src/fna/shims/carbon_hiview_shim.m", true, false},
-        {"libmetalsharp_carbon_interpose.dylib", "src/fna/shims/carbon_interpose.c", false, false},
-        {"libSystem.Native.dylib", "src/fna/shims/system_native_stub.c", false, false},
-        {"libgdiplus.dylib", "src/fna/terraria/gdiplus_stub.c", false, false},
-        {"libFAudio.0.dylib", "src/fna/terraria/faudio_stub.c", false, false},
-        {"libCSteamworks.dylib", "src/fna/shims/csteamworks_shim.c", false, true},
-        {"libfmod.dylib", "src/fna/shims/fmod_stub.c", false, true},
-        {"libfmodstudio.dylib", "src/fna/shims/fmodstudio_stub.c", false, true}};
-    char* dir = join_path(home, "runtime/shims");
-    bool clang = ms_setup_clang_usable();
-    if (!dir || !mkdir_p(dir)) {
-        free(dir);
-        return;
-    }
-    /* the runtime carries these prebuilt; one that is missing is built only where a compiler is installed */
-    for (size_t i = 0; clang && i < sizeof(specs) / sizeof(specs[0]); i++) {
-        char* source = find_setup_source(specs[i].source);
-        char* destination = join_path(dir, specs[i].output);
-        if (source && destination && !file_nonempty(destination))
-            (void)compile_fna_shim(source, destination, specs[i].objc, specs[i].undefined);
-        free(source);
-        free(destination);
-    }
-    const struct {
-        const char* output;
-        const char* aliases[3];
-    } links[] = {{"libFAudio.0.dylib", {"libFAudio.dylib", NULL, NULL}}};
-    for (size_t i = 0; i < sizeof(links) / sizeof(links[0]); i++) {
-        char* output = join_path(dir, links[i].output);
-        if (!output || !file_nonempty(output)) {
-            free(output);
-            continue;
-        }
-        for (size_t j = 0; j < 3 && links[i].aliases[j]; j++) {
-            char* alias = join_path(dir, links[i].aliases[j]);
-            if (alias && access(alias, F_OK) != 0)
-                (void)symlink(links[i].output, alias);
-            free(alias);
-        }
-        free(output);
-    }
-    free(dir);
 }
 
 static bool copy_file_path(const char* source, const char* destination) {
@@ -1748,17 +1626,12 @@ static void dependency_begin(ms_json_writer* writer, const char* id, const char*
  * needs Rosetta. */
 static char* dependencies_fex_json(const char* metalsharp_home) {
     const char* homebrew_paths[] = {"/opt/homebrew/bin/brew", "/usr/local/bin/brew"};
-    const char* steam_paths[] = {"/Applications/Steam.app/Contents/MacOS/steam_osx"};
     bool homebrew =
         any_fixed_file(homebrew_paths, sizeof(homebrew_paths) / sizeof(homebrew_paths[0])) || command_available("brew");
     /* /usr/bin/clang is always there: it is the stub that offers to install the tools */
     bool xcode = ms_setup_clang_usable();
-    bool steam = any_fixed_file(steam_paths, sizeof(steam_paths) / sizeof(steam_paths[0]));
     bool wine_ready = ms_wine_fex_facade_ready(metalsharp_home);
     bool host_ready = host_runtime_installed(metalsharp_home);
-    bool mono = home_required_files_ready(metalsharp_home, (const char*[]){"runtime/mono-arm64/bin/mono"}, 1) ||
-                access("/opt/homebrew/bin/mono", F_OK) == 0 || access("/usr/local/bin/mono", F_OK) == 0 ||
-                command_available("mono");
     ms_json_writer writer;
     ms_json_writer_init(&writer);
     ms_json_writer_object_begin(&writer);
@@ -1774,8 +1647,7 @@ static char* dependencies_fex_json(const char* metalsharp_home) {
                      false, "bash scripts/tools/install-homebrew.sh");
     ms_json_writer_object_end(&writer);
     dependency_begin(&writer, "xcode_cli", "Xcode Command Line Tools",
-                     "Optional: builds the FNA native shims where they are installed", xcode, false,
-                     "xcode-select --install");
+                     "Optional: the runtime brings its native shims prebuilt", xcode, false, "xcode-select --install");
     ms_json_writer_object_end(&writer);
     dependency_begin(&writer, "metalsharp_wine", "MetalSharp Wine",
                      "Native Arm64 Wine 11.20 that runs Windows x86 programs with FEX, with Mullion (Direct3D "
@@ -1786,14 +1658,6 @@ static char* dependencies_fex_json(const char* metalsharp_home) {
                      "Bottle-aware native host service ABI used by Wine shims and launch routes.", host_ready, true,
                      "metalsharp-setup-host-runtime");
     ms_json_writer_object_end(&writer);
-    dependency_begin(&writer, "mono", "Mono Runtime (arm64)", "Required for Terraria and other arm64 FNA/XNA games",
-                     mono, false, "brew install mono");
-    ms_json_writer_object_end(&writer);
-    dependency_begin(&writer, "steam", "Steam Client (macOS)",
-                     "Provides native macOS libraries (libsteam_api.dylib) for FNA games. Install Terraria for macOS "
-                     "to get the best compatibility.",
-                     steam, false, "https://store.steampowered.com/about/");
-    ms_json_writer_object_end(&writer);
     ms_json_writer_array_end(&writer);
     ms_json_writer_object_end(&writer);
     return ms_json_writer_take(&writer);
@@ -1803,7 +1667,6 @@ char* ms_setup_dependencies_json(const char* metalsharp_home) {
     if (ms_wine_is_fex())
         return dependencies_fex_json(metalsharp_home);
     const char* homebrew_paths[] = {"/opt/homebrew/bin/brew", "/usr/local/bin/brew"};
-    const char* steam_paths[] = {"/Applications/Steam.app/Contents/MacOS/steam_osx"};
     const char* moltenvk_paths[] = {"/opt/homebrew/etc/vulkan/icd.d/MoltenVK_icd.json"};
     char* wine = join_path(metalsharp_home, "runtime/wine/bin/wine");
     char* metalsharp_wine = join_path(metalsharp_home, "runtime/wine/bin/metalsharp-wine");
@@ -1816,13 +1679,10 @@ char* ms_setup_dependencies_json(const char* metalsharp_home) {
     /* /usr/bin/clang is always there: it is the stub that offers to install the tools */
     bool xcode = ms_setup_clang_usable();
     bool rosetta = ms_rosetta_available();
-    bool steam = any_fixed_file(steam_paths, sizeof(steam_paths) / sizeof(steam_paths[0]));
     bool moltenvk = any_fixed_file(moltenvk_paths, sizeof(moltenvk_paths) / sizeof(moltenvk_paths[0]));
     bool wine_ready = file_nonempty(wine) || file_nonempty(metalsharp_wine);
     bool host_ready = host_runtime_installed(metalsharp_home);
     bool dxmt_ready = get_bool(runtime, "current", false);
-    bool mono = access("/opt/homebrew/bin/mono", F_OK) == 0 || access("/usr/local/bin/mono", F_OK) == 0 ||
-                command_available("mono");
     ms_json_writer writer;
     char* result;
     ms_json_writer_init(&writer);
@@ -1844,11 +1704,11 @@ char* ms_setup_dependencies_json(const char* metalsharp_home) {
                      "xcode-select --install");
     ms_json_writer_object_end(&writer);
     dependency_begin(&writer, "rosetta", "Rosetta 2",
-                     "x86_64 translation layer — needed for 32-bit Windows games and x86 mono", rosetta, true,
+                     "x86_64 translation layer — the x86_64 runtime and its games run on it", rosetta, true,
                      "softwareupdate --install-rosetta --agree-to-license");
     ms_json_writer_object_end(&writer);
     dependency_begin(&writer, "metalsharp_wine", "MetalSharp Wine",
-                     "From-source Wine 11.5 with DXMT Metal D3D11, gnutls TLS, MoltenVK. Runs Windows Steam and "
+                     "MetalSharp Wine with Mullion (Direct3D on Metal), gnutls TLS and MoltenVK. Runs Windows Steam and "
                      "launches games with native Metal rendering.",
                      wine_ready, true, "metalsharp-setup-wine");
     ms_json_writer_object_end(&writer);
@@ -1856,8 +1716,8 @@ char* ms_setup_dependencies_json(const char* metalsharp_home) {
                      "Bottle-aware native host service ABI used by Wine shims and launch routes.", host_ready, true,
                      "metalsharp-setup-host-runtime");
     ms_json_writer_object_end(&writer);
-    dependency_begin(&writer, "dxmt_runtime", "DXMT D3D9-D3D11 Runtime",
-                     "Bundled D3D9/D3D10/D3D11-to-Metal runtime (DXMT v0.80) staged under runtime/wine/lib/dxmt.",
+    dependency_begin(&writer, "dxmt_runtime", "Mullion Direct3D Runtime",
+                     "Direct3D 10, 11 and 12 on Metal (Mullion), staged under runtime/wine/lib/dxmt.",
                      dxmt_ready, true, "metalsharp-setup-dxmt");
     if (runtime != NULL) {
         char* status = ms_json_stringify(ms_json_object_get(runtime, "dxmt"));
@@ -1866,16 +1726,8 @@ char* ms_setup_dependencies_json(const char* metalsharp_home) {
         free(status);
     }
     ms_json_writer_object_end(&writer);
-    dependency_begin(&writer, "mono", "Mono Runtime (arm64)", "Required for Terraria and other arm64 FNA/XNA games",
-                     mono, false, "brew install mono");
-    ms_json_writer_object_end(&writer);
     dependency_begin(&writer, "moltenvk", "MoltenVK", "Vulkan→Metal translation. Optional fallback graphics backend.",
                      moltenvk, false, "brew install molten-vk");
-    ms_json_writer_object_end(&writer);
-    dependency_begin(&writer, "steam", "Steam Client (macOS)",
-                     "Provides native macOS libraries (libsteam_api.dylib) for FNA games. Install Terraria for macOS "
-                     "to get the best compatibility.",
-                     steam, false, "https://store.steampowered.com/about/");
     ms_json_writer_object_end(&writer);
     ms_json_writer_array_end(&writer);
     ms_json_writer_object_end(&writer);
@@ -1884,54 +1736,6 @@ char* ms_setup_dependencies_json(const char* metalsharp_home) {
     free(metalsharp_wine);
     free(runtime_json);
     ms_json_free(runtime);
-    return result;
-}
-
-char* ms_setup_agility_versions_json(void) {
-    static const unsigned retail_sdk[] = {4, 600, 602, 606, 608, 610, 611, 613, 614, 615, 616, 618, 619};
-    static const char* const retail_package[] = {"1.4.10",  "1.600.10", "1.602.4", "1.606.4", "1.608.3",
-                                                 "1.610.4", "1.611.2",  "1.613.3", "1.614.1", "1.615.1",
-                                                 "1.616.1", "1.618.5",  "1.619.3"};
-    static const unsigned preview_sdk[] = {700, 706, 710, 711, 714, 715, 716, 717, 719, 720, 721};
-    static const char* const preview_package[] = {"1.700.10-preview", "1.706.4-preview", "1.710.0-preview",
-                                                  "1.711.3-preview",  "1.714.0-preview", "1.715.0-preview",
-                                                  "1.716.1-preview",  "1.717.1-preview", "1.719.1-preview",
-                                                  "1.720.0-preview",  "1.721.0-preview"};
-    ms_json_writer writer;
-    char* result;
-    size_t i;
-    ms_json_writer_init(&writer);
-    ms_json_writer_object_begin(&writer);
-    ms_json_writer_key(&writer, "default");
-    ms_json_writer_string(&writer, "1.619.3");
-    ms_json_writer_key(&writer, "retail");
-    ms_json_writer_array_begin(&writer);
-    for (i = 0; i < sizeof(retail_sdk) / sizeof(retail_sdk[0]); ++i) {
-        ms_json_writer_object_begin(&writer);
-        ms_json_writer_key(&writer, "sdk_version");
-        ms_json_writer_u64(&writer, retail_sdk[i]);
-        ms_json_writer_key(&writer, "package_version");
-        ms_json_writer_string(&writer, retail_package[i]);
-        ms_json_writer_key(&writer, "channel");
-        ms_json_writer_string(&writer, "retail");
-        ms_json_writer_object_end(&writer);
-    }
-    ms_json_writer_array_end(&writer);
-    ms_json_writer_key(&writer, "preview");
-    ms_json_writer_array_begin(&writer);
-    for (i = 0; i < sizeof(preview_sdk) / sizeof(preview_sdk[0]); ++i) {
-        ms_json_writer_object_begin(&writer);
-        ms_json_writer_key(&writer, "sdk_version");
-        ms_json_writer_u64(&writer, preview_sdk[i]);
-        ms_json_writer_key(&writer, "package_version");
-        ms_json_writer_string(&writer, preview_package[i]);
-        ms_json_writer_key(&writer, "channel");
-        ms_json_writer_string(&writer, "preview");
-        ms_json_writer_object_end(&writer);
-    }
-    ms_json_writer_array_end(&writer);
-    ms_json_writer_object_end(&writer);
-    result = ms_json_writer_take(&writer);
     return result;
 }
 
@@ -2140,7 +1944,7 @@ static bool replace_tree(const char* from, const char* to) {
 }
 
 /* The x86_64 install's layout from the installed MetalSharp-Wine-x86_64.app, whose Contents is it
- * (tools/package/build-wine-x86_64-app.sh): Contents/MacOS and share/metalsharp/wine-bin as runtime/wine/bin,
+ * (MetalSharp Wine's x86_64 release): Contents/MacOS and share/metalsharp/wine-bin as runtime/wine/bin,
  * Contents/{lib,share,include,libexec} as runtime/wine's, share/metalsharp/etc into runtime/wine/etc (files already
  * there kept: MetalSharp and the user edit them), share/metalsharp/runtime/<name> as runtime/<name>,
  * share/metalsharp/vkd3d as vkd3d, share/metalsharp/scripts/tools as scripts/tools and its shader-cache into
@@ -2407,7 +2211,7 @@ static void install_x86_64_runtime_steps(const char* home, unsigned total) {
 
 /* Steps 3 and 5-7 of the fex build: MetalSharp Wine instead of Rosetta and the x86_64 runtime. */
 /* The fex build stages its support assets from MetalSharp Wine's share/metalsharp (the asset
- * bundles' own files, plus Mono and FAudio as archives/<name>.tar.zst) and MetalSharp.app's
+ * bundles' own files, plus FAudio as archives/<name>.tar.zst) and MetalSharp.app's
  * configs and scripts, so setup needs no network. The app is read-only; copies are made writable. */
 static bool set_tree_user_writable(const char* path) {
     pid_t pid = fork();
@@ -2461,11 +2265,8 @@ static bool fex_stage_archive(const char* home, const char* name) {
 }
 
 static bool fex_stage_support_assets(const char* home) {
-    static const char* const trees[][2] = {{"assets/goldberg", "runtime/goldberg"},
-                                           {"assets/shims", "runtime/shims"},
-                                           {"assets/fnalibs", "runtime/fnalibs"},
-                                           {"assets/fna-kickstart", "runtime/fna-kickstart"}};
-    static const char* const archives[] = {"mono-arm64", "mono-x86", "faudio"};
+    static const char* const trees[][2] = {{"assets/goldberg", "runtime/goldberg"}, {"assets/shims", "runtime/shims"}};
+    static const char* const archives[] = {"faudio"};
     char contents[PATH_MAX], share[PATH_MAX];
     bool ok = ms_wine_app_contents(home, contents, sizeof(contents)) &&
               snprintf(share, sizeof(share), "%s/share/metalsharp", contents) < (int)sizeof(share);
@@ -2516,7 +2317,7 @@ static void report_steam_prefix_step(void* context, const char* part, const char
     const char* home = context;
     char current[128];
     snprintf(current, sizeof(current), "Steam Prefix · %s", part);
-    write_install_progress(home, 18, 18, current, "installing", message, NULL);
+    write_install_progress(home, 14, 14, current, "installing", message, NULL);
 }
 
 static void install_metalsharp_wine_steps(const char* home, unsigned total) {
@@ -2612,8 +2413,8 @@ static void install_graphics_lane_steps(const char* home, unsigned total) {
 
 static void run_install_all_worker(const char* home) {
     pthread_t parent_monitor;
-    /* The fex build adds the Steam prefix's setup as step 18. */
-    const unsigned total = ms_wine_is_fex() ? 18 : 17;
+    /* The fex build adds the Steam prefix's setup as step 14. */
+    const unsigned total = ms_wine_is_fex() ? 14 : 13;
     if (pthread_create(&parent_monitor, NULL, install_parent_monitor, NULL) == 0)
         pthread_detach(parent_monitor);
     char missing[256] = {0};
@@ -2648,8 +2449,8 @@ static void run_install_all_worker(const char* home) {
     }
 
     /* Neither runtime's setup needs a compiler (Xcode's Command Line Tools): the x86_64 runtime brings its native
-     * shims prebuilt, and the FNA shims are built only where a compiler already is (precompile_fna_shims). The FEX
-     * build used to wait here for them to install, and a Mac without them never got to MetalSharp Wine. */
+     * shims prebuilt. The FEX build used to wait here for them to install, and a Mac without them never got to
+     * MetalSharp Wine. */
     write_install_progress(home, 2, total, "System Tools", "done",
                            "The runtime brings its tools; Xcode's Command Line Tools are not needed", NULL);
     if (ms_wine_is_fex())
@@ -2696,18 +2497,13 @@ static void run_install_all_worker(const char* home) {
     }
     write_install_progress(home, 8, total, "Host Runtime ABI", "done", "Host runtime ABI ready", NULL);
     {
-        const char* const mapping[][2] = {{"assets/mono-x86", "runtime/mono-x86"},
-                                          {"assets/mono-arm64", "runtime/mono-arm64"},
-                                          {"assets/dxvk-1.10.3", "runtime/dxvk-1.10.3"},
+        const char* const mapping[][2] = {{"assets/dxvk-1.10.3", "runtime/dxvk-1.10.3"},
                                           {"assets/goldberg", "runtime/goldberg"},
                                           {"assets/shims", "runtime/shims"},
-                                          {"assets/fnalibs", "runtime/fnalibs"},
-                                          {"assets/fna-kickstart", "runtime/fna-kickstart"},
                                           {"assets/wine/etc", "runtime/wine/etc"},
                                           {"assets/faudio", "runtime/faudio"},
                                           {"assets/shader-cache", "shader-cache"}};
-        const char* support_dirs[] = {"runtime/mono-x86", "runtime/mono-arm64", "runtime/shims", "runtime/fnalibs",
-                                      "runtime/fna-kickstart"};
+        const char* support_dirs[] = {"runtime/shims"};
         write_install_progress(home, 9, total, "Support Assets", "installing", "Staging support assets...", NULL);
         bool from_app = !ms_wine_is_fex() && x86_64_runtime_from_app(home);
         char* support_archive =
@@ -2774,15 +2570,6 @@ static void run_install_all_worker(const char* home) {
     }
     write_install_progress(home, 12, total, "Goldberg Steam Emulator", "done", "Goldberg Steam emulator ready", NULL);
     {
-        char* source = join_path(home, "runtime/shims/libsteam_api.dylib");
-        char* destination = join_path(home, "runtime/steam-bridge/libsteam_api.dylib");
-        if (source && destination && file_nonempty(source) && !file_nonempty(destination))
-            (void)copy_file_path(source, destination);
-        free(source);
-        free(destination);
-    }
-    write_install_progress(home, 13, total, "Steam Bridge Shim", "done", "Steam bridge check complete", NULL);
-    {
         /* This build's rule set: mtsp-rules.toml, or mtsp-rules-fex.toml on the fex build. */
         char rules[64], local[96];
         snprintf(rules, sizeof(rules), "configs/%s", ms_wine_rules_file());
@@ -2798,37 +2585,11 @@ static void run_install_all_worker(const char* home) {
         free(source);
         free(destination);
     }
-    write_install_progress(home, 14, total, "Pipeline Rules", "done", "Pipeline rules staged", NULL);
-    {
-        const char* names[] = {"terraria-mono.config", "celeste-x86-mono.config", "stardew-mono.config",
-                               "generic-fna-mono.config"};
-        for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
-            char* source_dir = join_path(home, "scripts/tools/configs");
-            char* source = source_dir ? join_path(source_dir, names[i]) : NULL;
-            char* destination_dir = join_path(home, "configs");
-            char* destination = destination_dir ? join_path(destination_dir, names[i]) : NULL;
-            if (source && destination && file_nonempty(source))
-                (void)copy_file_path(source, destination);
-            free(source_dir);
-            free(source);
-            free(destination_dir);
-            free(destination);
-        }
-    }
-    write_install_progress(home, 15, total, "Mono Configs", "done", "Mono configuration staged", NULL);
-    if (!home_required_files_ready(home, (const char*[]){"runtime/mono-arm64/bin/mono"}, 1) &&
-        !command_available("mono")) {
-        write_install_progress(home, 16, total, "Runtime Support", "error", "Mono arm64 runtime is incomplete",
-                               "missing runtime/mono-arm64/bin/mono");
-        _exit(0);
-    }
-    write_install_progress(home, 16, total, "Runtime Support", "done", "Runtime support ready", NULL);
-    precompile_fna_shims(home);
-    write_install_progress(home, 17, total, "FNA Shim Precompile", "done", "FNA shim precompile complete", NULL);
+    write_install_progress(home, 13, total, "Pipeline Rules", "done", "Pipeline rules staged", NULL);
     if (ms_wine_is_fex()) {
         char prefix_error[512] = "";
         char* prefix = join_path(home, "prefix-steam");
-        write_install_progress(home, 18, total, "Steam Prefix", "installing",
+        write_install_progress(home, 14, total, "Steam Prefix", "installing",
                                "Preparing the Steam prefix: Windows, VC++ 2022 and core fonts...", NULL);
         /* A 0.80.0 Steam prefix is backed up before MetalSharp Wine touches it. */
         char* registry = prefix ? join_path(prefix, "system.reg") : NULL;
@@ -2849,21 +2610,16 @@ static void run_install_all_worker(const char* home) {
             free(pending);
         }
         if (!prepared) {
-            write_install_progress(home, 18, total, "Steam Prefix", "error", "The Steam prefix could not be prepared",
+            write_install_progress(home, 14, total, "Steam Prefix", "error", "The Steam prefix could not be prepared",
                                    prefix_error);
             free(prefix);
             _exit(0);
         }
         free(prefix);
-        write_install_progress(home, 18, total, "Steam Prefix", "done", "Steam prefix ready", NULL);
+        write_install_progress(home, 14, total, "Steam Prefix", "done", "Steam prefix ready", NULL);
     }
     write_install_progress(home, total, total, "Complete", "complete", "All assets installed!", NULL);
     _exit(0);
-}
-
-char* ms_setup_installing_json(void) {
-    refresh_installing();
-    return strdup(atomic_load(&g_installing) ? "{\"installing\":true}" : "{\"installing\":false}");
 }
 
 static char* setup_error(const char* message) {
@@ -2877,83 +2633,6 @@ static char* setup_error(const char* message) {
     ms_json_writer_string(&w, message);
     ms_json_writer_object_end(&w);
     out = ms_json_writer_take(&w);
-    return out;
-}
-
-static bool run_brew_install(const char* package) {
-    pid_t pid, waited;
-    int wait_status;
-    pid = fork();
-    if (pid < 0)
-        return false;
-    if (pid == 0) {
-        execlp("brew", "brew", "install", package, (char*)NULL);
-        _exit(127);
-    }
-    do {
-        waited = waitpid(pid, &wait_status, 0);
-    } while (waited < 0 && errno == EINTR);
-    return waited == pid && WIFEXITED(wait_status) && WEXITSTATUS(wait_status) == 0;
-}
-
-char* ms_setup_install_dependencies_json(const unsigned char* body, size_t body_length, int* status) {
-    char error[128];
-    ms_json* request;
-    const ms_json* ids;
-    ms_json_writer w;
-    char* out;
-    size_t i;
-    if (status != NULL)
-        *status = 200;
-    request = ms_json_parse((const char*)(body == NULL ? (const unsigned char*)"{}" : body),
-                            body == NULL ? 2 : body_length, error, sizeof(error));
-    if (request == NULL || ms_json_type_of(request) != MS_JSON_OBJECT) {
-        ms_json_free(request);
-        if (status)
-            *status = 400;
-        return setup_error("invalid JSON body");
-    }
-    ids = ms_json_object_get(request, "ids");
-    bool all_ok = true;
-    ms_json_writer_init(&w);
-    ms_json_writer_object_begin(&w);
-    ms_json_writer_key(&w, "results");
-    ms_json_writer_array_begin(&w);
-    if (ids != NULL && ms_json_type_of(ids) == MS_JSON_ARRAY)
-        for (i = 0; i < ms_json_array_length(ids); ++i) {
-            char* id = NULL;
-            const ms_json* value = ms_json_array_get(ids, i);
-            bool known = false, installed = false;
-            if (ms_json_as_string(value, &id))
-                known = strcmp(id, "mono") == 0 || strcmp(id, "sdl3") == 0;
-            if (known && command_available("brew"))
-                installed = run_brew_install(id);
-            if (!known || !installed)
-                all_ok = false;
-            ms_json_writer_object_begin(&w);
-            ms_json_writer_key(&w, "id");
-            ms_json_writer_string(&w, id == NULL ? "" : id);
-            ms_json_writer_key(&w, "ok");
-            ms_json_writer_bool(&w, known && installed);
-            if (!known) {
-                ms_json_writer_key(&w, "error");
-                ms_json_writer_string(&w, "unknown dependency");
-            } else if (!command_available("brew")) {
-                ms_json_writer_key(&w, "error");
-                ms_json_writer_string(&w, "brew command not found");
-            } else if (!installed) {
-                ms_json_writer_key(&w, "error");
-                ms_json_writer_string(&w, "brew install failed");
-            }
-            ms_json_writer_object_end(&w);
-            free(id);
-        }
-    ms_json_writer_array_end(&w);
-    ms_json_writer_key(&w, "ok");
-    ms_json_writer_bool(&w, all_ok);
-    ms_json_writer_object_end(&w);
-    out = ms_json_writer_take(&w);
-    ms_json_free(request);
     return out;
 }
 
@@ -2986,461 +2665,4 @@ char* ms_setup_install_all_json(const char* metalsharp_home, int* status) {
     }
     g_install_pid = pid;
     return strdup("{\"ok\":true}");
-}
-
-static bool vcpp_installer_downloaded(const char* path) {
-    struct stat info;
-    return path && stat(path, &info) == 0 && S_ISREG(info.st_mode) && info.st_size > 1000000;
-}
-
-static bool download_vcpp_installer(const char* home, bool x86, char** result) {
-    const char* filename = x86 ? "vc_redist.x86.exe" : "vc_redist.x64.exe";
-    const char* url =
-        x86 ? "https://aka.ms/vs/17/release/vc_redist.x86.exe" : "https://aka.ms/vs/17/release/vc_redist.x64.exe";
-    char* directory = join_path(home, "runtime/redist/vcredist");
-    char* path = directory ? join_path(directory, filename) : NULL;
-    char* temporary = path ? malloc(strlen(path) + 10) : NULL;
-    pid_t pid;
-    if (temporary)
-        snprintf(temporary, strlen(path) + 10, "%s.download", path);
-    if (!directory || !path || !temporary || !mkdir_p(directory))
-        goto fail;
-    if (vcpp_installer_downloaded(path)) {
-        *result = path;
-        free(directory);
-        free(temporary);
-        return true;
-    }
-    unlink(temporary);
-    pid = fork();
-    if (pid < 0)
-        goto fail;
-    if (pid == 0) {
-        execl("/usr/bin/curl", "curl", "--fail", "--location", "--silent", "--show-error", "--retry", "3", "-o",
-              temporary, url, (char*)NULL);
-        _exit(127);
-    }
-    if (!child_succeeded(pid, &(int){0}) || !vcpp_installer_downloaded(temporary) || rename(temporary, path) != 0)
-        goto fail;
-    *result = path;
-    free(directory);
-    free(temporary);
-    return true;
-fail:
-    if (temporary)
-        unlink(temporary);
-    free(directory);
-    free(path);
-    free(temporary);
-    return false;
-}
-
-static bool vcpp_dlls_present(const char* home, bool x86) {
-    const char* const dlls_x64[] = {"vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll"};
-    const char* const dlls_x86[] = {"vcruntime140.dll", "msvcp140.dll"};
-    const char* const* dlls = x86 ? dlls_x86 : dlls_x64;
-    size_t dll_count = x86 ? 2 : 3;
-    char* prefix = join_path(home, "prefix-steam");
-    /* The fex build installs both VC++ 2022 runtimes while setting up the prefix, before Steam. */
-    if (ms_wine_is_fex()) {
-        bool ready = ms_wine_fex_prefix_ready(prefix);
-        free(prefix);
-        return ready;
-    }
-    char* dir = prefix ? join_path(prefix, x86 ? "drive_c/windows/syswow64" : "drive_c/windows/system32") : NULL;
-    bool ok = dir != NULL;
-    for (size_t i = 0; ok && i < dll_count; i++) {
-        char* path = join_path(dir, dlls[i]);
-        struct stat info;
-        if (!path || stat(path, &info) != 0 || info.st_size <= 10000)
-            ok = false;
-        free(path);
-    }
-    free(prefix);
-    free(dir);
-    return ok;
-}
-
-/* wine_pid > 0 records the Wine-hosted installer process so a later backend
- * session can detect a still-open orphaned installer before spawning a
- * second one against the same prefix. */
-static void write_vcpp_progress_ex(const char* home, const char* arch, const char* state, const char* error,
-                                   pid_t wine_pid) {
-    char* path = join_path(home, "vcpp_progress.json");
-    FILE* file;
-    if (!path)
-        return;
-    file = fopen(path, "wb");
-    if (file) {
-        if (error)
-            fprintf(file, "{\"arch\":\"%s\",\"status\":\"%s\",\"error\":\"%s\"", arch, state, error);
-        else
-            fprintf(file, "{\"arch\":\"%s\",\"status\":\"%s\",\"error\":null", arch, state);
-        if (wine_pid > 0)
-            fprintf(file, ",\"wine_pid\":%lld", (long long)wine_pid);
-        fprintf(file, "}");
-        fclose(file);
-    }
-    free(path);
-}
-
-static void write_vcpp_progress(const char* home, const char* arch, const char* state, const char* error) {
-    write_vcpp_progress_ex(home, arch, state, error, 0);
-}
-
-static pid_t g_vcpp_pid = 0;
-static bool g_vcpp_active = false;
-
-static void refresh_vcpp_worker(void) {
-    int wait_status;
-    /* ECHILD: the worker is no longer this process's child, so it is gone. */
-    pid_t reaped = g_vcpp_pid > 0 ? waitpid(g_vcpp_pid, &wait_status, WNOHANG) : 0;
-    if (g_vcpp_pid > 0 && (reaped == g_vcpp_pid || (reaped < 0 && errno == ECHILD))) {
-        g_vcpp_pid = 0;
-        g_vcpp_active = false;
-    }
-}
-
-/* Returns the recorded Wine installer pid (0 when absent) and optionally the
- * progress state string of the last VC++ install attempt. */
-static long long read_vcpp_progress_state(const char* home, char* state_out, size_t state_size) {
-    char* path = join_path(home, "vcpp_progress.json");
-    char* text = path ? read_file(path, NULL) : NULL;
-    char parse_error[128];
-    ms_json* progress = NULL;
-    long long wine_pid = 0;
-    if (state_size > 0)
-        state_out[0] = '\0';
-    if (text)
-        progress = ms_json_parse(text, strlen(text), parse_error, sizeof(parse_error));
-    if (progress && ms_json_type_of(progress) == MS_JSON_OBJECT) {
-        const ms_json* value;
-        if ((value = ms_json_object_get(progress, "wine_pid")) != NULL) {
-            long long parsed = 0;
-            if (ms_json_as_i64(value, &parsed))
-                wine_pid = parsed;
-        }
-        if ((value = ms_json_object_get(progress, "status")) != NULL) {
-            char* state = NULL;
-            if (ms_json_as_string(value, &state)) {
-                snprintf(state_out, state_size, "%s", state);
-                free(state);
-            }
-        }
-    }
-    ms_json_free(progress);
-    free(text);
-    free(path);
-    return wine_pid;
-}
-
-/* Liveness of a recorded installer pid. EPERM means the process exists but
- * is not signalable by this uid — that still counts as alive so a privileged
- * backend can never classify a running installer as gone. A recycled pid
- * belonging to an unrelated live process would keep the orphan gate engaged;
- * bounded by the installer session lifetime and the wizard's poll cap. */
-static bool vcpp_pid_alive(long long pid_value) {
-    int rc;
-    /* Out-of-range values from a corrupt/hand-edited progress file are treated
-     * as dead rather than truncated into an unrelated live process. */
-    if (pid_value <= 0 || pid_value > (long long)INT_MAX)
-        return false;
-    rc = kill((pid_t)pid_value, 0);
-    return rc == 0 || (rc < 0 && errno == EPERM);
-}
-
-#ifdef __APPLE__
-/* Best-effort: raise the Wine-hosted installer windows above the MetalSharp
- * wizard. System Events automation can be declined (TCC); failure is silent
- * and the wizard still tracks install state by polling. */
-static void spawn_installer_activator(const char* wine_path) {
-    const char* slash = wine_path ? strrchr(wine_path, '/') : NULL;
-    const char* name = slash ? slash + 1 : wine_path;
-    char script[512];
-    pid_t pid;
-    if (!name || !name[0] || strlen(name) > 128 || strpbrk(name, "\\\"\n\r") != NULL)
-        return;
-    snprintf(script, sizeof(script),
-             "tell application \"System Events\"\n"
-             "repeat with p in (every process whose name is \"%s\" or name is \"wine\")\n"
-             "set frontmost of p to true\n"
-             "end repeat\n"
-             "end tell",
-             name);
-    pid = fork();
-    if (pid != 0)
-        return;
-    {
-        char* args[] = {(char*)"/usr/bin/osascript", (char*)"-e", script, NULL};
-        for (int attempt = 0; attempt < 3; attempt++) {
-            pid_t osa;
-            sleep(2);
-            osa = fork();
-            if (osa == 0) {
-                execv("/usr/bin/osascript", args);
-                _exit(127);
-            }
-            if (osa > 0)
-                waitpid(osa, NULL, 0);
-        }
-    }
-    _exit(0);
-}
-#else
-static void spawn_installer_activator(const char* wine_path) {
-    (void)wine_path;
-}
-#endif
-
-static void run_vcpp_install_worker(const char* home, bool x86) {
-    const char* arch = x86 ? "x86" : "x64";
-    pthread_t parent_monitor;
-    char* prefix = join_path(home, "prefix-steam");
-    char* wine = join_path(home, "runtime/wine/bin/metalsharp-wine");
-    char* installer = join_path(home, x86 ? "runtime/redist/vcredist/vc_redist.x86.exe"
-                                          : "runtime/redist/vcredist/vc_redist.x64.exe");
-    char* installer_dir = NULL;
-    int child_status = 0;
-    pid_t pid, waited;
-    bool wait_indeterminate = false;
-    if (pthread_create(&parent_monitor, NULL, install_parent_monitor, NULL) == 0)
-        pthread_detach(parent_monitor);
-    if (!wine || access(wine, X_OK) != 0) {
-        free(wine);
-        wine = join_path(home, "runtime/wine/bin/wine");
-    }
-    write_vcpp_progress(home, arch, "preparing", NULL);
-    /* Ensure both cached redists before launching either
-     * architecture's installer (mirrors the historical behaviour). */
-    {
-        char* unused = NULL;
-        bool x64_ok = download_vcpp_installer(home, false, &unused);
-        free(unused);
-        unused = NULL;
-        bool x86_ok = download_vcpp_installer(home, true, &unused);
-        free(unused);
-        if (!x64_ok || !x86_ok) {
-            write_vcpp_progress(home, arch, "error",
-                                x86 ? "VC++ x86 installer not found" : "VC++ x64 installer not found");
-            _exit(1);
-        }
-    }
-    if (!prefix || access(prefix, F_OK) != 0) {
-        write_vcpp_progress(home, arch, "error", "Wine prefix not ready — install runtime and Steam first");
-        _exit(1);
-    }
-    if (!wine || access(wine, X_OK) != 0 || !installer || !vcpp_installer_downloaded(installer)) {
-        write_vcpp_progress(home, arch, "error",
-                            !wine || access(wine, X_OK) != 0
-                                ? "MetalSharp Wine not found"
-                                : (x86 ? "VC++ x86 installer not found" : "VC++ x64 installer not found"));
-        _exit(1);
-    }
-    installer_dir = strdup(installer);
-    if (installer_dir) {
-        char* slash = strrchr(installer_dir, '/');
-        if (slash)
-            *slash = '\0';
-    }
-    pid = fork();
-    if (pid < 0) {
-        write_vcpp_progress(home, arch, "error", "could not start VC++ installer");
-        _exit(1);
-    }
-    if (pid == 0) {
-        char library_env[PATH_MAX * 2];
-        char* args[] = {wine, "start", "/wait", "/unix", installer, "/install", NULL};
-        setenv("WINEPREFIX", prefix, 1);
-        setenv("WINEARCH", "wow64", 1);
-        setenv("WINEDEBUG", "-all", 1);
-        snprintf(library_env, sizeof(library_env), "%s/runtime/wine/lib:%s/runtime/wine/lib/wine/x86_64-unix", home,
-                 home);
-#ifdef __APPLE__
-        setenv("DYLD_FALLBACK_LIBRARY_PATH", library_env, 1);
-#else
-        setenv("LD_LIBRARY_PATH", library_env, 1);
-#endif
-        if (installer_dir)
-            chdir(installer_dir);
-        execv(wine, args);
-        _exit(127);
-    }
-    /* Record the Wine installer process so a later backend session can detect
-     * a still-open orphaned installer before spawning a second one. */
-    write_vcpp_progress_ex(home, arch, "running", NULL, pid);
-#ifdef __APPLE__
-    spawn_installer_activator(wine);
-#endif
-    do {
-        waited = waitpid(pid, &child_status, 0);
-    } while (waited < 0 && errno == EINTR);
-    /* ECHILD after the SIG_DFL reset means the exit status is genuinely gone;
-     * treat it as indeterminate and let the DLL verification below decide. */
-    wait_indeterminate = waited < 0 && errno == ECHILD;
-    if (!wait_indeterminate && (waited != pid || !WIFEXITED(child_status) ||
-                                (WEXITSTATUS(child_status) != 0 && WEXITSTATUS(child_status) != 194))) {
-        write_vcpp_progress(home, arch, "error", x86 ? "VC++ x86 installer failed" : "VC++ x64 installer failed");
-        _exit(1);
-    }
-    if (!vcpp_dlls_present(home, x86)) {
-        write_vcpp_progress(home, arch, "error",
-                            x86 ? "VC++ x86 installer completed, but runtime DLLs were not found in syswow64"
-                                : "VC++ x64 installer completed, but runtime DLLs were not found in system32");
-        _exit(1);
-    }
-    write_vcpp_progress(home, arch, "complete", NULL);
-    _exit(0);
-}
-
-char* ms_setup_vcpp_status_json(const char* home) {
-    char* path = join_path(home, "vcpp_progress.json");
-    char* text = path ? read_file(path, NULL) : NULL;
-    char parse_error[128];
-    long long wine_pid = 0;
-    ms_json* progress = NULL;
-    bool x64_installed = vcpp_dlls_present(home, false);
-    bool x86_installed = vcpp_dlls_present(home, true);
-    bool installing;
-    char *arch = NULL, *state = NULL, *error = NULL;
-    ms_json_writer w;
-    char* out;
-    refresh_vcpp_worker();
-    if (text)
-        progress = ms_json_parse(text, strlen(text), parse_error, sizeof(parse_error));
-    if (progress && ms_json_type_of(progress) == MS_JSON_OBJECT) {
-        const ms_json* value;
-        if ((value = ms_json_object_get(progress, "arch")) != NULL)
-            ms_json_as_string(value, &arch);
-        if ((value = ms_json_object_get(progress, "status")) != NULL)
-            ms_json_as_string(value, &state);
-        if ((value = ms_json_object_get(progress, "error")) != NULL)
-            ms_json_as_string(value, &error);
-        if ((value = ms_json_object_get(progress, "wine_pid")) != NULL) {
-            long long parsed_pid = 0;
-            if (ms_json_as_i64(value, &parsed_pid))
-                wine_pid = parsed_pid;
-        }
-    }
-    if (!g_vcpp_active && state && (strcmp(state, "preparing") == 0 || strcmp(state, "running") == 0)) {
-        if (vcpp_pid_alive(wine_pid)) {
-            /* The Wine installer from a previous backend session is still
-             * open. Keep the progress file intact — the install endpoint's
-             * orphan gate depends on the recorded wine_pid — and report the
-             * install as still in progress so the wizard waits it out. */
-            free(state);
-            state = strdup("running");
-            free(error);
-            error = NULL;
-        } else {
-            /* Worker gone and no live installer: the progress file can no
-             * longer reach a terminal state on its own. Persist the corrected
-             * terminal state so stale wine_pids cannot linger. */
-            bool arch_installed = arch ? (strcmp(arch, "x86") == 0 ? x86_installed : x64_installed) : false;
-            free(state);
-            state = strdup(arch_installed ? "complete" : "error");
-            if (!arch_installed) {
-                free(error);
-                error = strdup("MetalSharp restarted before the VC++ installer finished — start it again");
-            }
-            if (arch)
-                write_vcpp_progress(home, arch, state, arch_installed ? NULL : error);
-        }
-    }
-    installing = g_vcpp_active || (state && (strcmp(state, "preparing") == 0 || strcmp(state, "running") == 0));
-    ms_json_writer_init(&w);
-    ms_json_writer_object_begin(&w);
-    ms_json_writer_key(&w, "ok");
-    ms_json_writer_bool(&w, true);
-    ms_json_writer_key(&w, "x64_installed");
-    ms_json_writer_bool(&w, x64_installed);
-    ms_json_writer_key(&w, "x86_installed");
-    ms_json_writer_bool(&w, x86_installed);
-    ms_json_writer_key(&w, "installing");
-    ms_json_writer_bool(&w, installing);
-    ms_json_writer_key(&w, "arch");
-    if (arch)
-        ms_json_writer_string(&w, arch);
-    else
-        ms_json_writer_null(&w);
-    ms_json_writer_key(&w, "status");
-    if (state)
-        ms_json_writer_string(&w, state);
-    else
-        ms_json_writer_null(&w);
-    ms_json_writer_key(&w, "error");
-    if (error)
-        ms_json_writer_string(&w, error);
-    else
-        ms_json_writer_null(&w);
-    ms_json_writer_object_end(&w);
-    out = ms_json_writer_take(&w);
-    free(arch);
-    free(state);
-    free(error);
-    ms_json_free(progress);
-    free(text);
-    free(path);
-    return out;
-}
-
-char* ms_setup_install_vcpp_json(const char* home, bool x86, int* status) {
-    const char* arch = x86 ? "x86" : "x64";
-    char* prefix = join_path(home, "prefix-steam");
-    char* system32 = prefix ? join_path(prefix, "drive_c/windows/system32") : NULL;
-    char* out = NULL;
-    pid_t pid;
-    if (status)
-        *status = 200;
-    if (!system32 || access(system32, F_OK) != 0) {
-        if (status)
-            *status = 400;
-        out = setup_error("Wine prefix not ready — install runtime and Steam first");
-        goto done;
-    }
-    /* Already satisfied: never relaunch the GUI just to show "Repair". */
-    if (vcpp_dlls_present(home, x86)) {
-        out = strdup("{\"ok\":true,\"already_installed\":true}");
-        goto done;
-    }
-    refresh_vcpp_worker();
-    if (g_vcpp_active) {
-        out = strdup("{\"ok\":true,\"started\":true,\"installing\":true}");
-        goto done;
-    }
-    /* A previous backend session may have left the Wine installer open (the
-     * worker exits with its parent, but the GUI grandchild survives). Never
-     * spawn a second installer against the same prefix while one is live. */
-    {
-        char progress_state[16] = {0};
-        long long orphan_pid = read_vcpp_progress_state(home, progress_state, sizeof(progress_state));
-        if (strcmp(progress_state, "running") == 0 && vcpp_pid_alive(orphan_pid)) {
-            if (status)
-                *status = 409;
-            out = setup_error("The VC++ installer window is still open — finish or close it before starting again");
-            goto done;
-        }
-    }
-    /* The installer runs interactively under Wine, so it must never hold the
-     * single-threaded HTTP server hostage: spawn a detached worker and let the
-     * wizard poll /setup/vcpp-status for DLL presence and progress. */
-    write_vcpp_progress(home, arch, "preparing", NULL);
-    pid = fork();
-    if (pid < 0) {
-        write_vcpp_progress(home, arch, "error", "could not start VC++ installer");
-        if (status)
-            *status = 500;
-        out = setup_error("could not start VC++ installer");
-        goto done;
-    }
-    if (pid == 0) {
-        close_install_worker_descriptors();
-        run_vcpp_install_worker(home, x86);
-    }
-    g_vcpp_pid = pid;
-    g_vcpp_active = true;
-    out = strdup("{\"ok\":true,\"started\":true}");
-done:
-    free(prefix);
-    free(system32);
-    return out;
 }

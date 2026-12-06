@@ -58,7 +58,7 @@ impl MetalSharpApp {
         }
     }
 
-    /// Start the owned backend; `retry_once` tries a second time as a launch does (Electron index.ts:1373-1384).
+    /// Start the owned backend; `retry_once` tries a second time as a launch does.
     pub(super) fn boot_backend(&mut self, retry_once: bool, cx: &mut Context<Self>) {
         let Some(live) = Live::get(cx) else { return };
         self.live.data_prompt = None;
@@ -125,13 +125,14 @@ impl MetalSharpApp {
             return;
         }
         self.settings_open = false;
+        let this_mac = matches!(target, Target::ThisMac);
         let destination = match &target {
-            Target::ThisMac => "this Mac".to_owned(),
+            Target::ThisMac => t!("this Mac").to_owned(),
             Target::Drive(drive) => drive.name.clone(),
         };
         self.live.data_move = Some(DataMove {
             destination: destination.clone(),
-            stage: "Closing Steam and games…".into(),
+            stage: t!("Closing Steam and games…").into(),
             ..Default::default()
         });
         cx.notify();
@@ -158,7 +159,7 @@ impl MetalSharpApp {
                         let alive = this.update(cx, |this, cx| {
                             if let Some(moving) = this.live.data_move.as_mut() {
                                 if total > 0 {
-                                    moving.stage = "Copying…".into();
+                                    moving.stage = t!("Copying…").into();
                                 }
                                 moving.copied = copied;
                                 moving.total = total;
@@ -174,12 +175,18 @@ impl MetalSharpApp {
             let _ = this.update(cx, |this, cx| {
                 this.live.data_move = None;
                 match result {
-                    Ok(()) => {
-                        toast::success(cx, format!("MetalSharp's data is now on {destination}"))
-                    }
-                    Err(error) => {
-                        toast::error(cx, format!("MetalSharp's data was not moved: {error:#}"))
-                    }
+                    Ok(()) => toast::success(
+                        cx,
+                        if this_mac {
+                            t!("MetalSharp's data is now on this Mac").to_owned()
+                        } else {
+                            t!("MetalSharp's data is now on {0}", destination)
+                        },
+                    ),
+                    Err(error) => toast::error(
+                        cx,
+                        t!("MetalSharp's data was not moved: {0}", format!("{error:#}")),
+                    ),
                 }
                 this.boot_backend(true, cx);
             });
@@ -196,16 +203,17 @@ impl MetalSharpApp {
             match prompt {
                 DataPrompt::Choose(drives) => {
                     let mut buttons = vec![
-                        data_button("data-this-mac", "Keep it on this Mac".into(), true).on_click(
-                            cx.listener(|this, _, _, cx| this.choose_data_location(None, cx)),
-                        ),
+                        data_button("data-this-mac", t!("Keep it on this Mac").into(), true)
+                            .on_click(
+                                cx.listener(|this, _, _, cx| this.choose_data_location(None, cx)),
+                            ),
                     ];
                     for (index, drive) in drives.into_iter().enumerate() {
                         let label = if drive.has_data {
-                            format!("Use the data on {}", drive.name)
+                            t!("Use the data on {0}", drive.name)
                         } else {
-                            format!(
-                                "Use {} ({} free)",
+                            t!(
+                                "Use {0} ({1} free)",
                                 drive.name,
                                 data_location::format_size(drive.free)
                             )
@@ -217,9 +225,9 @@ impl MetalSharpApp {
                         ));
                     }
                     (
-                        "Where should MetalSharp keep its data?".into(),
-                        format!(
-                            "MetalSharp's Wine runtime, the Steam client and game prefixes, and shader caches need {} or more, and grow with the games you play. Keep them on this Mac, or in a {} folder on an external drive, which needs to be connected whenever you use MetalSharp. You can move them later in Settings.",
+                        t!("Where should MetalSharp keep its data?").into(),
+                        t!(
+                            "MetalSharp's Wine runtime, the Steam client and game prefixes, and shader caches need {0} or more, and grow with the games you play. Keep them on this Mac, or in a {1} folder on an external drive, which needs to be connected whenever you use MetalSharp. You can move them later in Settings.",
                             data_location::format_size(data_location::SETUP_MIN_FREE),
                             data_location::DRIVE_FOLDER
                         ),
@@ -227,26 +235,28 @@ impl MetalSharpApp {
                     )
                 }
                 DataPrompt::Disconnected(name) => (
-                    format!("Connect {name}"),
-                    format!(
-                        "MetalSharp keeps its data on {name}, which isn't connected. Connect the drive, then try again."
+                    t!("Connect {0}", name),
+                    t!(
+                        "MetalSharp keeps its data on {0}, which isn't connected. Connect the drive, then try again.",
+                        name
                     ),
                     vec![
-                        data_button("data-retry", "Try Again".into(), true).on_click(
+                        data_button("data-retry", t!("Try Again").into(), true).on_click(
                             cx.listener(|this, _, _, cx| this.boot_or_ask_data_location(cx)),
                         ),
                     ],
                 ),
                 DataPrompt::Failed(error) => (
-                    "MetalSharp couldn't use that drive".into(),
+                    t!("MetalSharp couldn't use that drive").into(),
                     error,
                     vec![
-                        data_button("data-back", "Choose Again".into(), true).on_click(
+                        data_button("data-back", t!("Choose Again").into(), true).on_click(
                             cx.listener(|this, _, _, cx| this.boot_or_ask_data_location(cx)),
                         ),
-                        data_button("data-this-mac", "Keep it on this Mac".into(), false).on_click(
-                            cx.listener(|this, _, _, cx| this.choose_data_location(None, cx)),
-                        ),
+                        data_button("data-this-mac", t!("Keep it on this Mac").into(), false)
+                            .on_click(
+                                cx.listener(|this, _, _, cx| this.choose_data_location(None, cx)),
+                            ),
                     ],
                 ),
             };
@@ -268,8 +278,8 @@ impl MetalSharpApp {
             0.0
         };
         let detail = if moving.total > 0 {
-            format!(
-                "{} — {} of {}. Keep MetalSharp open and the drive connected until it's done.",
+            t!(
+                "{0} — {1} of {2}. Keep MetalSharp open and the drive connected until it's done.",
                 moving.stage,
                 data_location::format_size(moving.copied),
                 data_location::format_size(moving.total)
@@ -278,7 +288,7 @@ impl MetalSharpApp {
             moving.stage.clone()
         };
         status_page(
-            format!("Moving MetalSharp's data to {}", moving.destination),
+            t!("Moving MetalSharp's data to {0}", moving.destination),
             detail,
         )
         .child(

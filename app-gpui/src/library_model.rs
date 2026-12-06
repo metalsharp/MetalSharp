@@ -1,5 +1,5 @@
-//! Library data model and the pure rules ported from the Electron renderer
-//! (`App.vue` loadLibrary merge, `LibraryView.vue` ordering/pipeline helpers).
+//! Library data model and its pure rules: merging the launchers' lists into one library, ordering it, and the
+//! lane (pipeline) helpers.
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -108,6 +108,9 @@ pub struct LibGame {
     /// Sharp Library id of a GOG, Epic, Windows program or GameJolt entry.
     #[serde(skip)]
     pub external_id: Option<String>,
+    /// The executable the backend launches a Windows program or Game Jolt game by, which its launch logs name.
+    #[serde(skip)]
+    pub launched_executable: Option<String>,
     /// Artwork cache key resolved by the Sharp Library.
     #[serde(skip)]
     pub art_key: Option<String>,
@@ -207,6 +210,19 @@ impl LibGame {
                     serde_json::json!({"productId": self.external_id, "executablePath": path}),
                 );
             }
+            // the Sharp Library's entry, and a Game Jolt game's choice among its folder's programs
+            LibraryPage::WindowsPrograms => {
+                return (
+                    "/sharp-library/save-executable".into(),
+                    serde_json::json!({"id": self.external_id, "executablePath": path}),
+                );
+            }
+            LibraryPage::GameJolt => {
+                return (
+                    "/gamejolt/save-executable".into(),
+                    serde_json::json!({"id": self.external_id, "executablePath": path}),
+                );
+            }
             _ => {}
         }
         match self.launcher_route() {
@@ -283,6 +299,10 @@ impl LibGame {
     /// their own namespace in the backend.
     pub fn key(&self) -> (LibraryPage, u64) {
         (self.page(), self.appid)
+    }
+    /// The game's name in the saved list of hidden games: its page and id.
+    pub fn hide_key(&self) -> String {
+        format!("{}:{}", self.page().storage_id(), self.appid)
     }
     /// The sidebar page this game is listed on. Steam copies of games that
     /// run through Ubisoft Connect or the Rockstar launcher stay on Steam.
@@ -361,7 +381,16 @@ impl LibraryPage {
         Self::GameJolt,
         Self::WindowsPrograms,
     ];
+    /// The page's name as the user reads it.
     pub fn label(self) -> &'static str {
+        match self {
+            Self::WindowsPrograms => t!("Windows Programs"),
+            Self::Logs => t!("Logs"),
+            page => page.english_label(),
+        }
+    }
+    /// The page's name in English, for what is kept on disk (a folder's name).
+    pub fn english_label(self) -> &'static str {
         match self {
             Self::Steam => "Steam",
             Self::Ubisoft => "Ubisoft",
@@ -523,9 +552,9 @@ pub fn apply_card_order(games: Vec<LibGame>, order: &[u64]) -> Vec<LibGame> {
 pub fn playtime_label(minutes: u64) -> Option<String> {
     match (minutes / 60, minutes % 60) {
         (0, 0) => None,
-        (0, m) => Some(format!("Played {m}m")),
-        (h, 0) => Some(format!("Played {h}h")),
-        (h, m) => Some(format!("Played {h}h {m}m")),
+        (0, m) => Some(t!("Played {0}m", m)),
+        (h, 0) => Some(t!("Played {0}h", h)),
+        (h, m) => Some(t!("Played {0}h {1}m", h, m)),
     }
 }
 
@@ -535,18 +564,15 @@ pub const PIPELINE_OPTIONS: [(&str, &str); 5] = crate::variant::X86_64_PIPELINE_
 pub fn pipeline_label(id: &str) -> String {
     if crate::variant::is_fex() {
         return crate::variant::fex_pipeline_label(id)
-            .unwrap_or("Auto")
+            .unwrap_or(t!("Auto"))
             .to_owned();
     }
     let id = crate::variant::x86_64_pipeline(id);
-    if id == "fna_arm64" {
-        return "Mono/FNA".into();
-    }
     PIPELINE_OPTIONS
         .iter()
         .find(|(pid, _)| *pid == id)
         .map(|(_, label)| (*label).to_owned())
-        .unwrap_or_else(|| "Auto".into())
+        .unwrap_or_else(|| t!("Auto").into())
 }
 
 pub fn normalize_pipeline(id: &str) -> String {
@@ -557,7 +583,7 @@ pub fn normalize_pipeline(id: &str) -> String {
         };
     }
     let id = crate::variant::x86_64_pipeline(id);
-    if id == "fna_arm64" || PIPELINE_OPTIONS.iter().any(|(pid, _)| *pid == id) {
+    if PIPELINE_OPTIONS.iter().any(|(pid, _)| *pid == id) {
         id.to_owned()
     } else {
         "auto".into()
@@ -898,12 +924,39 @@ mod tests {
             battlenet.save_executable_request("/x/Overwatch.exe").0,
             "/battlenet/save-executable"
         );
+        // Windows programs and Game Jolt games save theirs in the Sharp Library, by its id for them
+        for (source, endpoint) in [
+            ("windows", "/sharp-library/save-executable"),
+            ("gamejolt", "/gamejolt/save-executable"),
+        ] {
+            let mut sharp = game(json!({"appid": 9, "source": source}));
+            sharp.external_id = Some("entry".into());
+            assert_eq!(
+                sharp.save_executable_request("/x/Game.exe"),
+                (
+                    endpoint.to_owned(),
+                    json!({"id": "entry", "executablePath": "/x/Game.exe"})
+                )
+            );
+        }
         let steam = game(json!({"appid": 400}));
         assert!(!steam.is_launcher_game());
         assert_eq!(
             steam.save_executable_request("/x").0,
             "/steam/save-executable"
         );
+    }
+
+    #[test]
+    fn a_hidden_games_key_is_its_page_and_id() {
+        assert_eq!(game(json!({"appid": 400})).hide_key(), "steam:400");
+        let gog = game(json!({"appid": 9, "installed": true, "source": "gog"}));
+        assert_eq!(
+            gog.hide_key(),
+            format!("{}:9", LibraryPage::Gog.storage_id())
+        );
+        // the Sharp Library's collections leave a game out by the id after the page
+        assert_eq!(gog.hide_key().rsplit(':').next(), Some("9"));
     }
 
     #[test]
@@ -1087,7 +1140,7 @@ mod tests {
     fn launch_routes_match_renderer() {
         let g = game(json!({"appid":10,"name":"x","launch_method":"dxmt"}));
         assert_eq!(launch_request(&g).0, "/steam/launch-game");
-        let g = game(json!({"appid":10,"name":"x","launch_method":"mono"}));
+        let g = game(json!({"appid":10,"name":"x","launch_method":"auto"}));
         assert_eq!(launch_request(&g).0, "/game/launch-auto");
         let g = game(json!({"appid":10,"name":"x"}));
         assert_eq!(

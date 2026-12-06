@@ -13,8 +13,8 @@ CARGO_PROFILE="${METALSHARP_GPUI_CARGO_PROFILE:-debug}"
 BUNDLE="$APP_DIR/target/$APP_BUNDLE_NAME"
 CONTENTS="$BUNDLE/Contents"
 CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$APP_DIR/target}"
-# Build variant: regular (x86_64 Wine through Rosetta, runtime bundles) or fex
-# (MetalSharp-Wine.app, native arm64 Wine with FEX, no runtime bundles).
+# Build variant: regular (the x86_64 build: MetalSharp-Wine-x86_64.app, x86_64 Wine through Rosetta) or fex
+# (MetalSharp-Wine.app, native arm64 Wine with FEX). Neither carries runtime archives.
 VARIANT="${METALSHARP_VARIANT:-regular}"
 case "$VARIANT" in
   regular|fex) ;;
@@ -34,10 +34,10 @@ if [ "$VARIANT" = "fex" ]; then
   codesign --verify --deep --strict "$WINE_APP_SOURCE" || { echo "MetalSharp-Wine.app does not verify: $WINE_APP_SOURCE" >&2; exit 1; }
   FEX_BACKEND_BUILD_DIR="${METALSHARP_FEX_BACKEND_BUILD_DIR:-$ROOT/app/src-c/build/fex}"
 fi
-# The regular build carries MetalSharp-Wine-x86_64.app (tools/package/build-wine-x86_64-app.sh) when
+# The regular build carries MetalSharp-Wine-x86_64.app (built in the MetalSharp-Wine repository) when
 # METALSHARP_WINE_X86_64_APP names one: the whole x86_64 runtime, signed, which setup installs with nothing to
-# download, in place of the runtime, assets, graphics and fnalibs bundles. Like MetalSharp-Wine.app it is copied
-# unchanged and never re-signed.
+# download. Without it the app carries no runtime and setup downloads the Wine app from MetalSharp Wine's release.
+# Like MetalSharp-Wine.app it is copied unchanged and never re-signed.
 CARRIES_WINE_APP=0
 if [ "$VARIANT" = "fex" ]; then
   CARRIES_WINE_APP=1
@@ -217,15 +217,12 @@ if [ "${METALSHARP_GPUI_PACKAGE_BACKEND:-0}" = "1" ]; then
   else
     make -C "$ROOT/app/src-c"
   fi
-  "$ROOT/tools/package/create-host-runtime.sh"
-  mkdir -p "$CONTENTS/Resources/runtime" "$CONTENTS/Resources/tools" "$CONTENTS/Resources/scripts/tools/native" "$CONTENTS/Resources/licenses" "$CONTENTS/Resources/runtime/shim-sources/fna/shims" "$CONTENTS/Resources/runtime/shim-sources/wine/shims"
+  mkdir -p "$CONTENTS/Resources/runtime" "$CONTENTS/Resources/tools" "$CONTENTS/Resources/scripts/tools/native" "$CONTENTS/Resources/licenses" "$CONTENTS/Resources/runtime/shim-sources/wine/shims"
   if [ "$VARIANT" = "fex" ]; then
     install -m 0755 "$FEX_BACKEND_BUILD_DIR/metalsharp-backend" "$CONTENTS/Resources/runtime/metalsharp-backend"
   else
-    mkdir -p "$CONTENTS/Resources/bundles"
     install -m 0755 "$ROOT/app/src-c/build/metalsharp-backend" "$CONTENTS/Resources/runtime/metalsharp-backend"
   fi
-  cp -R "$ROOT/app/native/host" "$CONTENTS/Resources/runtime/host"
   for tool in zstd unzstd wrestool icotool unar lsar; do
     [ -f "$ROOT/app/tools/$tool" ] || { echo "Missing required packaged tool: $tool" >&2; exit 1; }
     install -m 0755 "$ROOT/app/tools/$tool" "$CONTENTS/Resources/tools/$tool"
@@ -235,52 +232,15 @@ if [ "${METALSHARP_GPUI_PACKAGE_BACKEND:-0}" = "1" ]; then
   done
   cp -R "$ROOT/LICENSES/." "$CONTENTS/Resources/licenses/"
   install -m 0644 "$ROOT/THIRD_PARTY_LICENSES" "$CONTENTS/Resources/THIRD_PARTY_LICENSES"
-  cp -R "$ROOT/src/fna/shims/." "$CONTENTS/Resources/runtime/shim-sources/fna/shims/"
   cp -R "$ROOT/src/wine/shims/." "$CONTENTS/Resources/runtime/shim-sources/wine/shims/"
   for entry in "$ROOT"/app/native/*; do
     [ -e "$entry" ] || continue
-    [ "$(basename "$entry")" = host ] && continue
     cp -R "$entry" "$CONTENTS/Resources/scripts/tools/native/"
   done
   [ ! -d "$ROOT/app/tools/steam-art-manager" ] || cp -R "$ROOT/app/tools/steam-art-manager" "$CONTENTS/Resources/tools/"
   install -m 0755 "$ROOT/tools/install-homebrew.sh" "$CONTENTS/Resources/scripts/tools/install-homebrew.sh"
   cp -R "$ROOT/app/updater" "$CONTENTS/Resources/scripts/tools/"
   cp -R "$ROOT/configs" "$CONTENTS/Resources/"
-  # Do not rebuild archives or copy the developer SDK. The fex build ships no
-  # x86_64 runtime bundles (runtime, x87sidecar, D3DMetal, graphics DLLs).
-  if [ "$VARIANT" = "regular" ]; then
-  BUNDLE_SOURCE="${METALSHARP_GPUI_BUNDLE_SOURCE:-$ROOT/app/bundles}"
-  archives=(metalsharp-runtime metalsharp-assets metalsharp-graphics-dll metalsharp-scripts-tools metalsharp-steam fnalibs)
-  # with MetalSharp-Wine-x86_64.app, none: it carries the runtime, assets, Steam's files and the tools, and
-  # Resources/scripts/tools has the updater
-  [ "$CARRIES_WINE_APP" = 1 ] && archives=()
-  for archive in ${archives[@]+"${archives[@]}"}; do
-    source="$BUNDLE_SOURCE/$archive.tar.zst"
-    if [ ! -s "$source" ]; then
-      if [ "${METALSHARP_GPUI_REQUIRE_BUNDLES:-0}" = "1" ]; then
-        echo "Missing required runtime bundle: $source" >&2
-        exit 1
-      fi
-      continue
-    fi
-    cp "$source" "$CONTENTS/Resources/bundles/"
-  done
-  # Bundle builds silently drop the Vulkan lanes when the build machine has no
-  # ~/.metalsharp/vkd3d; never ship a graphics bundle that cannot serve VKD3D.
-  graphics="$CONTENTS/Resources/bundles/metalsharp-graphics-dll.tar.zst"
-  if [ "${METALSHARP_GPUI_REQUIRE_BUNDLES:-0}" = "1" ] && [ "$CARRIES_WINE_APP" = 0 ] && [ -s "$graphics" ]; then
-    members="$("$ROOT/app/tools/zstd" -dc "$graphics" | tar -t)"
-    for lane in vkd3d-proton/x86_64-windows/d3d12.dll vkd3d-proton/x86_64-windows/d3d12core.dll \
-      dxvk/x86_64-windows/d3d11.dll dxmt/x86_64-windows/d3d11.dll \
-      wfdxcompat/x86_64-windows/wfdx-launchers-v1.dll \
-      wfdxcompat-agility/x86_64-windows/d3d12.dll; do
-      if ! grep -qx "Graphics/dll/$lane" <<<"$members"; then
-        echo "Graphics bundle is missing Graphics/dll/$lane: $graphics" >&2
-        exit 1
-      fi
-    done
-  fi
-  fi
 fi
 
 if [ "$CARRIES_WINE_APP" = 1 ]; then
@@ -372,8 +332,8 @@ else
       --sign "$SIGN_IDENTITY" ${KEYCHAIN_ARGS[@]+"${KEYCHAIN_ARGS[@]}"} "$1"
   }
   fi
-  # Loose Mach-O code in Resources (backend, host runtime, native helpers,
-  # tools), deepest paths first; nested apps are signed as bundles below.
+  # Loose Mach-O code in Resources (backend, native helpers, tools),
+  # deepest paths first; nested apps are signed as bundles below.
   while IFS= read -r file; do
     case "${file#"$CONTENTS/Resources/"}" in "$WINE_APP_NAME"/*|*.app/*) continue ;; esac
     if file -b "$file" | grep -q 'Mach-O'; then

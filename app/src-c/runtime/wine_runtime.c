@@ -30,7 +30,7 @@
 #endif
 
 #define FACADE_MARKER  ".metalsharp-fex-facade"
-/* The regular build's x86_64 runtime as one signed app (tools/package/build-wine-x86_64-app.sh) */
+/* The regular build's x86_64 runtime as one signed app (MetalSharp Wine's x86_64 release) */
 #define WINE_X86_64_APP "MetalSharp-Wine-x86_64.app"
 #define FACADE_VERSION "5"
 
@@ -106,8 +106,7 @@ bool ms_wine_routes_lane(const char* pipeline) {
     if (!x86_64_app_runtime())
         return false;
     return pipeline && (!strcmp(pipeline, "dxmt") || !strcmp(pipeline, "dxmt_32") || !strcmp(pipeline, "vkd3d") ||
-                        !strcmp(pipeline, "dxvk") ||
-                        !strcmp(pipeline, "d3dmetal") || !strcmp(pipeline, "wine_bare") || !strcmp(pipeline, "m32"));
+                        !strcmp(pipeline, "dxvk") || !strcmp(pipeline, "d3dmetal") || !strcmp(pipeline, "wine_bare"));
 }
 
 bool ms_wine_metalsharp_launch_model(void) {
@@ -120,10 +119,6 @@ bool ms_wine_is_fex(void) {
     return active_fex == 1;
 }
 
-void ms_wine_reload_active_runtime(void) {
-    active_fex = -1;
-}
-
 const char* ms_wine_rules_file(void) {
     return ms_wine_is_fex() ? "mtsp-rules-fex.toml" : "mtsp-rules.toml";
 }
@@ -131,26 +126,6 @@ const char* ms_wine_rules_file(void) {
 static bool format_path(char* out, size_t out_size, const char* format, const char* a, const char* b) {
     int written = snprintf(out, out_size, format, a, b);
     return written >= 0 && (size_t)written < out_size;
-}
-
-/* MetalSharp Wine's own Linux engine (lib/linuxhost, behind wine -linuxhost), as Contents/MacOS/wine-linuxhost: a
- * Wine path the engine's front end answers. The runtime installed on its own (<home>/linux-engine/runtime) is the
- * fallback while the installed MetalSharp Wine has no engine. */
-bool ms_linux_engine_path(const char* home, char* out, size_t out_size) {
-    char front[PATH_MAX];
-    if (!home || !out) return false;
-    if (format_path(front, sizeof(front), "%s/%s", home,
-                    "runtime/MetalSharp-Wine.app/Contents/lib/linuxhost/bin/linuxhost") &&
-        access(front, X_OK) == 0 &&
-        format_path(out, out_size, "%s/%s", home, "runtime/MetalSharp-Wine.app/Contents/MacOS/wine-linuxhost") &&
-        access(out, X_OK) == 0)
-        return true;
-    return format_path(out, out_size, "%s/%s", home, "linux-engine/runtime/bin/metalsharp-linux-engine");
-}
-
-bool ms_linux_engine_available(const char* home) {
-    char path[PATH_MAX];
-    return ms_wine_is_fex() && ms_linux_engine_path(home, path, sizeof(path)) && access(path, X_OK) == 0;
 }
 
 /* LinuxHost (the toggle's third place): every launch of the FEX runtime goes to MetalSharp Wine's Linux engine. The
@@ -262,6 +237,12 @@ bool ms_wine_app_contents(const char* home, char* out, size_t out_size) {
 const char* ms_wine_route_pipeline(const char* pipeline) {
     if (!pipeline)
         return pipeline;
+    /* Lanes that are gone, on either runtime: XNA/FNA games ran on a native Mono and now run as Windows programs on
+     * Mullion, and the 32-bit Wine fallback was plain Wine. */
+    if (!strcmp(pipeline, "fna_arm64") || !strcmp(pipeline, "fna_x86"))
+        return "dxmt";
+    if (!strcmp(pipeline, "m32"))
+        return "wine_bare";
     /* The x86_64 runtime's lanes are D3DMetal, VKD3D-Proton (D3D12 to D3D8, with DXVK), Mullion (64- and 32-bit) and
      * OpenGL, as MetalSharp Wine's are: Game Porting Toolkit's own Wine gives way to D3DMetal, the D3D9 route to the
      * VKD3D lane's DXVK. */
@@ -277,8 +258,6 @@ const char* ms_wine_route_pipeline(const char* pipeline) {
             return "vkd3d";
         if (!strcmp(pipeline, "dxmt_32"))
             return "dxmt";
-        if (!strcmp(pipeline, "m32"))
-            return "wine_bare";
         return pipeline;
     }
     /* One VKD3D / DXVK lane, as on x86_64: MetalSharp Wine's VKD3D lane (since 9.0) runs VKD3D-Proton's D3D12 with the full
@@ -287,14 +266,11 @@ const char* ms_wine_route_pipeline(const char* pipeline) {
     if (!strcmp(pipeline, "d3dmetal") || !strcmp(pipeline, "m13") || !strcmp(pipeline, "d3d9") ||
         !strcmp(pipeline, "m9") || !strcmp(pipeline, "dxvk") || !strcmp(pipeline, "dxvk_32"))
         return "vkd3d";
-    /* FNA games run as Windows programs under FEX; the native Mono lane is the regular build's. */
-    if (!strcmp(pipeline, "fna_arm64"))
-        return "dxmt";
     return pipeline;
 }
 
 const char* ms_wine_fex_graphics_backend(const char* pipeline) {
-    if (pipeline && (!strcmp(pipeline, "m32") || !strcmp(pipeline, "wine_bare")))
+    if (pipeline && !strcmp(pipeline, "wine_bare"))
         return "wine";
     /* the x86_64 runtime's D3DMetal lane (MetalSharp Wine runs D3DMetal's games on VKD3D-Proton) */
     if (pipeline && !ms_wine_is_fex() && !strcmp(pipeline, "d3dmetal"))
@@ -304,26 +280,6 @@ const char* ms_wine_fex_graphics_backend(const char* pipeline) {
     if (pipeline && !strcmp(pipeline, "vkd3d"))
         return "vkd3d";
     return "dxmt";
-}
-
-static bool ends_with(const char* text, const char* suffix) {
-    size_t text_length = strlen(text), suffix_length = strlen(suffix);
-    return text_length >= suffix_length && !strcmp(text + text_length - suffix_length, suffix);
-}
-
-bool ms_wine_is_runtime_wine_path(const char* home, const char* path) {
-    char root[PATH_MAX];
-    size_t length;
-    if (!home || !path)
-        return false;
-    if (format_path(root, sizeof(root), "%s/runtime/%s", home, "wine/") && !strncmp(path, root, strlen(root)))
-        return ends_with(path, "/bin/wine") || ends_with(path, "/bin/wine64") ||
-               ends_with(path, "/lib/wine/x86_64-unix/wine");
-    if (!ms_wine_app_contents(home, root, sizeof(root)))
-        return false;
-    length = strlen(root);
-    return !strncmp(path, root, length) &&
-           (!strcmp(path + length, "/MacOS/wine") || !strcmp(path + length, "/lib/wine/aarch64-unix/wine"));
 }
 
 bool ms_resolved_path_within(const char* path, const char* root) {
@@ -1450,10 +1406,6 @@ bool ms_wine_graphics_conf_path(const char* home, char* out, size_t out_size) {
         format_path(old, sizeof(old), "%s/runtime/wine/etc/%s", home, "dxmt.conf") && access(old, F_OK) == 0)
         (void)rename(old, out);
     return true;
-}
-
-const char* ms_wine_graphics_conf_env(void) {
-    return "MULLION_CONFIG_FILE";
 }
 
 bool ms_wine_vkd3d_lane_conf_path(const char* home, int index, char* out, size_t out_size) {

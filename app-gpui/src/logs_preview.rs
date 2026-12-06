@@ -1,4 +1,5 @@
-//! LogsView.vue parity using only explicitly synthetic, memory-only preview records.
+//! The Logs page: live logs, log files and crash reports from the backend, or, offline, explicitly synthetic,
+//! memory-only preview records.
 use crate::page_palette::PagePalette;
 use gpui::{
     ClipboardItem, Context, FontWeight, Render, Window, div, linear_color_stop, linear_gradient,
@@ -20,48 +21,44 @@ struct PreviewCrash {
     file: String,
 }
 
-/// Crash report groups, in display order. FEX runs D3DMetal, GPTK, DXVK and D3D9 on the VKD3D / DXVK
-/// lane, and has OpenGL, so its groups differ.
-fn crash_groups(fex: bool) -> &'static [&'static str] {
+/// The lanes of a runtime, as `variant.rs` names them.
+fn lanes(fex: bool) -> &'static [(&'static str, &'static str)] {
     if fex {
-        &[
-            "Mullion (DXMT)",
-            "VKD3D / DXVK",
-            "OpenGL",
-            "System",
-            "Other",
-        ]
+        &crate::variant::FEX_PIPELINE_OPTIONS
     } else {
-        &[
-            "VKD3D", "D3D9", "DXMT", "DXMT(32)", "FNA/Mono", "D3DMetal", "M13", "System", "Other",
-        ]
+        &crate::variant::X86_64_PIPELINE_OPTIONS
     }
+}
+
+/// Crash report groups, in display order: the active runtime's lanes, then what is no lane's.
+fn crash_groups(fex: bool) -> Vec<&'static str> {
+    lanes(fex)
+        .iter()
+        .map(|(_, label)| *label)
+        .chain([tn!("System"), tn!("Other")])
+        .collect()
 }
 
 fn crash_pipeline(raw: &str) -> &'static str {
     crash_pipeline_for(raw, crate::variant::is_fex())
 }
 
+/// The group of a report's pipeline. A report from a lane that is gone is listed under the lane that replaced it
+/// (`fex_pipeline`, `x86_64_pipeline`), or under Other when none did.
 fn crash_pipeline_for(raw: &str, fex: bool) -> &'static str {
     let raw = raw.trim().to_lowercase();
-    if fex {
-        return match raw.as_str() {
-            "system" => "System",
-            other => crate::variant::fex_pipeline_label(other).unwrap_or("Other"),
-        };
+    if raw == "system" {
+        return tn!("System");
     }
-    match raw.as_str() {
-        "vkd3d" => "VKD3D",
-        "d3d9" | "m9" | "dxvk" | "dxvk_32" => "D3D9",
-        "dxmt" | "m10" | "m11" => "DXMT",
-        "dxmt_32" | "m10_32" | "m11_32" => "DXMT(32)",
-        "metalvr" => "MetalVR",
-        "fna_arm64" | "fna_x86" => "FNA/Mono",
-        "d3dmetal" => "D3DMetal",
-        "m13" => "M13",
-        "system" => "System",
-        _ => "Other",
-    }
+    let lane = if fex {
+        crate::variant::fex_pipeline(&raw)
+    } else {
+        crate::variant::x86_64_pipeline(&raw)
+    };
+    lanes(fex)
+        .iter()
+        .find(|(id, _)| *id == lane)
+        .map_or(tn!("Other"), |(_, label)| *label)
 }
 
 pub struct LogsPreview {
@@ -257,7 +254,7 @@ impl LogsPreview {
             PreviewLogFile {
                 name: "preview-launch.log".into(),
                 lines: vec![
-                    "[PREVIEW] engine: DXMT · synthetic launch diagnostics".into(),
+                    "[PREVIEW] engine: Mullion (DXMT) · synthetic launch diagnostics".into(),
                     "[PREVIEW] [LAUNCHED] Hades · simulated session".into(),
                     "[PREVIEW] [STOPPED] Hades · no real process was started".into(),
                 ],
@@ -277,7 +274,7 @@ impl LogsPreview {
             crashes: vec![
                 PreviewCrash {
                     name: "preview-vkd3d.ips".into(),
-                    pipeline: "VKD3D".into(),
+                    pipeline: "VKD3D / DXVK".into(),
                     source: "Synthetic macOS report".into(),
                     timestamp: "2026-10-03 12:00:12".into(),
                     bytes: 18432,
@@ -285,7 +282,7 @@ impl LogsPreview {
                 },
                 PreviewCrash {
                     name: "preview-dxmt.ips".into(),
-                    pipeline: "DXMT".into(),
+                    pipeline: "Mullion (DXMT)".into(),
                     source: "Synthetic Wine report".into(),
                     timestamp: "2026-10-03 11:59:45".into(),
                     bytes: 32768,
@@ -300,18 +297,6 @@ impl LogsPreview {
                     file: "preview://crash-reports/preview-d3dmetal.ips".into(),
                 },
             ],
-        }
-    }
-
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub fn append_preview_event(&mut self, message: impl Into<String>) {
-        self.lines.push(message.into());
-        // Cap synthetic history so a long UI-review session does not accumulate unbounded memory.
-        if self.lines.len() > 1000 {
-            self.lines.drain(..self.lines.len() - 1000);
-        }
-        if self.open[0] {
-            self.live_scroll.scroll_to_bottom();
         }
     }
 
@@ -432,11 +417,11 @@ fn log_color(line: &str, accent: u32) -> u32 {
 
 fn format_bytes(bytes: usize) -> String {
     if bytes < 1024 {
-        format!("{bytes} B")
+        t!("{0} B", bytes)
     } else if bytes < 1024 * 1024 {
-        format!("{:.1} KB", bytes as f32 / 1024.0)
+        t!("{0} KB", format!("{:.1}", bytes as f32 / 1024.0))
     } else {
-        format!("{:.1} MB", bytes as f32 / (1024.0 * 1024.0))
+        t!("{0} MB", format!("{:.1}", bytes as f32 / (1024.0 * 1024.0)))
     }
 }
 
@@ -454,25 +439,25 @@ impl Render for LogsPreview {
         };
         let mut controls = div().flex().items_center().justify_between().flex_wrap().gap(px(16.0))
             .child(div().flex().items_center()
-                .child(self.section_button(0, "Live", cx)).child(self.section_button(1, "Crash Reports", cx)).child(self.section_button(2, "Log Files", cx)))
+                .child(self.section_button(0, t!("Live"), cx)).child(self.section_button(1, t!("Crash Reports"), cx)).child(self.section_button(2, t!("Log Files"), cx)))
             .child(div().flex().items_center()
-                .child(action("logs-open-folder", "Open Logs").on_click(cx.listener(|this, _, _, cx| {
+                .child(action("logs-open-folder", t!("Open Logs")).on_click(cx.listener(|this, _, _, cx| {
                     if let Some(live) = crate::live::Live::get(cx) {
                         let _ = crate::host_actions::open_folder(&live.home().join("logs"));
                         return;
                     }
-                    this.notice = Some("Isolated preview: Open Logs is simulated; no production log folder is accessed."); cx.notify();
+                    this.notice = Some(tn!("Isolated preview: Open Logs is simulated; no production log folder is accessed.")); cx.notify();
                 })))
-                .child(action("logs-copy", "Copy").opacity(if self.lines.is_empty() { 0.4 } else { 1.0 })
+                .child(action("logs-copy", t!("Copy")).opacity(if self.lines.is_empty() { 0.4 } else { 1.0 })
                     .on_click(cx.listener(|this, _, _, cx| { this.copy_live(cx); })))
-                .child(action("logs-clear", "Clear View").on_click(cx.listener(|this, _, _, cx| { this.clear_view(); cx.notify(); }))));
+                .child(action("logs-clear", t!("Clear View")).on_click(cx.listener(|this, _, _, cx| { this.clear_view(); cx.notify(); }))));
         if let Some(notice) = self.notice {
             controls = controls.child(
                 div()
                     .w_full()
                     .text_size(px(11.0))
                     .text_color(rgb(crate::page_palette::tc(0xaeb3b2)))
-                    .child(notice),
+                    .child(crate::i18n::text(notice)),
             );
         }
         let header = div()
@@ -495,7 +480,7 @@ impl Render for LogsPreview {
                             .font_family("Georgia")
                             .text_size(px(10.0))
                             .text_color(rgba(crate::page_palette::tca(0xf0efe799)))
-                            .child("M E T A L S H A R P  ·  D I A G N O S T I C S"),
+                            .child(t!("M E T A L S H A R P  ·  D I A G N O S T I C S")),
                     )
                     .child(
                         div()
@@ -504,21 +489,25 @@ impl Render for LogsPreview {
                             .text_size(px((f32::from(viewport.width) * 0.036).clamp(34.0, 54.0)))
                             .line_height(px((f32::from(viewport.width) * 0.036).clamp(34.0, 54.0)))
                             .text_color(rgb(crate::page_palette::tc(0xeee9dd)))
-                            .child("LOGS"),
+                            .child(t!("LOGS")),
                     )
                     .child(
                         div()
                             .mt(px(8.0))
                             .text_size(px(13.5))
                             .text_color(rgb(crate::page_palette::tc(0xaeb3b2)))
-                            .child("Live MetalSharp runtime logs"),
+                            .child(t!("Live MetalSharp runtime logs")),
                     ),
             )
             .child(controls);
         let mut live = self.drawer(true).shadow_lg().child(self.summary(
             0,
-            "Live log stream",
-            format!("{} lines", self.lines.len()),
+            t!("Live log stream"),
+            if self.lines.len() == 1 {
+                t!("1 line").to_owned()
+            } else {
+                t!("{0} lines", self.lines.len())
+            },
             cx,
         ));
         if self.open[0] {
@@ -559,7 +548,7 @@ impl Render for LogsPreview {
                         .border_t_1()
                         .border_color(rgba(crate::page_palette::tca(0xffffff12)))
                         .child(
-                            action("logs-live-copy", "Copy")
+                            action("logs-live-copy", t!("Copy"))
                                 .opacity(if self.lines.is_empty() { 0.4 } else { 1.0 })
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.copy_live(cx);
@@ -570,7 +559,7 @@ impl Render for LogsPreview {
         }
         let mut crashes = self.drawer(false).child(self.summary(
             1,
-            "Crash Reports",
+            t!("Crash Reports"),
             self.crashes.len().to_string(),
             cx,
         ));
@@ -583,10 +572,10 @@ impl Render for LogsPreview {
                         .text_size(px(12.0))
                         .text_color(rgb(crate::page_palette::tc(0x8f958f)))
                         .text_center()
-                        .child("No crash reports found."),
+                        .child(t!("No crash reports found.")),
                 );
             } else {
-                for &pipeline in crash_groups(crate::variant::is_fex()) {
+                for pipeline in crash_groups(crate::variant::is_fex()) {
                     let reports: Vec<_> = self
                         .crashes
                         .iter()
@@ -603,7 +592,7 @@ impl Render for LogsPreview {
                             .text_size(px(11.0))
                             .font_weight(FontWeight::BOLD)
                             .text_color(rgb(palette.accent))
-                            .child(pipeline),
+                            .child(crate::i18n::text(pipeline)),
                     );
                     for report in reports {
                         crashes = crashes.child(
@@ -654,7 +643,7 @@ impl Render for LogsPreview {
         if !self.files.is_empty() {
             let mut files = self.drawer(false).child(self.summary(
                 2,
-                "Recent log files",
+                t!("Recent log files"),
                 self.files.len().to_string(),
                 cx,
             ));
@@ -769,36 +758,69 @@ mod tests {
         assert_eq!(log_color("warning: crash", 0x123456), 0xffb84d);
     }
     #[test]
-    fn clearing_only_removes_preview_memory_and_event_history_is_bounded() {
+    fn clearing_only_removes_preview_memory() {
         let mut logs = LogsPreview::new();
         assert_eq!(logs.open, [false; 3]);
         assert!(!logs.lines.is_empty() && !logs.crashes.is_empty() && !logs.files.is_empty());
         logs.clear_view();
         assert!(logs.lines.is_empty() && logs.crashes.is_empty() && logs.files.is_empty());
-        for index in 0..1100 {
-            logs.append_preview_event(format!("[PREVIEW] {index}"));
-        }
-        assert_eq!(logs.lines.len(), 1000);
         assert_eq!(format_bytes(18432), "18.0 KB");
     }
     #[test]
-    fn fex_crash_groups_fold_rosetta_pipelines_into_mullion() {
+    fn crash_groups_are_the_living_lanes_and_old_lanes_fold_into_them() {
+        assert_eq!(
+            crash_groups(false),
+            [
+                "D3DMetal",
+                "VKD3D / DXVK",
+                "Mullion (DXMT)",
+                "MetalVR",
+                "OpenGL",
+                "System",
+                "Other"
+            ]
+        );
+        assert_eq!(
+            crash_groups(true),
+            [
+                "Mullion (DXMT)",
+                "MetalVR",
+                "VKD3D / DXVK",
+                "OpenGL",
+                "System",
+                "Other"
+            ]
+        );
         assert_eq!(crash_pipeline_for("dxmt_32", true), "Mullion (DXMT)");
-        for raw in ["d3dmetal", "m13"] {
+        for raw in ["d3dmetal", "m13", "d3d9", "VKD3D", "dxvk"] {
             assert_eq!(crash_pipeline_for(raw, true), "VKD3D / DXVK");
         }
-        assert_eq!(crash_pipeline_for("d3d9", true), "VKD3D / DXVK");
-        assert_eq!(crash_pipeline_for("VKD3D", true), "VKD3D / DXVK");
-        assert_eq!(crash_pipeline_for("dxvk", true), "VKD3D / DXVK");
         assert_eq!(crash_pipeline_for("wine_bare", true), "OpenGL");
-        assert_eq!(crash_pipeline_for("fna_x86", true), "Mullion (DXMT)");
-        assert_eq!(crash_pipeline_for("d3dmetal", false), "D3DMetal");
-        assert_eq!(crash_pipeline_for("dxvk", false), "D3D9");
+        for raw in ["fna_x86", "fna_arm64", "fna_mono_xna", "mono_fna_xna"] {
+            assert_eq!(crash_pipeline_for(raw, true), "Mullion (DXMT)");
+            assert_eq!(crash_pipeline_for(raw, false), "Mullion (DXMT)");
+        }
+        assert_eq!(crash_pipeline_for("m32", true), "OpenGL");
+        assert_eq!(crash_pipeline_for("m32", false), "OpenGL");
+        for raw in ["d3dmetal", "m13"] {
+            assert_eq!(crash_pipeline_for(raw, false), "D3DMetal");
+        }
+        for raw in ["vkd3d", "dxvk", "d3d9", "m9"] {
+            assert_eq!(crash_pipeline_for(raw, false), "VKD3D / DXVK");
+        }
+        for raw in ["dxmt", "dxmt_32", "m11"] {
+            assert_eq!(crash_pipeline_for(raw, false), "Mullion (DXMT)");
+        }
+        assert_eq!(crash_pipeline_for("wine_bare", false), "OpenGL");
         for fex in [false, true] {
+            assert_eq!(crash_pipeline_for("metalvr", fex), "MetalVR");
+            assert_eq!(crash_pipeline_for("system", fex), "System");
             for raw in [
                 "d3dmetal",
                 "vkd3d",
                 "dxvk",
+                "dxmt",
+                "metalvr",
                 "wine_bare",
                 "fna_arm64",
                 "system",
@@ -806,6 +828,10 @@ mod tests {
             ] {
                 assert!(crash_groups(fex).contains(&crash_pipeline_for(raw, fex)));
             }
+        }
+        // the preview's sample reports are in groups the page shows
+        for crash in LogsPreview::new().crashes {
+            assert!(crash_groups(false).contains(&crash.pipeline.as_str()));
         }
     }
 }

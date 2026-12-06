@@ -14,7 +14,6 @@
 #include "metalsharp_backend/json.h"
 #include "metalsharp_backend/json_writer.h"
 #include "metalsharp_backend/launch_log.h"
-#include "metalsharp_backend/local_socket.h"
 #include "metalsharp_backend/logs.h"
 #include "metalsharp_backend/metalfx.h"
 #include "metalsharp_backend/metalvr.h"
@@ -27,6 +26,7 @@
 #include "metalsharp_backend/wine_runtime.h"
 
 #include "metalsharp_backend/game_tuning.h"
+#include "metalsharp_backend/mono_leftovers.h"
 
 #include <ctype.h>
 #include <dirent.h>
@@ -47,7 +47,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
-#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -198,6 +197,9 @@ static char* join(const char* a, const char* b) {
 
 static void ensure_steam_launch_ready(const char* home, const char* steam_dir);
 static void seed_steam_registry(const char* home);
+/* The Retina of the game being launched on this thread (0 or 1), which a Wine Steam start for it seeds; -1 outside a
+ * launch, when Wine Steam starts with Settings > Graphics'. */
+static _Thread_local int launch_retina = -1;
 static bool contains_ci(const char* haystack, const char* needle);
 static bool wine_steam_cleanup_target(const char* command, const char* prefix);
 static bool copy_file_path(const char* source, const char* destination);
@@ -472,6 +474,11 @@ static const char* canonical_pipeline_any(const char* requested) {
         !strcasecmp(requested, "dx10") || !strcasecmp(requested, "steam_d3dmetal_perf") ||
         !strcasecmp(requested, "steam_metalfx"))
         return "dxmt";
+    /* Saved by versions that ran XNA/FNA games on a native Mono: they run as Windows programs on Mullion, which takes
+     * its 32-bit lane for a 32-bit executable */
+    if (!strcasecmp(requested, "fna_arm64") || !strcasecmp(requested, "fna_x86") ||
+        !strcasecmp(requested, "fna_mono_xna") || !strcasecmp(requested, "mono_fna_xna"))
+        return "dxmt";
     if (!strcasecmp(requested, "dxmt_32") || !strcasecmp(requested, "m11_32") || !strcasecmp(requested, "m10_32") ||
         !strcasecmp(requested, "d3d11_32") || !strcasecmp(requested, "d3d10_32") || !strcasecmp(requested, "dx10_32"))
         return "dxmt_32";
@@ -479,21 +486,18 @@ static const char* canonical_pipeline_any(const char* requested) {
         !strcasecmp(requested, "dx9") || !strcasecmp(requested, "dxvk_32") || !strcasecmp(requested, "d3d9_32") ||
         !strcasecmp(requested, "dx9_32"))
         return "d3d9";
-    if (!strcasecmp(requested, "m13") || !strcasecmp(requested, "gptk") || !strcasecmp(requested, "steam_d3dmetal"))
-        return "m13";
-    if (!strcasecmp(requested, "d3dmetal") || !strcasecmp(requested, "d3dmetal_native"))
+    /* m13, gptk, steam_d3dmetal: saved by versions that ran Game Porting Toolkit's own Wine */
+    if (!strcasecmp(requested, "d3dmetal") || !strcasecmp(requested, "d3dmetal_native") ||
+        !strcasecmp(requested, "m13") || !strcasecmp(requested, "gptk") || !strcasecmp(requested, "steam_d3dmetal"))
         return "d3dmetal";
-    if (!strcasecmp(requested, "m32") || !strcasecmp(requested, "m32_w"))
-        return "m32";
-    if (!strcasecmp(requested, "fna_arm64") || !strcasecmp(requested, "fna_x86") ||
-        !strcasecmp(requested, "fna_mono_xna") || !strcasecmp(requested, "mono_fna_xna"))
-        return "fna_arm64";
-    if (!strcasecmp(requested, "wine_bare") || !strcasecmp(requested, "m64") || !strcasecmp(requested, "wine"))
+    /* m32, m32_w: saved by versions that had a 32-bit Wine fallback lane, which ran plain Wine */
+    if (!strcasecmp(requested, "wine_bare") || !strcasecmp(requested, "m64") || !strcasecmp(requested, "wine") ||
+        !strcasecmp(requested, "m32") || !strcasecmp(requested, "m32_w"))
         return "wine_bare";
     return NULL;
 }
 
-/* On MetalSharp Wine (the fex build) the D3DMetal and GPTK lanes run on VKD3D-Proton, the D3D9
+/* On MetalSharp Wine (the fex build) the D3DMetal lane runs on VKD3D-Proton, the D3D9
  * route on DXVK, and DXVK is a lane of its own (x86_64 and 32-bit programs) instead of a name for D3D9. */
 static const char* canonical_pipeline(const char* requested) {
     /* DXVK is a lane of its own (x86_64 and 32-bit programs) on MetalSharp Wine; on the x86_64 app runtime it is
@@ -621,11 +625,9 @@ static const char* pipeline_backend(const char* pipeline) {
         return ms_wine_fex_graphics_backend(pipeline);
     if (!strcmp(pipeline, "vkd3d"))
         return "vulkan";
-    if (!strcmp(pipeline, "m13"))
-        return "gptk";
     if (!strcmp(pipeline, "d3dmetal"))
         return "d3dmetal";
-    if (!strcmp(pipeline, "m32") || !strcmp(pipeline, "wine_bare"))
+    if (!strcmp(pipeline, "wine_bare"))
         return "wine";
     return "dxmt";
 }
@@ -643,7 +645,7 @@ static const char* pipeline_overrides(const char* pipeline) {
         return "winemetal,dxgi,d3d11,d3d10core=n,b,d3d12=b";
     if (!strcmp(pipeline, "dxmt_32"))
         return "winemetal,dxgi,d3d11,d3d10core=n,b,d3d12=b";
-    if (!strcmp(pipeline, "m13") || !strcmp(pipeline, "d3dmetal"))
+    if (!strcmp(pipeline, "d3dmetal"))
         return "d3d10,d3d11,d3d12,d3d12core,dxgi,nvapi64,nvngx-on-metalfx=n,b";
     return NULL;
 }
@@ -659,32 +661,6 @@ static bool format_steam_pipeline_overrides(char* out, size_t out_size, const ch
     written = route_overrides ? snprintf(out, out_size, "%s;%s", route_overrides, steam_runtime_overrides)
                                   : snprintf(out, out_size, "dxgi,d3d11,d3d10core=n,b;bcrypt=b;ncrypt=b");
     return written >= 0 && (size_t)written < out_size;
-}
-
-static void normalize_fna_bottle_profile(const char* path, unsigned id) {
-    char* raw;
-    char* marker;
-    const char* old = "\"runtime_profile\":\"fna_arm64\"";
-    const char* replacement = "\"runtime_profile\":\"fna_x86\"";
-    char temp[PATH_MAX];
-    FILE* file;
-    if (id != 105600 && id != 504230)
-        return;
-    raw = read_bounded_file(path);
-    if (!raw || !(marker = strstr(raw, old))) {
-        free(raw);
-        return;
-    }
-    snprintf(temp, sizeof(temp), "%s.fna-normalize", path);
-    file = fopen(temp, "wb");
-    if (file) {
-        fwrite(raw, 1, (size_t)(marker - raw), file);
-        fputs(replacement, file);
-        fputs(marker + strlen(old), file);
-        fclose(file);
-        (void)rename(temp, path);
-    }
-    free(raw);
 }
 
 static void write_shader_metal_version(FILE* file, bool mullion, bool mullion_metal_320) {
@@ -1024,7 +1000,7 @@ static void set_route_paths(const char* home, const char* pipeline) {
                  ms_d3dmetal_runtime(home), home);
         snprintf(unixpath, sizeof(unixpath), "%s/%s/external:%s/runtime/wine/lib/wine/x86_64-unix", home,
                  ms_d3dmetal_runtime(home), home);
-    } else if (!strcmp(pipeline, "m32") || !strcmp(pipeline, "wine_bare")) {
+    } else if (!strcmp(pipeline, "wine_bare")) {
         snprintf(unixpath, sizeof(unixpath), "%s/runtime/wine/lib/wine/x86_64-unix", home);
     }
 
@@ -1265,10 +1241,6 @@ void ms_steam_apply_graphics_route(const char* home, const char* pipeline) {
     set_route_paths(home, canonical);
     set_route_default_env(home, canonical);
     set_game_opengl_env(0, canonical);
-    if (!strcmp(canonical, "fna_arm64")) {
-        setenv("GRAPHICS_BACKEND", canonical, 1);
-        setenv("MS_GRAPHICS_BACKEND", canonical, 1);
-    }
     setenv("METALSHARP_PIPELINE", canonical, 1);
     /* DLSS's NGX core: Apple's on D3DMetal, Mullion's own otherwise (ngx_core.c) */
     (void)ms_ngx_core_route(home, canonical);
@@ -1395,7 +1367,7 @@ static void build_launch_args(unsigned id, const char* pipeline, char** argv, si
     if (!ms_wine_is_fex() &&
         (id == 620 || id == 4000 || id == 1260320 || id == 440 || id == 730 || id == 252490 || id == 271590 ||
          id == 284160 || id == 292030 || id == 1172380 || id == 3241660)) {
-        if (strcmp(pipeline, "m13") && strcmp(pipeline, "d3dmetal")) {
+        if (strcmp(pipeline, "d3dmetal")) {
             append_launch_arg(argv, count, max, "-steam");
             if (id == 440 || id == 730 || id == 252490 || id == 271590 || id == 284160 || id == 292030 ||
                 id == 1172380 || id == 3241660)
@@ -1430,7 +1402,7 @@ done:
     return result;
 }
 
-static bool run_fna_tool(const char* executable, char* const argv[]) {
+static bool run_tool(const char* executable, char* const argv[]) {
     pid_t child = fork();
     int status = 0;
     if (child < 0)
@@ -1442,197 +1414,6 @@ static bool run_fna_tool(const char* executable, char* const argv[]) {
     while (waitpid(child, &status, 0) < 0 && errno == EINTR)
         ;
     return WIFEXITED(status) && WEXITSTATUS(status) == 0;
-}
-
-static void fix_fna_dylib_install_names(const char* path) {
-    static const char* const dependencies[] = {"libFNA3D.0.dylib", "libSDL2-2.0.0.dylib", "libFAudio.0.dylib",
-                                               "libSDL2.dylib",    "libFAudio.dylib",     "libCSteamworks.dylib"};
-    const char* slash;
-    const char* name;
-    char id_arg[PATH_MAX];
-    char* id_argv[] = {
-        (char*)"/usr/bin/install_name_tool", (char*)"install_name_tool", (char*)"-id", id_arg, (char*)path, NULL};
-    if (!path || !*path || access("/usr/bin/install_name_tool", X_OK) != 0)
-        return;
-    slash = strrchr(path, '/');
-    name = slash ? slash + 1 : path;
-    snprintf(id_arg, sizeof(id_arg), "@loader_path/%s", name);
-    (void)run_fna_tool("/usr/bin/install_name_tool", id_argv);
-    for (size_t i = 0; i < sizeof(dependencies) / sizeof(dependencies[0]); i++) {
-        char old_name[PATH_MAX], new_name[PATH_MAX];
-        char* change_argv[] = {(char*)"/usr/bin/install_name_tool",
-                               (char*)"install_name_tool",
-                               (char*)"-change",
-                               old_name,
-                               new_name,
-                               (char*)path,
-                               NULL};
-        snprintf(old_name, sizeof(old_name), "@rpath/%s", dependencies[i]);
-        snprintf(new_name, sizeof(new_name), "@loader_path/%s", dependencies[i]);
-        (void)run_fna_tool("/usr/bin/install_name_tool", change_argv);
-    }
-    if (access("/usr/bin/codesign", X_OK) == 0) {
-        char* sign_argv[] = {(char*)"/usr/bin/codesign",
-                             (char*)"codesign",
-                             (char*)"--force",
-                             (char*)"-s",
-                             (char*)"-",
-                             (char*)path,
-                             NULL};
-        (void)run_fna_tool("/usr/bin/codesign", sign_argv);
-    }
-}
-
-static void stage_fna_directory(const char* source, const char* destination) {
-    DIR* dir = opendir(source);
-    struct dirent* entry;
-    if (!dir || !ensure_directory(destination)) {
-        if (dir)
-            closedir(dir);
-        return;
-    }
-    while ((entry = readdir(dir)) != NULL) {
-        char* source_path;
-        char* target_path;
-        struct stat info;
-        if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
-            continue;
-        source_path = join(source, entry->d_name);
-        target_path = join(destination, entry->d_name);
-        if (source_path && target_path && stat(source_path, &info) == 0) {
-            if (S_ISREG(info.st_mode)) {
-                /* This legacy shim is SDL3-linked. Do not
-                 * stages it; the game alias is rebuilt from libFNA3D.0 below. */
-                if (strcmp(entry->d_name, "libFNA3D.dylib") != 0) {
-                    (void)copy_file_path(source_path, target_path);
-                    if (strstr(entry->d_name, ".dylib") != NULL)
-                        fix_fna_dylib_install_names(target_path);
-                }
-            } else if (S_ISDIR(info.st_mode))
-                stage_fna_directory(source_path, target_path);
-        }
-        free(source_path);
-        free(target_path);
-    }
-    closedir(dir);
-}
-
-static void restore_game_fmod_libraries(const char* game_dir) {
-    static const char* const names[] = {"libfmod.dylib", "libfmodstudio.dylib"};
-    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
-        char* source_dir = join(game_dir, "fmod");
-        char* source = source_dir ? join(source_dir, names[i]) : NULL;
-        char* target = join(game_dir, names[i]);
-        struct stat info;
-        if (source && target && stat(source, &info) == 0 && S_ISREG(info.st_mode) && info.st_size >= 256 * 1024) {
-            if (copy_file_path(source, target))
-                fix_fna_dylib_install_names(target);
-        }
-        free(source_dir);
-        free(source);
-        free(target);
-    }
-}
-
-static void run_terraria_offline_patcher(const char* home, const char* game_dir, const char* mono,
-                                         const char* config_path) {
-    char* patcher = join(game_dir, "TerrariaOfflinePatcher.exe");
-    char* terraria = join(game_dir, "Terraria.exe");
-    char* backup = terraria ? malloc(strlen(terraria) + strlen(".metalsharp-original") + 1) : NULL;
-    pid_t child;
-    int status = 0;
-    if (backup)
-        sprintf(backup, "%s.metalsharp-original", terraria);
-    if (!patcher || !terraria || !backup || access(patcher, R_OK) != 0 || access(terraria, R_OK) != 0 ||
-        access(backup, F_OK) == 0)
-        goto done;
-    child = fork();
-    if (child < 0)
-        goto done;
-    if (child == 0) {
-        char mono_path[PATH_MAX * 2];
-        char native_path[PATH_MAX * 3];
-        char* argv[] = {(char*)"/usr/bin/arch", (char*)"-x86_64", (char*)mono, patcher, terraria, NULL};
-        snprintf(mono_path, sizeof(mono_path), "%s:%s/runtime/mono-x86/lib/mono/4.5", game_dir, home);
-        snprintf(native_path, sizeof(native_path), "%s/runtime/mono-x86/lib:%s/runtime/shims:%s", home, home, game_dir);
-        setenv("MONO_ENV_OPTIONS", "--runtime=v4.0", 1);
-        setenv("MONO_PATH", mono_path, 1);
-        setenv("DYLD_LIBRARY_PATH", native_path, 1);
-        setenv("DYLD_FALLBACK_LIBRARY_PATH", native_path, 1);
-        if (config_path)
-            setenv("MONO_CONFIG", config_path, 1);
-        (void)chdir(game_dir);
-        execv(argv[0], argv);
-        _exit(127);
-    }
-    while (waitpid(child, &status, 0) < 0 && errno == EINTR)
-        ;
-done:
-    free(patcher);
-    free(terraria);
-    free(backup);
-}
-
-static void ensure_mono_native_alias(const char* home, const char* arch) {
-    char* lib = join(home, arch);
-    char* directory = lib ? join(lib, "lib") : NULL;
-    char* source = directory ? join(directory, "libmono-native-unified.dylib") : NULL;
-    char* alias = directory ? join(directory, "libmono-native.dylib") : NULL;
-    if (source && alias && access(source, R_OK) == 0 && access(alias, F_OK) != 0)
-        (void)symlink("libmono-native-unified.dylib", alias);
-    free(lib);
-    free(directory);
-    free(source);
-    free(alias);
-}
-
-static void ensure_carbon_interpose_shim(const char* home, const char* game_dir) {
-    char* source_dir = join(home, "runtime/shim-sources/fna/shims");
-    char* source = source_dir ? join(source_dir, "carbon_interpose.c") : NULL;
-    char* output = join(game_dir, "libmetalsharp_carbon_interpose.dylib");
-    if (source && access(source, R_OK) != 0) {
-        free(source);
-        source =
-            strdup("/Applications/MetalSharp.app/Contents/Resources/runtime/shim-sources/fna/shims/carbon_interpose.c");
-    }
-    if (source && output && access(source, R_OK) == 0 && access(output, R_OK) != 0 && ms_setup_clang_usable()) {
-        char* argv[] = {(char*)"/usr/bin/clang", (char*)"clang", (char*)"-shared", (char*)"-fPIC", (char*)"-arch",
-                        (char*)"x86_64",         (char*)"-o",    output,           source,         NULL};
-        if (run_fna_tool("/usr/bin/clang", argv) && access(output, R_OK) == 0) {
-            char* sign_argv[] = {
-                (char*)"/usr/bin/codesign", (char*)"codesign", (char*)"--force", (char*)"-s", (char*)"-", output, NULL};
-            (void)run_fna_tool("/usr/bin/codesign", sign_argv);
-        }
-    }
-    free(source_dir);
-    free(source);
-    free(output);
-}
-
-static void stage_celeste_steam_api(const char* home, const char* game_dir) {
-    char* steam_root = join(home, "Library/Application Support/Steam");
-    char* helper =
-        steam_root
-            ? join(steam_root,
-                   "Steam.AppBundle/Steam/Contents/MacOS/Frameworks/Steam Helper.app/Contents/MacOS/libsteam_api.dylib")
-            : NULL;
-    char* bridge = join(home, "runtime/steam-bridge/libsteam_api.dylib");
-    char* shims = join(home, "runtime/shims/libsteam_api.dylib");
-    char* target = join(game_dir, "libsteam_api.dylib");
-    const char* source = NULL;
-    if (helper && access(helper, R_OK) == 0)
-        source = helper;
-    else if (bridge && access(bridge, R_OK) == 0)
-        source = bridge;
-    else if (shims && access(shims, R_OK) == 0)
-        source = shims;
-    if (source && target)
-        (void)copy_file_path(source, target);
-    free(steam_root);
-    free(helper);
-    free(bridge);
-    free(shims);
-    free(target);
 }
 
 static bool steam_launch_model_app(unsigned id) {
@@ -1655,7 +1436,7 @@ static void prepare_real_steam_launch(const char* home, const char* game_dir, co
     size_t target_count = 0;
     const char* files[] = {"steam_api.dll",     "steam_api64.dll",         "steamclient.dll",
                            "steamclient64.dll", "GameOverlayRenderer.dll", "GameOverlayRenderer64.dll"};
-    if (!game_dir || !steam_launch_model_app(id) || !strcmp(pipeline, "m13") || !strcmp(pipeline, "d3dmetal"))
+    if (!game_dir || !steam_launch_model_app(id) || !strcmp(pipeline, "d3dmetal"))
         return;
     steam_dir = join(home, "prefix-steam/drive_c/Program Files (x86)/Steam");
     if (!steam_dir)
@@ -1698,287 +1479,6 @@ static void prepare_real_steam_launch(const char* home, const char* game_dir, co
     for (size_t i = 0; i < target_count; i++)
         free(target_dirs[i]);
     free(steam_dir);
-}
-
-static char* fna_game_executable(const char* game_dir, unsigned id) {
-    const char* preferred[2] = {NULL, NULL};
-    if (id == 105600) {
-        preferred[0] = "TerrariaLauncher.exe";
-        preferred[1] = "Terraria.exe";
-    }
-    for (size_t i = 0; i < 2; i++) {
-        char* path;
-        if (!preferred[i])
-            continue;
-        path = join(game_dir, preferred[i]);
-        if (path && access(path, R_OK) == 0)
-            return path;
-        free(path);
-    }
-    return find_game_executable(game_dir, 0);
-}
-
-/* The Wine-side bridge listens on <home>/run/steam-bridge.sock, an owner-only
- * Unix socket; only a listener running as this user counts as the bridge. */
-static bool fna_bridge_running(const char* socket_path) {
-    bool running = false;
-    int fd = ms_local_socket_connect(socket_path);
-    if (fd < 0)
-        return false;
-    running = ms_local_socket_peer_is_owner(fd);
-    close(fd);
-    return running;
-}
-
-static bool ensure_fna_bridge(const char* home) {
-    char bridge[PATH_MAX], wine[PATH_MAX], prefix[PATH_MAX], socket_path[128];
-    pid_t child;
-    if (!ms_local_socket_prepare_dir(home) ||
-        !ms_local_socket_path(home, MS_LOCAL_SOCKET_STEAM_BRIDGE, socket_path, sizeof(socket_path)))
-        return false;
-    if (fna_bridge_running(socket_path))
-        return true;
-    snprintf(bridge, sizeof(bridge), "%s/runtime/steam-bridge/steambridge.exe", home);
-    snprintf(wine, sizeof(wine), "%s/runtime/wine/bin/metalsharp-wine", home);
-    snprintf(prefix, sizeof(prefix), "%s/prefix-steam", home);
-    if (access(bridge, R_OK) != 0) {
-        /* The shipped installer currently provides the native Steam shim but
-         * not steambridge.exe.  The native shim is still a valid FNA fallback;
-         * do not make Celeste/Terraria unlaunchable solely because the
-         * optional Wine bridge artifact is absent. */
-        char shim[PATH_MAX];
-        snprintf(shim, sizeof(shim), "%s/runtime/steam-bridge/libsteam_api.dylib", home);
-        return access(shim, R_OK) == 0;
-    }
-    if (access(wine, X_OK) != 0)
-        return false;
-    child = fork();
-    if (child < 0)
-        return false;
-    if (child == 0) {
-        setenv("WINEPREFIX", prefix, 1);
-        setenv("METALSHARP_HOME", home, 1);
-        setenv("WINEDEBUG", "-all", 1);
-        execl(wine, wine, bridge, (char*)NULL);
-        _exit(127);
-    }
-    for (unsigned i = 0; i < 20; i++) {
-        if (fna_bridge_running(socket_path))
-            return true;
-        usleep(250000);
-    }
-    return false;
-}
-
-static char* spawn_fna_game(const char* home, unsigned id, pid_t* pid) {
-    bool x86 = id != 413150;
-    /* The fex build installs no Rosetta; it is needed only once an x86 Mono game is played. */
-    if (x86 && ms_wine_is_fex() && !ms_rosetta_available())
-        return strdup("This game's Mono runtime is x86_64 and needs Rosetta 2. Install it with "
-                      "softwareupdate --install-rosetta --agree-to-license, then play again.");
-    const char* mono_name = x86 ? "runtime/mono-x86/bin/mono" : "runtime/mono-arm64/bin/mono";
-    const char* config_name = id == 504230   ? "celeste-x86-mono.config"
-                              : id == 105600 ? "terraria-mono.config"
-                              : id == 413150 ? "stardew-mono.config"
-                                             : "generic-fna-mono.config";
-    char* game_dir = ms_steam_game_dir(home, id);
-    char* local_dir = join(home, "games");
-    char local_id[32];
-    char* local_game;
-    char* mono = join(home, mono_name);
-    char* executable = game_dir ? fna_game_executable(game_dir, id) : NULL;
-    char* config = join(home, "configs");
-    char* config_path;
-    char* cwd;
-    char* slash;
-    char library_env[PATH_MAX * 4];
-    pid_t child;
-    snprintf(local_id, sizeof(local_id), "%u", id);
-    local_game = local_dir ? join(local_dir, local_id) : NULL;
-    if (!game_dir && local_game && access(local_game, F_OK) == 0) {
-        game_dir = local_game;
-        local_game = NULL;
-        executable = fna_game_executable(game_dir, id);
-    }
-    if (!mono || access(mono, X_OK) != 0 || !game_dir || !executable) {
-        free(game_dir);
-        free(local_dir);
-        free(local_game);
-        free(mono);
-        free(executable);
-        free(config);
-        return strdup("Mono/FNA runtime or game executable not found");
-    }
-    if (!ensure_fna_bridge(home)) {
-        free(game_dir);
-        free(local_dir);
-        free(local_game);
-        free(mono);
-        free(executable);
-        free(config);
-        return strdup("Steam bridge failed to start within 5s");
-    }
-    config_path = config ? join(config, config_name) : NULL;
-    if (config_path && access(config_path, R_OK) != 0 && id == 105600) {
-        free(config_path);
-        config_path = config ? join(config, "terraria-mono.config") : NULL;
-    }
-    if (config_path && access(config_path, R_OK) != 0) {
-        char bundled[PATH_MAX];
-        snprintf(bundled, sizeof(bundled), "/Applications/MetalSharp.app/Contents/Resources/configs/%s", config_name);
-        if (access(bundled, R_OK) == 0) {
-            if (config)
-                (void)ensure_directory(config);
-            if (!copy_file_path(bundled, config_path)) {
-                free(config_path);
-                config_path = strdup(bundled);
-            }
-        }
-    }
-    cwd = strdup(executable);
-    slash = cwd ? strrchr(cwd, '/') : NULL;
-    if (slash)
-        *slash = '\0';
-    {
-        char* fnalibs = join(home, "runtime/fnalibs");
-        char* fmod = join(home, "runtime/fnalibs/fmod");
-        char* shims = join(home, "runtime/shims");
-        stage_fna_directory(fnalibs, cwd);
-        /* Celeste's music path imports the x86 FMOD API separately from
-         * FAudio. Deploy this nested runtime directory explicitly. */
-        if (x86)
-            stage_fna_directory(fmod, cwd);
-        stage_fna_directory(shims, cwd);
-        if (id == 504230) {
-            char* sdl3 = join(cwd, "libSDL3.0.dylib");
-            char* sdl3_alias = join(cwd, "libSDL3.dylib");
-            /* Setup deploys libsteam_api for Celeste. Keep
-             * that Steam contract, but do not copy unrelated SDL3 helpers. */
-            stage_celeste_steam_api(home, cwd);
-            if (sdl3)
-                (void)unlink(sdl3);
-            if (sdl3_alias)
-                (void)unlink(sdl3_alias);
-            free(sdl3);
-            free(sdl3_alias);
-        }
-        /* Celeste ships the real FMOD Core/Studio dylibs in its nested
-         * fmod directory.  The runtime fmod files are no-op compatibility
-         * stubs and must never replace those libraries. */
-        if (id == 504230)
-            restore_game_fmod_libraries(cwd);
-        /* The FNA deploy makes libFNA3D.dylib resolve to the SDL2-linked
-         * libFNA3D.0.dylib.  The legacy shim directory also contains an
-         * SDL3-linked libFNA3D.dylib; copying that last silently breaks the
-         * native P/Invoke with DllNotFoundException. */
-        {
-            char* fna3d = join(cwd, "libFNA3D.0.dylib");
-            char* alias = join(cwd, "libFNA3D.dylib");
-            if (fna3d && alias && access(fna3d, R_OK) == 0) {
-                (void)unlink(alias);
-                (void)symlink("libFNA3D.0.dylib", alias);
-            }
-            free(fna3d);
-            free(alias);
-        }
-        free(fnalibs);
-        free(fmod);
-        free(shims);
-    }
-    if (x86)
-        ensure_mono_native_alias(home, "runtime/mono-x86");
-    ensure_carbon_interpose_shim(home, cwd);
-    if (id == 105600)
-        run_terraria_offline_patcher(home, cwd, mono, config_path);
-    if (id == 105600 || id == 413150)
-        snprintf(library_env, sizeof(library_env), "%s:%s/runtime/shims:%s/runtime/mono-%s/lib:/opt/homebrew/lib", cwd,
-                 home, home, x86 ? "x86" : "arm64");
-    else
-        snprintf(library_env, sizeof(library_env), "%s:%s/runtime/mono-%s/lib:/opt/homebrew/lib", cwd, home,
-                 x86 ? "x86" : "arm64");
-    child = fork();
-    if (child < 0) {
-        free(game_dir);
-        free(local_dir);
-        free(local_game);
-        free(mono);
-        free(executable);
-        free(config);
-        free(config_path);
-        free(cwd);
-        return strdup(strerror(errno));
-    }
-    if (child == 0) {
-        char mono_path[PATH_MAX * 2];
-        char* argv[10];
-        size_t argc = 0;
-        snprintf(mono_path, sizeof(mono_path), "%s:%s/runtime/mono-%s/lib/mono/4.5", cwd, home, x86 ? "x86" : "arm64");
-        setenv("DYLD_LIBRARY_PATH", library_env, 1);
-        setenv("DYLD_FALLBACK_LIBRARY_PATH", library_env, 1);
-        setenv("METALSHARP_HOME", home, 1);
-        /* Match the FNA pipeline contract; without this, macOS graphics
-         * wrappers can interfere with FNA's title-screen frame/input setup. */
-        setenv("METAL_DEVICE_WRAPPER_TYPE", "0", 1);
-        setenv("MONO_ENV_OPTIONS", "--runtime=v4.0", 1);
-        setenv("MONO_PATH", mono_path, 1);
-        {
-            char app_id[32];
-            snprintf(app_id, sizeof(app_id), "%u", id);
-            setenv("SteamAppId", app_id, 1);
-            setenv("SteamGameId", app_id, 1);
-        }
-        {
-            char carbon_shim[PATH_MAX];
-            char carbon_interpose[PATH_MAX];
-            snprintf(carbon_shim, sizeof(carbon_shim), "%s/libCarbon.dylib", cwd);
-            snprintf(carbon_interpose, sizeof(carbon_interpose), "%s/libmetalsharp_carbon_interpose.dylib", cwd);
-            if (access(carbon_shim, R_OK) == 0)
-                setenv("METALSHARP_CARBON_SHIM", carbon_shim, 1);
-            if (access(carbon_interpose, R_OK) == 0)
-                setenv("DYLD_INSERT_LIBRARIES", carbon_interpose, 1);
-        }
-        if (config_path)
-            setenv("MONO_CONFIG", config_path, 1);
-        (void)chdir(cwd);
-        {
-            char log_dir[PATH_MAX];
-            char log_path[PATH_MAX];
-            int log_fd;
-            snprintf(log_dir, sizeof(log_dir), "%s/bottles/steam_%u/logs", home, id);
-            snprintf(log_path, sizeof(log_path), "%s/fna-launch.log", log_dir);
-            if (ensure_directory(log_dir)) {
-                log_fd = open(log_path, O_WRONLY | O_CREAT | O_APPEND, 0644);
-                if (log_fd >= 0) {
-                    dprintf(log_fd, "\n--- FNA launch appid=%u executable=%s ---\n", id, executable);
-                    dup2(log_fd, STDOUT_FILENO);
-                    dup2(log_fd, STDERR_FILENO);
-                    close(log_fd);
-                }
-            }
-        }
-        if (x86) {
-            argv[argc++] = "/usr/bin/arch";
-            argv[argc++] = "-x86_64";
-        }
-        argv[argc++] = mono;
-        /* Pass the resolved absolute executable path;
-         * basename-only invocation can make Mono's native loader resolve the
-         * FNA3D/SDL stack against the wrong directory. */
-        argv[argc++] = executable;
-        argv[argc] = NULL;
-        execv(argv[0], argv);
-        _exit(127);
-    }
-    free(game_dir);
-    free(local_dir);
-    free(local_game);
-    free(mono);
-    free(executable);
-    free(config);
-    free(config_path);
-    free(cwd);
-    *pid = child;
-    return NULL;
 }
 
 /* <dir>/.metalsharp/route-dlls.txt lists the route DLLs staged into a game folder, one name a
@@ -2232,7 +1732,7 @@ static bool stage_route_dlls(const char* home, unsigned id, const char* pipeline
      * 2026-10-27); remove_stale_route_dlls clears the ones earlier versions staged. */
     if (ms_wine_routes_lane(pipeline))
         return true;
-    if (!strcmp(pipeline, "m13") || !strcmp(pipeline, "m32") || !strcmp(pipeline, "wine_bare"))
+    if (!strcmp(pipeline, "wine_bare"))
         return true;
     exe_dir = strdup(executable);
     cursor = exe_dir ? strrchr(exe_dir, '/') : NULL;
@@ -2582,7 +2082,6 @@ bool ms_steam_ensure_bottle_manifest(const char* home, unsigned id, const char* 
     if (!path)
         goto done;
     if (access(path, F_OK) == 0) {
-        normalize_fna_bottle_profile(path, id);
         ok = true;
         goto done;
     }
@@ -2769,33 +2268,14 @@ char* ms_steam_prepare_bottle_route_json(const char* home, const char* bottle_id
         canonical = canonical_pipeline(default_pipeline_for_appid(home, (unsigned)appid));
     if (!canonical)
         goto done;
-    if (!strcmp(canonical, "fna_arm64")) {
-        const char* mono = (appid == 413150) ? "runtime/mono-arm64/bin/mono" : "runtime/mono-x86/bin/mono";
-        char* mono_path = join(home, mono);
-        char* fnalibs = join(home, "runtime/fnalibs");
-        bool ready = mono_path && access(mono_path, X_OK) == 0 && fnalibs && access(fnalibs, R_OK) == 0;
-        if (ready && game_dir && access(game_dir, F_OK) == 0) {
-            char* shims = join(home, "runtime/shims");
-            stage_fna_directory(fnalibs, game_dir);
-            stage_fna_directory(shims, game_dir);
-            free(shims);
-        }
-        if (!ready)
-            result = strdup("Mono/FNA runtime assets are incomplete");
-        free(mono_path);
-        free(fnalibs);
-        goto done;
-    }
     /* the bundles' x86_64 runtime stages D3DMetal's DLLs itself (d3dmetal.c); a runtime that routes its lanes
      * (both MetalSharp Wine apps) stages nothing, so these routes too clear what older versions left */
     if (!ms_wine_is_fex() && !ms_wine_routes_lane(canonical) &&
-        (!strcmp(canonical, "m13") || !strcmp(canonical, "d3dmetal") || !strcmp(canonical, "m32") ||
-         !strcmp(canonical, "wine_bare")))
+        (!strcmp(canonical, "d3dmetal") || !strcmp(canonical, "wine_bare")))
         goto done;
     if (game_dir && access(game_dir, F_OK) == 0)
         executable = preferred_steam_game_executable(game_dir, (unsigned)appid, canonical);
-    if (!strcmp(canonical, "m13") || !strcmp(canonical, "d3dmetal") || !strcmp(canonical, "m32") ||
-        !strcmp(canonical, "wine_bare")) {
+    if (!strcmp(canonical, "d3dmetal") || !strcmp(canonical, "wine_bare")) {
         /* The fex build: these routes stage nothing, but switching to one still removes the previous
          * route's DLLs. */
         if (executable || (executable = find_steam_game_executable(home, (unsigned)appid, canonical)))
@@ -3030,37 +2510,6 @@ static bool remove_tree(const char* path) {
     if (ok && rmdir(path) != 0)
         ok = false;
     return ok;
-}
-
-static bool path_is_direct_child(const char* root, const char* path) {
-    size_t n = root ? strlen(root) : 0;
-    return n > 0 && path && strncmp(path, root, n) == 0 && path[n] == '/' && strchr(path + n + 1, '/') == NULL;
-}
-
-static char* acf_install_dir(const char* manifest_path) {
-    FILE* file = fopen(manifest_path, "rb");
-    char line[1024];
-    if (!file)
-        return NULL;
-    while (fgets(line, sizeof(line), file)) {
-        char* key = strstr(line, "\"installdir\"");
-        char* start;
-        char* end;
-        if (!key)
-            continue;
-        start = strchr(key + strlen("\"installdir\""), '"');
-        if (!start)
-            continue;
-        start++;
-        end = strchr(start, '"');
-        if (end && end > start) {
-            char* value = strndup(start, (size_t)(end - start));
-            fclose(file);
-            return value;
-        }
-    }
-    fclose(file);
-    return NULL;
 }
 
 static bool executable_helper_name(const char* name) {
@@ -3320,8 +2769,6 @@ static char* preferred_steam_game_executable(const char* game_dir, unsigned id, 
     return find_game_executable(game_dir, 0);
 }
 
-static void set_pipeline_runtime_env(const char*, const char*);
-
 char* ms_steam_d3dmetal_game_executable(const char* home, unsigned id) {
     return find_steam_game_executable(home, id, "d3dmetal");
 }
@@ -3335,123 +2782,6 @@ char* ms_steam_d3dmetal_game_local_executable(const char* home, unsigned id) {
     executable = game_dir ? latest_eve_online_client_executable(game_dir) : NULL;
     free(game_dir);
     return executable;
-}
-
-static char* spawn_offline_game(const char* home, const char* executable, unsigned id, const char* pipeline,
-                                pid_t* pid) {
-    char* wine = join(home, "runtime/wine/bin/metalsharp-wine");
-    char* prefix = join(home, "prefix-steam");
-    pid_t child;
-    if (!wine || access(wine, X_OK) != 0) {
-        free(wine);
-        free(prefix);
-        return strdup("MetalSharp Wine not found");
-    }
-    child = fork();
-    if (child < 0) {
-        free(wine);
-        free(prefix);
-        return strdup(strerror(errno));
-    }
-    if (child == 0) {
-        char app_id[32];
-        char library_env[4096];
-        snprintf(app_id, sizeof(app_id), "%u", id);
-        setenv("WINEPREFIX", prefix, 1);
-        setenv("WINEDEBUG", "-all", 1);
-        setenv("METALSHARP_OFFLINE_MODE", "1", 1);
-        setenv("SteamAppId", app_id, 1);
-        setenv("SteamGameId", app_id, 1);
-        setenv("METALSHARP_PIPELINE", pipeline, 1);
-        set_pipeline_runtime_env(home, pipeline);
-        set_game_opengl_env(id, pipeline);
-        if (!strcmp(pipeline, "d3dmetal"))
-            snprintf(
-                library_env, sizeof(library_env),
-                "%s/%s/external:%s/runtime/wine/lib:%s/runtime/wine/lib/wine/x86_64-unix", home,
-                ms_d3dmetal_runtime(home), home, home);
-        else
-            snprintf(library_env, sizeof(library_env), "%s/runtime/wine/lib:%s/runtime/wine/lib/wine/x86_64-unix", home,
-                     home);
-#ifdef __APPLE__
-        setenv("DYLD_FALLBACK_LIBRARY_PATH", library_env, 1);
-#else
-        setenv("LD_LIBRARY_PATH", library_env, 1);
-#endif
-        execl(wine, wine, executable, (char*)NULL);
-        _exit(127);
-    }
-    free(wine);
-    free(prefix);
-    *pid = child;
-    return NULL;
-}
-
-static void set_pipeline_runtime_env(const char* home, const char* pipeline) {
-    char winedllpath[PATH_MAX * 2];
-    char dxmt_config[PATH_MAX];
-    char winemetal[PATH_MAX];
-    char vulkan_icd[PATH_MAX];
-    const char* backend = "dxmt";
-    set_rosetta_avx_env();
-    /* DLSS's NGX core: Apple's on D3DMetal (the lane this sets up below only for "d3dmetal"), Mullion's own
-     * otherwise (ngx_core.c) */
-    (void)ms_ngx_core_route(home, pipeline && !strcmp(pipeline, "d3dmetal") ? "d3dmetal" : "dxmt");
-    if (ms_wine_is_fex()) {
-        const char* canonical = canonical_pipeline(pipeline);
-        set_fex_route_paths(home, canonical && strcmp(canonical, "auto") ? canonical : "dxmt");
-        return;
-    }
-    if (!pipeline)
-        pipeline = "auto";
-    if (pipeline_is_dxmt(pipeline)) {
-        snprintf(winedllpath, sizeof(winedllpath), "%s/runtime/wine/lib/dxmt/%s-windows", home,
-                 !strcmp(pipeline, "dxmt_32") ? "i386" : "x86_64");
-        setenv("WINEDLLPATH", winedllpath, 1);
-    } else if (!strcmp(pipeline, "vkd3d")) {
-        snprintf(
-            winedllpath, sizeof(winedllpath),
-            "%s/vkd3d/vkd3d-proton/x86_64-windows:%s/vkd3d/dxvk/x86_64-windows:%s/runtime/wine/lib/wine/x86_64-windows",
-            home, home, home);
-        setenv("WINEDLLPATH", winedllpath, 1);
-        snprintf(vulkan_icd, sizeof(vulkan_icd), "%s/runtime/wine/etc/vulkan/icd.d/MoltenVK_icd.json", home);
-        setenv("VK_ICD_FILENAMES", vulkan_icd, 1);
-        setenv("VK_DRIVER_FILES", vulkan_icd, 1);
-        backend = "vkd3d-proton";
-    } else if (!strcmp(pipeline, "d3dmetal")) {
-        snprintf(winedllpath, sizeof(winedllpath), "%s/%s/wine/x86_64-windows:%s/runtime/wine/lib/wine/x86_64-windows",
-                 home, ms_d3dmetal_runtime(home), home);
-        setenv("WINEDLLPATH", winedllpath, 1);
-        snprintf(winemetal, sizeof(winemetal), "%s/%s/external/D3DMetal.framework/D3DMetal", home,
-                 ms_d3dmetal_runtime(home));
-        setenv("D3DMETAL_FRAMEWORK_PATH", winemetal, 1);
-        snprintf(winemetal, sizeof(winemetal), "%s/%s", home, ms_d3dmetal_runtime(home));
-        setenv("D3DMETAL_RUNTIME_DIR", winemetal, 1);
-        setenv("WINEDLLOVERRIDES", "d3d10,d3d11,d3d12,d3d12core,dxgi,nvapi64,nvngx-on-metalfx=n,b", 1);
-        backend = "d3dmetal";
-    }
-    set_wfdxcompat_runtime_env(home, pipeline);
-    if (pipeline_is_dxmt(pipeline)) {
-        char runtime_dir[PATH_MAX];
-        const char* route = "dxmt/x86_64-unix";
-        if (!ms_wine_graphics_conf_path(home, dxmt_config, sizeof(dxmt_config)))
-            snprintf(dxmt_config, sizeof(dxmt_config), "%s/runtime/wine/etc/mullion.conf", home);
-        snprintf(winemetal, sizeof(winemetal), "\\??\\Z:%s/runtime/wine/lib/%s/winemetal.so", home, route);
-        for (char* p = winemetal + 5; *p; ++p)
-            if (*p == '/')
-                *p = '\\';
-        snprintf(runtime_dir, sizeof(runtime_dir), "%s/runtime/wine/lib/dxmt", home);
-        setenv("DXMT_CONFIG_FILE", dxmt_config, 1);
-        setenv("MULLION_CONFIG_FILE", dxmt_config, 1);
-        setenv("DXMT_WINEMETAL_UNIXLIB", winemetal, 1);
-        setenv("DXMT_RUNTIME_DIR", runtime_dir, 1);
-        setenv("GRAPHICS_BACKEND", "dxmt", 1);
-    } else {
-        unsetenv("DXMT_RUNTIME_DIR");
-        setenv("GRAPHICS_BACKEND", backend, 1);
-    }
-    setenv("MS_GRAPHICS_BACKEND", backend, 1);
-    ms_steam_apply_launch_preferences(home);
 }
 
 static bool process_cwd_within(pid_t pid, const char* root) {
@@ -5678,9 +5008,8 @@ static bool steamwebhelper_wrappers_ready(const char* steam_dir) {
  * cannot be lost. Re-extracts the steamwebhelper wrapper from the bundled
  * archive when the cache was wiped, redeploys it into every CEF directory,
  * restores Steam's current webhelper as steamwebhelper_real.exe when it is
- * stale against Steam's client manifest, restores the steam-bridge shim from
- * runtime/shims, and restores the Goldberg payloads from the assets fallback
- * when the runtime copies vanish. Returns true when every wrapper is present
+ * stale against Steam's client manifest, and restores the Goldberg payloads
+ * from the assets fallback when the runtime copies vanish. Returns true when every wrapper is present
  * and every webhelper is current afterwards. */
 bool ms_steam_wrappers_ensure(const char* home) {
     bool ok = true;
@@ -5691,22 +5020,6 @@ bool ms_steam_wrappers_ensure(const char* home) {
         ok = false;
     if (!refresh_stale_steamwebhelpers(home, steam_dir))
         ok = false;
-
-    /* Steam bridge shim: restore the deployed copy from runtime/shims. */
-    {
-        char* shim = join(home, "runtime/shims/libsteam_api.dylib");
-        char* bridge_dir = join(home, "runtime/steam-bridge");
-        char* bridge = bridge_dir ? join(bridge_dir, "libsteam_api.dylib") : NULL;
-        if (shim && bridge && access(shim, R_OK) == 0 && access(bridge, R_OK) != 0) {
-            if (ensure_directory(bridge_dir) && copy_file_path(shim, bridge))
-                ok = ok && true;
-            else
-                ok = false;
-        }
-        free(shim);
-        free(bridge_dir);
-        free(bridge);
-    }
 
     /* Goldberg payloads: restore from the assets fallback when lost. */
     {
@@ -5876,14 +5189,17 @@ static void seed_steam_registry(const char* home) {
     char* prefix = join(home, "prefix-steam");
     char* drive_c = prefix ? join(prefix, "drive_c") : NULL;
     char* reg_file = drive_c ? join(drive_c, "metalsharp-steam.reg") : NULL;
-    bool retina = ms_config_retina_enabled(home);
+    /* The Retina of the game this start is for, or Settings > Graphics'. */
+    bool retina = launch_retina >= 0 ? launch_retina > 0 : ms_config_retina_enabled(home);
     FILE* f;
     pid_t pid;
     char* error_text;
     if (!prefix || !drive_c || !reg_file || !ensure_directory(drive_c))
         goto done;
-    if (steam_registry_seeded(prefix, retina))
+    if (steam_registry_seeded(prefix, retina)) {
+        ms_game_tuning_note_prefix_retina(prefix, retina);
         goto done;
+    }
     f = fopen(reg_file, "wb");
     if (!f)
         goto done;
@@ -5918,7 +5234,8 @@ static void seed_steam_registry(const char* home) {
     fclose(f);
     error_text = spawn_wine_install(home, "reg", "import", "C:\\metalsharp-steam.reg", &pid);
     if (!error_text) {
-        (void)wait_child_success(pid);
+        if (wait_child_success(pid))
+            ms_game_tuning_note_prefix_retina(prefix, retina);
     } else {
         free(error_text);
     }
@@ -6293,97 +5610,6 @@ char* ms_steam_install_game_json(const char* home, const char* body, size_t len,
     }
 }
 
-char* ms_steam_uninstall_game_json(const char* home, const char* body, size_t len, int* status) {
-    unsigned id;
-    char id_text[32];
-    char manifest_name[64];
-    char *games = NULL, *local = NULL, *steamapps = NULL, *manifest = NULL, *common = NULL, *install_dir = NULL,
-         *game_dir = NULL;
-    bool removed_local = false, removed_wine = false;
-    if (status)
-        *status = 500;
-    if (!body_id(body, len, &id)) {
-        if (status)
-            *status = 400;
-        return err("appid required");
-    }
-    snprintf(id_text, sizeof(id_text), "%u", id);
-    snprintf(manifest_name, sizeof(manifest_name), "appmanifest_%u.acf", id);
-    games = join(home, "games");
-    local = games ? join(games, id_text) : NULL;
-    if (local && access(local, F_OK) == 0) {
-        if (!remove_tree(local)) {
-            free(games);
-            free(local);
-            return err("failed to remove MetalSharp local game");
-        }
-        removed_local = true;
-    }
-    steamapps = join(home, "prefix-steam/drive_c/Program Files (x86)/Steam/steamapps");
-    manifest = steamapps ? join(steamapps, manifest_name) : NULL;
-    common = steamapps ? join(steamapps, "common") : NULL;
-    if (manifest && access(manifest, F_OK) == 0) {
-        install_dir = acf_install_dir(manifest);
-        if (!install_dir || !common || strchr(install_dir, '/') || strchr(install_dir, '\\')) {
-            free(games);
-            free(local);
-            free(steamapps);
-            free(manifest);
-            free(common);
-            free(install_dir);
-            return err("Refusing unsafe Steam install dir");
-        }
-        game_dir = join(common, install_dir);
-        if (!path_is_direct_child(common, game_dir) || (access(game_dir, F_OK) == 0 && !remove_tree(game_dir))) {
-            free(games);
-            free(local);
-            free(steamapps);
-            free(manifest);
-            free(common);
-            free(install_dir);
-            free(game_dir);
-            return err("failed to remove Windows Steam game");
-        }
-        if (unlink(manifest) != 0 && errno != ENOENT) {
-            free(games);
-            free(local);
-            free(steamapps);
-            free(manifest);
-            free(common);
-            free(install_dir);
-            free(game_dir);
-            return err("failed to remove Windows Steam manifest");
-        }
-        removed_wine = true;
-    }
-    free(games);
-    free(local);
-    free(steamapps);
-    free(manifest);
-    free(common);
-    free(install_dir);
-    free(game_dir);
-    if (!removed_local && !removed_wine)
-        return err("No Windows Steam or MetalSharp local install was found to uninstall.");
-    if (status)
-        *status = 200;
-    {
-        ms_json_writer w;
-        ms_json_writer_init(&w);
-        ms_json_writer_object_begin(&w);
-        ms_json_writer_key(&w, "ok");
-        ms_json_writer_bool(&w, true);
-        ms_json_writer_key(&w, "appid");
-        ms_json_writer_u64(&w, id);
-        ms_json_writer_key(&w, "wine_removed");
-        ms_json_writer_bool(&w, removed_wine);
-        ms_json_writer_key(&w, "local_removed");
-        ms_json_writer_bool(&w, removed_local);
-        ms_json_writer_object_end(&w);
-        return ms_json_writer_take(&w);
-    }
-}
-
 static char* pipeline_pid_result(pid_t pid, unsigned id, const char* pipeline, const char* home) {
     ms_json_writer w;
     char* o;
@@ -6690,9 +5916,9 @@ static char* performance_core_shim(const char* home) {
                         output,
                         source,
                         NULL};
-        if (run_fna_tool("/usr/bin/clang", argv) && access(output, R_OK) == 0) {
+        if (run_tool("/usr/bin/clang", argv) && access(output, R_OK) == 0) {
             char* sign_argv[] = {(char*)"/usr/bin/codesign", (char*)"--force", (char*)"-s", (char*)"-", output, NULL};
-            (void)run_fna_tool("/usr/bin/codesign", sign_argv);
+            (void)run_tool("/usr/bin/codesign", sign_argv);
         }
     }
     free(shims);
@@ -7159,6 +6385,31 @@ static void write_fex_launch_args(unsigned id, const char* pipeline, const char*
 /* tuning_provider/tuning_id: the game's Game Settings (game_tuning.h), applied in the child; NULL for none. */
 extern char** environ;
 
+/* A Steam game's name, from its app manifest in whichever library has it; NULL for a game Steam has none for (a
+ * shortcut, a Game Jolt game). For the launch log's name (#834). */
+static char* steam_game_title(const char* home, unsigned id) {
+    char** candidates;
+    char* title = NULL;
+    size_t count;
+    if (ms_steam_appid_is_shortcut(id) || !(candidates = calloc(32, sizeof(*candidates))))
+        return NULL;
+    count = steamapps_candidates(home, candidates, 32);
+    for (size_t i = 0; i < count && !title; i++) {
+        char manifest_name[64];
+        char *manifest_path, *text;
+        snprintf(manifest_name, sizeof(manifest_name), "appmanifest_%u.acf", id);
+        manifest_path = join(candidates[i], manifest_name);
+        text = manifest_path ? read_bounded_file(manifest_path) : NULL;
+        title = text ? acf_value(text, "name") : NULL;
+        free(manifest_path);
+        free(text);
+    }
+    for (size_t i = 0; i < 32; i++)
+        free(candidates[i]);
+    free(candidates);
+    return title;
+}
+
 static char* spawn_direct_game(const char* home, const char* executable, unsigned id, const char* pipeline,
                                const char* tuning_provider, const char* tuning_id, pid_t* pid) {
     char* wine = join(home, "runtime/wine/bin/metalsharp-wine");
@@ -7239,8 +6490,16 @@ static char* spawn_direct_game(const char* home, const char* executable, unsigne
     /* The launch's own log (#834): the Mac, the runtime's versions and Wine settings, the summary, Wine's errors and
      * how the game ended. */
     char launch_log[PATH_MAX] = "";
-    if (!ms_launch_log_begin_named(home, id, executable, pipeline, summary_runtime, launch_log, sizeof(launch_log)))
-        launch_log[0] = '\0';
+    {
+        /* named after the game (its app manifest's name), or its executable when Steam has no name for it */
+        char* title = steam_game_title(home, id);
+        if (!(title && title[0] ? ms_launch_log_begin_titled(home, id, title, NULL, pipeline, summary_runtime, NULL,
+                                                             NULL, launch_log, sizeof(launch_log))
+                                : ms_launch_log_begin_named(home, id, executable, pipeline, summary_runtime, launch_log,
+                                                            sizeof(launch_log))))
+            launch_log[0] = '\0';
+        free(title);
+    }
     child = fork();
     if (child < 0) {
         char* error = strdup(strerror(errno));
@@ -7418,96 +6677,6 @@ static char* spawn_direct_game(const char* home, const char* executable, unsigne
     return NULL;
 }
 
-static bool d3dmetal_prefix_ready(const char* home) {
-    char* prefix = join(home, "prefix-gptk");
-    char* marker = prefix ? join(prefix, ".gptk-ready") : NULL;
-    char* steam = prefix ? join(prefix, "drive_c/Program Files (x86)/Steam/Steam.exe") : NULL;
-    char* dosdevices = prefix ? join(prefix, "dosdevices") : NULL;
-    bool ready = marker && steam && dosdevices && access(marker, F_OK) == 0 && access(steam, F_OK) == 0 &&
-                 access(dosdevices, F_OK) == 0;
-    free(prefix);
-    free(marker);
-    free(steam);
-    free(dosdevices);
-    return ready;
-}
-
-static char* spawn_gptk_game(const char* home, const char* executable, unsigned id, const char* pipeline, pid_t* pid) {
-    const char* wine = "/Applications/Game Porting Toolkit.app/Contents/Resources/wine/bin/wine64";
-    const char* wine_root = "/Applications/Game Porting Toolkit.app/Contents/Resources/wine";
-    char* prefix = join(home, "prefix-gptk");
-    char* cwd = strdup(executable);
-    char* exe_name;
-    char* slash;
-    char dyld[PATH_MAX * 3];
-    char framework[PATH_MAX];
-    pid_t child;
-    if (access(wine, X_OK) != 0 || !d3dmetal_prefix_ready(home)) {
-        free(prefix);
-        free(cwd);
-        return strdup("GPTK prefix is not ready; seed the GPTK prefix before launching");
-    }
-    if (!prefix || !cwd) {
-        free(prefix);
-        free(cwd);
-        return strdup("out of memory");
-    }
-    slash = strrchr(cwd, '/');
-    exe_name = slash ? slash + 1 : cwd;
-    if (slash)
-        *slash = '\0';
-    snprintf(dyld, sizeof(dyld), "%s/lib:%s/lib/wine/x86_64-unix:%s/lib/wine/x86_32on64-unix:%s/lib/external",
-             wine_root, wine_root, wine_root, wine_root);
-    snprintf(framework, sizeof(framework), "%s/lib/external/D3DMetal.framework", wine_root);
-    child = fork();
-    if (child < 0) {
-        char* error = strdup(strerror(errno));
-        free(prefix);
-        free(cwd);
-        return error;
-    }
-    if (child == 0) {
-        char app_id[32];
-        char* argv[16];
-        size_t argc = 0;
-        snprintf(app_id, sizeof(app_id), "%u", id);
-        setenv("WINEPREFIX", prefix, 1);
-        setenv("WINEARCH", "wow64", 1);
-        setenv("WINEDEBUG", "-all", 1);
-        ms_steam_apply_launch_preferences(home);
-        setenv("METALSHARP_WINE_BINARY", wine, 1);
-        setenv("WINEDLLOVERRIDES", "d3d10,d3d11,d3d12,d3d12core,dxgi,nvapi64,nvngx-on-metalfx=n,b", 1);
-        if (!strcmp(pipeline, "d3dmetal"))
-            setenv("D3DMETAL_FRAMEWORK_PATH", framework, 1);
-        (void)ms_ngx_core_route(home, canonical_pipeline(pipeline));
-        /* A non-Steam shortcut's id is not a Steam app. */
-        if (ms_steam_appid_is_shortcut(id)) {
-            unsetenv("SteamAppId");
-            unsetenv("SteamGameId");
-            unsetenv("SteamOverlayGameId");
-        } else {
-            setenv("SteamAppId", app_id, 1);
-            setenv("SteamGameId", app_id, 1);
-            setenv("SteamOverlayGameId", app_id, 1);
-        }
-        if (!strcmp(pipeline, "d3dmetal"))
-            setenv("SteamAppUser", "MetalSharp", 1);
-        setenv("MS_GRAPHICS_BACKEND", !strcmp(pipeline, "d3dmetal") ? "d3dmetal" : "gptk", 1);
-        setenv("DYLD_FALLBACK_LIBRARY_PATH", dyld, 1);
-        (void)chdir(cwd);
-        const char* launch_wrapper = getenv("METALSHARP_WINE_LAUNCH_WRAPPER");
-        argv[argc++] = (char*)(launch_wrapper && access(launch_wrapper, X_OK) == 0 ? launch_wrapper : wine);
-        argv[argc++] = exe_name;
-        argv[argc] = NULL;
-        execv(argv[0], argv);
-        _exit(127);
-    }
-    free(prefix);
-    free(cwd);
-    *pid = child;
-    return NULL;
-}
-
 char* ms_steam_launch_d3dmetal_json(const char* home, unsigned id, const char* bottle_id, const char* executable,
                                     int* status) {
     pid_t pid;
@@ -7566,6 +6735,8 @@ char* ms_steam_launch_d3dmetal_json(const char* home, unsigned id, const char* b
         char app_id[32], *prefix = join(home, "prefix-steam");
         snprintf(app_id, sizeof(app_id), "%u", id);
         game_dir = ms_steam_game_dir(home, id);
+        /* a game an earlier version ran on its Mono/FNA route */
+        (void)ms_mono_leftovers_clean_game(game_dir);
         if (prefix)
             ms_game_tuning_prepare_launch(home, "steam", app_id, prefix, game_dir, executable);
         free(prefix);
@@ -7617,6 +6788,32 @@ static bool format_steam_run_url(char* url, size_t url_size, unsigned id, const 
                   : encoded_args && encoded_args[0] ? snprintf(url, url_size, "steam://run/%u//%s", id, encoded_args)
                                                     : snprintf(url, url_size, "steam://run/%u", id);
     return written >= 0 && (size_t)written < url_size;
+}
+
+/* Wine keeps the Retina it started with for as long as it runs in a prefix, and Wine Steam keeps Steam's prefix
+ * running. A game whose Retina (its own, Game Settings > Presentation, or else Settings > Graphics') is the other one
+ * has Wine Steam stopped first: the launch starts it again with the game's. An error to answer with while another
+ * game runs there, which the restart would end. */
+const char* ms_steam_retina_session_for(const char* home, const char* provider, const char* id, bool* wanted_out) {
+    char* prefix = join(home, "prefix-steam");
+    bool wanted = ms_game_tuning_retina_wanted(home, provider, id);
+    const char* error = NULL;
+    if (wanted_out)
+        *wanted_out = wanted;
+    if (prefix && ms_game_tuning_prefix_retina_differs(prefix, wanted)) {
+        if (ms_process_wine_program_running(home)) {
+            error = wanted ? "This game has High resolution (Retina) on and Wine Steam is running without it. Quit the "
+                             "running game first: Wine Steam restarts to change it."
+                           : "This game has High resolution (Retina) off and Wine Steam is running with it. Quit the "
+                             "running game first: Wine Steam restarts to change it.";
+        } else {
+            ms_log_event(home, wanted ? "Wine Steam stopped: the game starts with Retina on"
+                                      : "Wine Steam stopped: the game starts with Retina off");
+            terminate_wine_steam_session(home);
+        }
+    }
+    free(prefix);
+    return error;
 }
 
 /* Start the Wine Steam client if it is not running. Returns an error result,
@@ -8541,6 +7738,8 @@ static void prepare_steam_route_tuning(const char* home, unsigned id) {
     executable = ms_steam_appid_is_shortcut(id) ? ms_steam_shortcut_executable(home, id)
                                                 : find_steam_game_executable(home, id, "dxmt");
     prefix = join(home, "prefix-steam");
+    /* a game an earlier version ran on its Mono/FNA route */
+    (void)ms_mono_leftovers_clean_game(game_dir);
     if (prefix && executable)
         ms_game_tuning_prepare_launch(home, "steam", app_id, prefix, game_dir, executable);
     free(game_dir);
@@ -8596,6 +7795,16 @@ static char* ms_steam_launch_game_json_internal(const char* home, const char* bo
         }
         free(requested);
         ms_json_free(request);
+    }
+    if (strcasecmp(pipeline, "mac_steam") && strcasecmp(pipeline, "macos_steam")) {
+        bool retina = false;
+        const char* retina_error = ms_steam_retina_session_for(home, "steam", tuning_id, &retina);
+        if (retina_error) {
+            if (status)
+                *status = 409;
+            return err(retina_error);
+        }
+        launch_retina = retina;
     }
     if (!has_route && default_to_steam)
         return launch_steam_route_json(home, id, status);
@@ -8679,23 +7888,6 @@ static char* ms_steam_launch_game_json_internal(const char* home, const char* bo
             return result;
         }
     }
-    if (!strcmp(pipeline, "fna_arm64")) {
-        game_dir = ms_steam_game_dir(home, id);
-        ms_steam_deploy_controller_input_shims(home, game_dir);
-        free(game_dir);
-        e = spawn_fna_game(home, id, &pid);
-        if (e) {
-            char* o = err(e);
-            free(e);
-            if (status)
-                *status = 500;
-            return o;
-        }
-        ms_process_register_game(id, pid);
-        if (status)
-            *status = 200;
-        return pipeline_pid_result(pid, id, pipeline, home);
-    }
     game_dir = ms_steam_game_dir(home, id);
     if (game_dir) {
         char app_id[32];
@@ -8739,6 +7931,8 @@ static char* ms_steam_launch_game_json_internal(const char* home, const char* bo
     /* Game Settings > Advanced: launch.local.env beside the game, its AppDefaults, the priority watch. */
     {
         char* prefix = join(home, "prefix-steam");
+        /* a game an earlier version ran on its Mono/FNA route */
+        (void)ms_mono_leftovers_clean_game(game_dir);
         if (prefix)
             ms_game_tuning_prepare_launch(home, "steam", tuning_id, prefix, game_dir, executable);
         free(prefix);
@@ -8946,10 +8140,7 @@ static char* ms_steam_launch_game_json_internal(const char* home, const char* bo
         return launch_mode_pid_result(steam_pid, id, "steam_handoff");
     }
     free(game_dir);
-    if (!strcmp(pipeline, "m13"))
-        e = spawn_gptk_game(home, executable, id, pipeline, &pid);
-    else
-        e = spawn_direct_game(home, executable, id, pipeline, "steam", tuning_id, &pid);
+    e = spawn_direct_game(home, executable, id, pipeline, "steam", tuning_id, &pid);
     if (e) {
         char* o = err(e);
         free(e);
@@ -8966,14 +8157,26 @@ static char* ms_steam_launch_game_json_internal(const char* home, const char* bo
 }
 
 char* ms_steam_launch_game_json(const char* home, const char* body, size_t len, int* status) {
-    return ms_steam_launch_game_json_internal(home, body, len, status, true);
+    char* result = ms_steam_launch_game_json_internal(home, body, len, status, true);
+    launch_retina = -1;
+    return result;
 }
 
 char* ms_steam_launch_auto_json(const char* home, const char* body, size_t len, int* status) {
-    return ms_steam_launch_game_json_internal(home, body, len, status, false);
+    char* result = ms_steam_launch_game_json_internal(home, body, len, status, false);
+    launch_retina = -1;
+    return result;
 }
 
+static char* launch_external_json(const char* home, const char* body, size_t len, int* status);
+
 char* ms_steam_launch_external_json(const char* home, const char* body, size_t len, int* status) {
+    char* result = launch_external_json(home, body, len, status);
+    launch_retina = -1;
+    return result;
+}
+
+static char* launch_external_json(const char* home, const char* body, size_t len, int* status) {
     unsigned id;
     char pipeline[32] = "auto";
     char* executable = NULL;
@@ -9010,6 +8213,17 @@ char* ms_steam_launch_external_json(const char* home, const char* body, size_t l
     if (!ms_game_tuning_valid_key(tuning_provider, tuning_id))
         tuning_provider[0] = tuning_id[0] = '\0';
     ms_json_free(request);
+    if (tuning_provider[0]) {
+        bool retina = false;
+        const char* retina_error = ms_steam_retina_session_for(home, tuning_provider, tuning_id, &retina);
+        if (retina_error) {
+            free(executable);
+            if (status)
+                *status = 409;
+            return err(retina_error);
+        }
+        launch_retina = retina;
+    }
     if (!canonical_pipeline(pipeline)) {
         free(executable);
         return err("unknown pipeline");
@@ -9046,6 +8260,8 @@ char* ms_steam_launch_external_json(const char* home, const char* body, size_t l
     prepare_real_steam_launch(home, game_dir, executable, id, pipeline);
     if (tuning_provider[0]) {
         char* prefix = join(home, "prefix-steam");
+        /* a game an earlier version ran on its Mono/FNA route */
+        (void)ms_mono_leftovers_clean_game(game_dir);
         if (prefix)
             ms_game_tuning_prepare_launch(home, tuning_provider, tuning_id, prefix, game_dir, executable);
         free(prefix);
@@ -9058,11 +8274,8 @@ char* ms_steam_launch_external_json(const char* home, const char* body, size_t l
             *status = 500;
         return err("required graphics runtime DLLs are missing");
     }
-    if (!strcmp(pipeline, "m13"))
-        error_text = spawn_gptk_game(home, executable, id, pipeline, &pid);
-    else
-        error_text = spawn_direct_game(home, executable, id, pipeline, tuning_provider[0] ? tuning_provider : NULL,
-                                       tuning_id[0] ? tuning_id : NULL, &pid);
+    error_text = spawn_direct_game(home, executable, id, pipeline, tuning_provider[0] ? tuning_provider : NULL,
+                                   tuning_id[0] ? tuning_id : NULL, &pid);
     free(game_dir);
     if (error_text) {
         char* result = err(error_text);
@@ -9078,320 +8291,6 @@ char* ms_steam_launch_external_json(const char* home, const char* body, size_t l
     if (status)
         *status = 200;
     return pipeline_pid_result(pid, id, pipeline, home);
-}
-
-char* ms_steam_mtsp_inspect_json(const char* home, const unsigned char* body, size_t len, int* status, int mode) {
-    unsigned id;
-    char requested[64] = "auto";
-    char saved[64] = "";
-    char pipeline[64];
-    char* game_dir = NULL;
-    char* executable = NULL;
-    ms_json* request = NULL;
-    char parse_error[96];
-    char* value = NULL;
-    const char* override;
-    const char* dlls[12];
-    size_t dll_count = 0;
-    bool ready = true;
-    ms_json_writer w;
-    char* result;
-
-    if (status)
-        *status = 500;
-    if (!home || !home[0])
-        home = ".metalsharp";
-    if (!body_id((const char*)body, len, &id) || id == 0) {
-        if (status)
-            *status = 400;
-        return err("appid required");
-    }
-    request = ms_json_parse((const char*)body, len, parse_error, sizeof(parse_error));
-    if (request && ms_json_as_string(ms_json_object_get(request, "pipeline"), &value) && value[0])
-        snprintf(requested, sizeof(requested), "%s", value);
-    free(value);
-    if (request)
-        ms_json_free(request);
-    {
-        const char* requested_canonical = canonical_pipeline(requested);
-        if (!requested_canonical) {
-            if (status)
-                *status = 400;
-            return err("unknown pipeline");
-        }
-        if (!strcmp(requested_canonical, "auto")) {
-            const char* saved_canonical =
-                bottle_pipeline_value(home, id, saved, sizeof(saved)) ? canonical_pipeline(saved) : NULL;
-            const char* default_canonical = canonical_pipeline(default_pipeline_for_appid(home, id));
-            snprintf(pipeline, sizeof(pipeline), "%s",
-                     saved_canonical && saved_canonical[0] ? saved_canonical
-                                                           : (default_canonical ? default_canonical : "vkd3d"));
-        } else
-            snprintf(pipeline, sizeof(pipeline), "%s", requested_canonical);
-    }
-
-    game_dir = ms_steam_game_dir(home, id);
-    executable = find_steam_game_executable(home, id, pipeline);
-    if (!game_dir)
-        ready = false;
-    if (!executable)
-        ready = false;
-
-    if (ms_wine_is_fex()) {
-        /* MetalSharp Wine carries each lane's DLLs (runtime/wine/lib links to its lib), the set
-         * its loader routes the game's D3D and DXGI DLLs to. */
-        bool is32 = executable && executable_is_32bit(executable);
-        const char* subpath = NULL;
-        if (!strcmp(pipeline, "dxmt_32") || (is32 && (pipeline_is_dxmt(pipeline) || !strcmp(pipeline, "dxvk") ||
-                                                      !strcmp(pipeline, "vkd3d"))))
-            subpath = "runtime/wine/lib/mullion/i386-windows";
-        else if (pipeline_is_dxmt(pipeline))
-            subpath = "runtime/wine/lib/mullion/aarch64-windows";
-        else if (!strcmp(pipeline, "vkd3d"))
-            subpath = "runtime/wine/lib/vkd3d-proton/x86_64-windows";
-        else if (!strcmp(pipeline, "dxvk"))
-            subpath = "runtime/wine/lib/dxvk/x86_64-windows";
-        if (subpath) {
-            char* source_dir = join(home, subpath);
-            char* source = source_dir ? join(source_dir, "dxgi.dll") : NULL;
-            if (!source || access(source, R_OK) != 0)
-                ready = false;
-            free(source_dir);
-            free(source);
-        }
-    } else if (!strcmp(pipeline, "dxmt") || !strcmp(pipeline, "dxmt_32")) {
-        const char* arch = !strcmp(pipeline, "dxmt_32") ? "i386" : "x86_64";
-        static const char* const common[] = {"d3d11.dll", "d3d10core.dll", "dxgi.dll", "winemetal.dll"};
-        char source_dir[PATH_MAX];
-        snprintf(source_dir, sizeof(source_dir), "%s/runtime/wine/lib/dxmt/%s-windows", home, arch);
-        for (size_t i = 0; i < sizeof(common) / sizeof(common[0]); i++)
-            dlls[dll_count++] = common[i];
-        for (size_t i = 0; i < dll_count; i++) {
-            char* source = join(source_dir, dlls[i]);
-            bool present = source && access(source, R_OK) == 0;
-            if (!present)
-                ready = false;
-            free(source);
-        }
-    } else if (pipeline_is_d3d9(pipeline)) {
-        const char* arch = executable && executable_is_32bit(executable) ? "i386" : "x86_64";
-        static const char* const files[] = {"d3d9.dll", "dxgi.dll"};
-        char source_dir[PATH_MAX];
-        snprintf(source_dir, sizeof(source_dir), "%s/runtime/wine/lib/wine/%s-windows", home, arch);
-        for (size_t i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
-            char* source = join(source_dir, files[i]);
-            if (!source || access(source, R_OK) != 0)
-                ready = false;
-            free(source);
-        }
-    } else if (!strcmp(pipeline, "vkd3d")) {
-        dlls[dll_count++] = "d3d12.dll";
-        dlls[dll_count++] = "d3d12core.dll";
-        dlls[dll_count++] = "dxgi.dll";
-        dlls[dll_count++] = "d3d11.dll";
-        dlls[dll_count++] = "d3d10core.dll";
-        dlls[dll_count++] = "d3d9.dll";
-        for (size_t i = 0; i < dll_count; i++) {
-            const char* subpath = i < 3 ? "vkd3d/vkd3d-proton/x86_64-windows" : "vkd3d/dxvk/x86_64-windows";
-            char* source_dir = join(home, subpath);
-            char* source = source_dir ? join(source_dir, dlls[i]) : NULL;
-            if (!source || access(source, R_OK) != 0)
-                ready = false;
-            free(source_dir);
-            free(source);
-        }
-    }
-
-    if (mode == 0 && game_dir && executable) {
-        remove_stale_route_dlls(home, pipeline, game_dir, executable);
-        if (!stage_route_dlls(home, id, pipeline, executable))
-            ready = false;
-        if (pipeline_is_dxmt(pipeline))
-            set_route_paths(home, pipeline);
-    }
-
-    override = pipeline_overrides(pipeline);
-    ms_json_writer_init(&w);
-    ms_json_writer_object_begin(&w);
-    ms_json_writer_key(&w, "ok");
-    ms_json_writer_bool(&w, ready);
-    ms_json_writer_key(&w, "schema_version");
-    ms_json_writer_u64(&w, 1);
-    ms_json_writer_key(&w, "appid");
-    ms_json_writer_u64(&w, id);
-    ms_json_writer_key(&w, "pipeline");
-    ms_json_writer_string(&w, pipeline);
-    ms_json_writer_key(&w, "pipeline_name");
-    ms_json_writer_string(&w, pipeline);
-    ms_json_writer_key(&w, "game_dir");
-    if (game_dir)
-        ms_json_writer_string(&w, game_dir);
-    else
-        ms_json_writer_null(&w);
-    ms_json_writer_key(&w, "exe_path");
-    if (executable)
-        ms_json_writer_string(&w, executable);
-    else
-        ms_json_writer_null(&w);
-    ms_json_writer_key(&w, "dry_run");
-    ms_json_writer_bool(&w, mode != 0);
-    ms_json_writer_key(&w, "env_pairs");
-    ms_json_writer_array_begin(&w);
-    if (override) {
-        ms_json_writer_object_begin(&w);
-        string_field(&w, "key", "WINEDLLOVERRIDES");
-        string_field(&w, "value", override);
-        ms_json_writer_object_end(&w);
-    }
-    ms_json_writer_object_begin(&w);
-    string_field(&w, "key", "DXMT_WINEMETAL_UNIXLIB");
-    string_field(&w, "value", pipeline_is_dxmt(pipeline) ? "winemetal.so" : "");
-    ms_json_writer_object_end(&w);
-    ms_json_writer_array_end(&w);
-    ms_json_writer_key(&w, "deploy_dlls");
-    ms_json_writer_array_begin(&w);
-    for (size_t i = 0; i < dll_count; i++) {
-        ms_json_writer_object_begin(&w);
-        string_field(&w, "filename", dlls[i]);
-        ms_json_writer_key(&w, "present");
-        ms_json_writer_bool(&w, true);
-        ms_json_writer_object_end(&w);
-    }
-    ms_json_writer_array_end(&w);
-    ms_json_writer_key(&w, "env_keys_present");
-    ms_json_writer_object_begin(&w);
-    ms_json_writer_key(&w, "WINEDLLOVERRIDES");
-    ms_json_writer_bool(&w, override != NULL);
-    ms_json_writer_key(&w, "DXMT_WINEMETAL_UNIXLIB");
-    ms_json_writer_bool(&w, pipeline_is_dxmt(pipeline));
-    ms_json_writer_key(&w, "SteamAppId");
-    ms_json_writer_bool(&w, true);
-    ms_json_writer_object_end(&w);
-    if (mode == 0) {
-        ms_json_writer_key(&w, "prepared");
-        ms_json_writer_bool(&w, ready);
-    } else if (mode == 1) {
-        ms_json_writer_key(&w, "recipe");
-        ms_json_writer_object_begin(&w);
-        string_field(&w, "pipeline", pipeline);
-        ms_json_writer_key(&w, "env");
-        ms_json_writer_object_begin(&w);
-        if (override)
-            string_field(&w, "WINEDLLOVERRIDES", override);
-        ms_json_writer_object_end(&w);
-        ms_json_writer_object_end(&w);
-    } else {
-        ms_json_writer_key(&w, "report");
-        ms_json_writer_object_begin(&w);
-        string_field(&w, "pipeline", pipeline);
-        ms_json_writer_key(&w, "ready");
-        ms_json_writer_bool(&w, ready);
-        ms_json_writer_key(&w, "issues");
-        ms_json_writer_array_begin(&w);
-        if (!game_dir)
-            ms_json_writer_string(&w, "game directory not found");
-        if (!executable)
-            ms_json_writer_string(&w, "game executable not found");
-        ms_json_writer_array_end(&w);
-        ms_json_writer_object_end(&w);
-    }
-    ms_json_writer_object_end(&w);
-    result = ms_json_writer_take(&w);
-    free(game_dir);
-    free(executable);
-    if (status)
-        *status = ready ? 200 : 500;
-    return result;
-}
-
-char* ms_steam_launch_offline_json(const char* home, const char* body, size_t len, int* status) {
-    unsigned id;
-    char pipeline[32] = "auto";
-    char game_dir[PATH_MAX];
-    char* executable;
-    char* error_text;
-    pid_t pid;
-    ms_json* request;
-    char parse_error[96];
-    unsigned long long started_at = monotonic_millis();
-    if (status)
-        *status = 500;
-    if (!body_id(body, len, &id)) {
-        if (status)
-            *status = 400;
-        return err("appid required");
-    }
-    request = ms_json_parse(body ? body : "", len, parse_error, sizeof(parse_error));
-    if (request) {
-        char* requested = NULL;
-        if (ms_json_as_string(ms_json_object_get(request, "pipeline"), &requested) ||
-            ms_json_as_string(ms_json_object_get(request, "launchMethod"), &requested)) {
-            snprintf(pipeline, sizeof(pipeline), "%s", requested);
-        }
-        free(requested);
-        ms_json_free(request);
-    }
-    snprintf(game_dir, sizeof(game_dir), "%s/games/%u", home, id);
-    if (access(game_dir, F_OK) != 0) {
-        if (status)
-            *status = 404;
-        return err("Game directory not found");
-    }
-    executable = find_game_executable(game_dir, 0);
-    if (!executable) {
-        if (status)
-            *status = 404;
-        return err("Game executable not found");
-    }
-    if (!ms_steam_ensure_bottle_manifest(home, id, pipeline)) {
-        free(executable);
-        if (status)
-            *status = 500;
-        return err("failed to prepare Steam bottle manifest");
-    }
-    error_text = spawn_offline_game(home, executable, id, pipeline, &pid);
-    free(executable);
-    if (error_text) {
-        char* out = err(error_text);
-        free(error_text);
-        return out;
-    }
-    (void)mark_steam_bottle_launch(home, id, pid);
-    record_launch_timing(home, id, started_at, pipeline);
-    if (status)
-        *status = 200;
-    {
-        ms_json_writer w;
-        char bottle_id[64];
-        char* prefix = join(home, "prefix-steam");
-        const char* backend = !strcmp(pipeline, "vkd3d")      ? "vkd3d-proton"
-                              : !strcmp(pipeline, "d3dmetal") ? "d3dmetal"
-                                                              : "dxmt";
-        ms_json_writer_init(&w);
-        ms_json_writer_object_begin(&w);
-        ms_json_writer_key(&w, "ok");
-        ms_json_writer_bool(&w, true);
-        ms_json_writer_key(&w, "pid");
-        ms_json_writer_u64(&w, (unsigned)pid);
-        ms_json_writer_key(&w, "appid");
-        ms_json_writer_u64(&w, id);
-        snprintf(bottle_id, sizeof(bottle_id), "steam_%u", id);
-        string_field(&w, "gameType", "wine");
-        string_field(&w, "bottle_id", bottle_id);
-        ms_json_writer_key(&w, "bottle_prefix");
-        if (prefix)
-            ms_json_writer_string(&w, prefix);
-        else
-            ms_json_writer_null(&w);
-        string_field(&w, "pipeline", pipeline);
-        string_field(&w, "graphics_backend", backend);
-        ms_json_writer_key(&w, "offline_mode");
-        ms_json_writer_bool(&w, true);
-        ms_json_writer_object_end(&w);
-        char* out = ms_json_writer_take(&w);
-        free(prefix);
-        return out;
-    }
 }
 
 char* ms_steam_mac_launch_game_json(const char* home, const char* body, size_t len, int* status) {
@@ -9416,27 +8315,6 @@ char* ms_steam_mac_launch_game_json(const char* home, const char* body, size_t l
         return o;
     }
     record_launch_timing(home, id, started_at, "mac_steam");
-    if (status)
-        *status = 200;
-    return pid_result(pid, "pid", id, true);
-}
-char* ms_steam_view_game_json(const char* home, const char* body, size_t len, int* status) {
-    unsigned id;
-    char url[80], *e;
-    pid_t pid;
-    if (status)
-        *status = 400;
-    if (!body_id(body, len, &id))
-        return err("appid required");
-    if (status)
-        *status = 500;
-    snprintf(url, sizeof(url), "steam://nav/games/details/%u", id);
-    e = spawn_wine(home, "start", url, NULL, NULL, NULL, &pid);
-    if (e) {
-        char* o = err(e);
-        free(e);
-        return o;
-    }
     if (status)
         *status = 200;
     return pid_result(pid, "pid", id, true);
@@ -9559,164 +8437,4 @@ char* ms_steam_stop_targets_json(const char* home, int* status) {
     }
     ms_json_writer_object_end(&w);
     return ms_json_writer_take(&w);
-}
-
-char* ms_steam_misc_json(const char* action, const unsigned char* body, size_t len, int* status) {
-    unsigned id = 0;
-    ms_json_writer w;
-    char* o;
-    if (status)
-        *status = 200;
-    if (!strcmp(action, "install"))
-        return strdup("{\"ok\":true,\"installed\":false,\"url\":\"https://store.steampowered.com/about/\"}");
-    if (!strcmp(action, "stop-targets"))
-        return strdup("{\"ok\":true,\"targets\":[]}");
-    if (!strcmp(action, "bridge-start")) {
-        const char* home = getenv("METALSHARP_HOME");
-        char bridge[PATH_MAX], wine[PATH_MAX], socket_path[128];
-        if (!home || !*home)
-            home = ".metalsharp";
-        snprintf(bridge, sizeof(bridge), "%s/runtime/steam-bridge/steambridge.exe", home);
-        if (access(bridge, F_OK) != 0) {
-            if (status)
-                *status = 500;
-            return err("steambridge.exe not found — Wine-side Steam API bridge is not yet available");
-        }
-        snprintf(wine, sizeof(wine), "%s/runtime/wine/bin/metalsharp-wine", home);
-        if (access(wine, X_OK) != 0) {
-            if (status)
-                *status = 500;
-            return err("MetalSharp Wine not found — run setup first");
-        }
-        if (!ms_local_socket_path(home, MS_LOCAL_SOCKET_STEAM_BRIDGE, socket_path, sizeof(socket_path))) {
-            if (status)
-                *status = 500;
-            return err("MetalSharp home path is too long for the Steam bridge socket");
-        }
-        ms_json_writer_init(&w);
-        ms_json_writer_object_begin(&w);
-        ms_json_writer_key(&w, "ok");
-        ms_json_writer_bool(&w, true);
-        ms_json_writer_key(&w, "socket");
-        ms_json_writer_string(&w, socket_path);
-        ms_json_writer_object_end(&w);
-        return ms_json_writer_take(&w);
-    }
-    if (!strcmp(action, "compatdata"))
-        return strdup("{\"ok\":false,\"deprecated\":true,\"replacement\":\"bottle manifest route "
-                      "state\",\"error\":\"compatdata is deprecated and no longer written\"}");
-    if (!body_id((const char*)body, len, &id) || id == 0) {
-        if (status && strcmp(action, "install-recipe-deps") && strcmp(action, "runtime-doctor") &&
-            strcmp(action, "d3d12-runtime-doctor"))
-            *status = 400;
-        return err(!strcmp(action, "install-recipe-deps")
-                       ? ((body && strstr((const char*)body, "\"appid\"") != NULL) ? "appid must be greater than zero"
-                                                                                   : "appid required")
-                       : "appid required");
-    }
-    if (!strcmp(action, "install-recipe-deps")) {
-        ms_json_writer_init(&w);
-        ms_json_writer_object_begin(&w);
-        ms_json_writer_key(&w, "ok");
-        ms_json_writer_bool(&w, true);
-        ms_json_writer_key(&w, "appid");
-        ms_json_writer_u64(&w, id);
-        ms_json_writer_key(&w, "installed");
-        ms_json_writer_array_begin(&w);
-        ms_json_writer_array_end(&w);
-        string_field(&w, "message", "all recipe dependencies satisfied");
-        ms_json_writer_object_end(&w);
-        return ms_json_writer_take(&w);
-    }
-    ms_json_writer_init(&w);
-    ms_json_writer_object_begin(&w);
-    ms_json_writer_key(&w, "ok");
-    ms_json_writer_bool(&w, true);
-    ms_json_writer_key(&w, "appid");
-    ms_json_writer_u64(&w, id);
-    if (!strcmp(action, "runtime-doctor") || !strcmp(action, "d3d12-runtime-doctor")) {
-        char pipeline[32] = "vkd3d";
-        char bottle_id[64];
-        char saved_pipeline[32] = "";
-        char* prefix;
-        const char* home = getenv("METALSHARP_HOME");
-        bool has_saved_pipeline;
-        ms_json* request = ms_json_parse((const char*)body, len, NULL, 0);
-        char* requested = NULL;
-        if (request && ms_json_as_string(ms_json_object_get(request, "pipeline"), &requested) && requested[0] != '\0')
-            snprintf(pipeline, sizeof(pipeline), "%s", requested);
-        free(requested);
-        ms_json_free(request);
-        if (!home || !home[0])
-            home = ".metalsharp";
-        has_saved_pipeline = bottle_pipeline_value(home, id, saved_pipeline, sizeof(saved_pipeline)) &&
-                             strcmp(saved_pipeline, "auto") != 0;
-        if (!strcmp(pipeline, "auto")) {
-            if (has_saved_pipeline)
-                snprintf(pipeline, sizeof(pipeline), "%s", saved_pipeline);
-            else
-                snprintf(pipeline, sizeof(pipeline), "%s", default_pipeline_for_appid(home, id));
-        }
-        (void)ms_steam_ensure_bottle_manifest(home, id, pipeline);
-        snprintf(bottle_id, sizeof(bottle_id), "steam_%u", id);
-        prefix = join(home, "prefix-steam");
-        ms_json_writer_key(&w, "report");
-        ms_json_writer_object_begin(&w);
-        ms_json_writer_key(&w, "appid");
-        ms_json_writer_u64(&w, id);
-        string_field(&w, "bottle_id", bottle_id);
-        {
-            char name[64];
-            snprintf(name, sizeof(name), "Game %u", id);
-            string_field(&w, "bottle_name", name);
-        }
-        if (has_saved_pipeline)
-            string_field(&w, "preferred_pipeline", saved_pipeline);
-        else {
-            ms_json_writer_key(&w, "preferred_pipeline");
-            ms_json_writer_null(&w);
-        }
-        ms_json_writer_key(&w, "pipeline");
-        ms_json_writer_string(&w, pipeline);
-        string_field(&w, "runtime_profile", pipeline);
-        ms_json_writer_key(&w, "prefix_path");
-        if (prefix)
-            ms_json_writer_string(&w, prefix);
-        else
-            ms_json_writer_null(&w);
-        ms_json_writer_key(&w, "game_install_path");
-        ms_json_writer_null(&w);
-        ms_json_writer_key(&w, "runtime_assets");
-        ms_json_writer_array_begin(&w);
-        ms_json_writer_array_end(&w);
-        ms_json_writer_key(&w, "components");
-        ms_json_writer_array_begin(&w);
-        ms_json_writer_array_end(&w);
-        ms_json_writer_key(&w, "actions");
-        ms_json_writer_array_begin(&w);
-        ms_json_writer_array_end(&w);
-        ms_json_writer_key(&w, "compatdata");
-        ms_json_writer_null(&w);
-        ms_json_writer_key(&w, "recipe_missing_components");
-        ms_json_writer_array_begin(&w);
-        ms_json_writer_array_end(&w);
-        ms_json_writer_key(&w, "recipe_missing_dlls");
-        ms_json_writer_array_begin(&w);
-        ms_json_writer_array_end(&w);
-        ms_json_writer_key(&w, "recipe_env");
-        ms_json_writer_object_begin(&w);
-        ms_json_writer_object_end(&w);
-        ms_json_writer_key(&w, "d3d12_sdk");
-        ms_json_writer_null(&w);
-        ms_json_writer_key(&w, "ready");
-        ms_json_writer_bool(&w, true);
-        ms_json_writer_key(&w, "issues");
-        ms_json_writer_array_begin(&w);
-        ms_json_writer_array_end(&w);
-        ms_json_writer_object_end(&w);
-        free(prefix);
-    }
-    ms_json_writer_object_end(&w);
-    o = ms_json_writer_take(&w);
-    return o;
 }

@@ -30,9 +30,12 @@ char* ms_steam_wine_launch_wrapper_path(const char* home);
 char* ms_witcher3_game_executable(const char* game_dir);
 char* ms_steam_launch_json(const char*, int*);
 char* ms_steam_stop_json(const char*, int*);
+/* Before a launch in Steam's prefix: stops Wine Steam when it runs with the other Retina than the game's (provider,
+ * id), so the launch starts with the game's. An error message instead while another game runs there; else NULL. */
+const char* ms_steam_retina_session_for(const char* home, const char* provider, const char* id, bool* wanted);
 /* Starts the Wine Steam client unless it is running: NULL once it is up, else an error result (with *status). */
 char* ms_steam_ensure_running_json(const char* home, int* status);
-/* Migration-time guarantee: verify/restore steamwebhelper wrapper, bridge shim and Goldberg payloads. */
+/* Migration-time guarantee: verify/restore steamwebhelper wrapper and Goldberg payloads. */
 bool ms_steam_wrappers_ensure(const char* home);
 bool ms_steam_usability_ensure(const char* home);
 char* ms_steam_ensure_launch_ready_json(const char*, int*);
@@ -41,7 +44,6 @@ char* ms_steam_mac_install_json(int*);
 char* ms_steam_mac_stop_json(int*);
 char* ms_steam_install_json(const char*, int*);
 char* ms_steam_install_game_json(const char*, const char*, size_t, int*);
-char* ms_steam_uninstall_game_json(const char*, const char*, size_t, int*);
 char* ms_steam_launch_game_json(const char*, const char*, size_t, int*);
 char* ms_steam_save_executable_json(const char*, const char*, size_t, int*);
 char* ms_steam_launch_auto_json(const char*, const char*, size_t, int*);
@@ -82,11 +84,6 @@ bool ms_steam_ensure_game_audio_fix(const char*, unsigned);
 char* ms_steam_cpu_topology_shim(const char* home);
 /* Create the default manifest for a Steam app when a route is saved before launch. */
 bool ms_steam_ensure_bottle_manifest(const char*, unsigned, const char*);
-/* Canonical MTSP recipe/prepare/doctor inspection.  mode: 0 prepare, 1 recipe, 2 doctor. */
-char* ms_steam_mtsp_inspect_json(const char*, const unsigned char*, size_t, int*, int);
-char* ms_steam_launch_offline_json(const char*, const char*, size_t, int*);
 char* ms_steam_mac_launch_game_json(const char*, const char*, size_t, int*);
-char* ms_steam_view_game_json(const char*, const char*, size_t, int*);
 char* ms_steam_stop_targets_json(const char*, int*);
-char* ms_steam_misc_json(const char*, const unsigned char*, size_t, int*);
 #endif

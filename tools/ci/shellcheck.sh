@@ -16,7 +16,6 @@ done < <(
   cd "$ROOT_DIR"
   find . \
     -path './.git' -prune -o \
-    -path './app/node_modules' -prune -o \
     -path './vendor' -prune -o \
     -type f -name '*.sh' -print0
 )

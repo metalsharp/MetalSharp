@@ -460,8 +460,6 @@ int main(int argc, char** argv) {
     assert(setenv(MS_LIBRARY_VOLUMES_ROOT_ENV, at("volumes"), 1) == 0);
     snprintf(home, sizeof(home), "%s", at("ms-home"));
     assert(!strcmp(ms_library_volumes_root(), at("volumes")));
-    assert(!strcmp(ms_library_folder_name("battlenet"), "MetalSharp Battle.net Games") &&
-           !ms_library_folder_name("steam"));
     test_eligibility();
     test_volumes();
     test_set_and_get(home);

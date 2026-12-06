@@ -757,9 +757,12 @@ static bool spawn_gogdl_launch(const char* home, const char* product_id, const c
     const char* launch_route = engine && *engine ? engine : "auto";
     snprintf(launch_key, sizeof(launch_key), "gog:%s", product_id);
     unsigned launch_id = ms_launch_log_program_id(launch_key);
+    /* named after the game's folder, as gogdl installed it */
+    const char* launch_title = folder ? strrchr(folder, '/') : NULL;
+    launch_title = launch_title && launch_title[1] ? launch_title + 1 : folder;
     if (!ms_log_stamp(launch_stamp, sizeof(launch_stamp)) ||
-        !ms_launch_log_begin_program(home, launch_id, NULL, launch_route, ms_wine_is_fex() ? "fex" : "regular", prefix,
-                                     NULL, launch_log, sizeof(launch_log)))
+        !ms_launch_log_begin_titled(home, launch_id, launch_title, NULL, launch_route,
+                                    ms_wine_is_fex() ? "fex" : "regular", prefix, NULL, launch_log, sizeof(launch_log)))
         launch_log[0] = '\0';
     pid = fork();
     if (pid < 0) {

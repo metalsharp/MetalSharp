@@ -1,4 +1,4 @@
-//! Sharp Library installer tooling ported from `SharpView.vue`: app bottles and
+//! Sharp Library installer tooling: app bottles and
 //! the D3DMetal launch path, Launch Doctor and recent diagnostics, inline app /
 //! GameJolt renames, and cover framing.
 use super::*;
@@ -29,30 +29,30 @@ pub(super) struct NameEdit {
 /// `bottleBadgeLabel`.
 pub(super) fn bottle_badge_label(bottle: &Value) -> &'static str {
     match s(bottle, "health") {
-        "ready" => "Installed",
-        "needs_repair" => "Bottle needs repair",
-        "partial" => "Partial install",
-        _ => "Not installed",
+        "ready" => t!("Installed"),
+        "needs_repair" => t!("Bottle needs repair"),
+        "partial" => t!("Partial install"),
+        _ => t!("Not installed"),
     }
 }
 
-/// `doctorActionLabel`.
+/// `doctorActionLabel`. The English label, which `run_doctor_action` matches; shown with `i18n::text`.
 pub(super) fn doctor_action_label(check: &Value, app: &Value) -> &'static str {
     let id = s(check, "id");
     if id == "runtime_assets" || id == "dll_sources" {
-        return "Install runtime";
+        return tn!("Install runtime");
     }
     if id == "exe_route" {
         return if s(app, "engine") == "auto" {
-            "Switch to Wine"
+            tn!("Switch to Wine")
         } else {
-            "Switch to Auto"
+            tn!("Switch to Auto")
         };
     }
     if s(check, "detail").to_lowercase().contains("steam") {
-        return "Restart Steam";
+        return tn!("Restart Steam");
     }
-    "Open logs"
+    tn!("Open Logs")
 }
 
 /// `sharpAppExeAbsolute`.
@@ -71,10 +71,7 @@ fn app_exe_absolute(app: &Value) -> String {
 /// `d3dmetalActionRoute`.
 fn d3dmetal_action_route(id: &str) -> &'static str {
     match id {
-        "install_homebrew_gptk" => "/d3dmetal/bottles/install-homebrew-gptk",
-        "install_rosetta" => "/d3dmetal/bottles/install-rosetta",
         "repair_gptk_payload" => "/d3dmetal/bottles/repair-gptk-payload",
-        "install_x64_redist" => "/d3dmetal/bottles/install-x64-redist",
         "seed_prefix" => "/d3dmetal/bottles/seed-prefix",
         _ => "/d3dmetal/bottles/play",
     }
@@ -96,7 +93,7 @@ fn install_assets(
     for source in sources {
         let file_name = source
             .file_name()
-            .ok_or_else(|| format!("{} has no file name", source.display()))?;
+            .ok_or_else(|| t!("{0} has no file name", source.display()))?;
         let destination = target.join(file_name);
         if destination == *source {
             continue;
@@ -256,11 +253,11 @@ impl SharpPreview {
                     toast::success(
                         cx,
                         if action_id == "play_d3dmetal" && crate::variant::is_fex() {
-                            format!("{} launch started", crate::variant::FEX_GPTK_LABEL)
+                            t!("{0} launch started", crate::variant::FEX_GPTK_LABEL)
                         } else if action_id == "play_d3dmetal" {
-                            "D3DMetal launch started".to_owned()
+                            t!("D3DMetal launch started").to_owned()
                         } else {
-                            format!("{label}: complete")
+                            t!("{0}: complete", label)
                         },
                     );
                     let pid = r
@@ -276,7 +273,7 @@ impl SharpPreview {
                 } else {
                     toast::error(
                         cx,
-                        error_text(r.as_ref()).unwrap_or_else(|| format!("{label} failed")),
+                        error_text(r.as_ref()).unwrap_or_else(|| t!("{0} failed", label)),
                     );
                     this.load_d3dmetal_status(bottle, cx, move |this, cx| done(this, None, cx));
                 }
@@ -329,7 +326,7 @@ impl SharpPreview {
             .unwrap_or_else(|| {
                 json!({
                     "id": "play_d3dmetal",
-                    "label": "Play D3DMetal",
+                    "label": t!("Play D3DMetal"),
                     "enabled": play_ready,
                     "state": if play_ready { "seeded" } else { "missing" },
                     "detail": "Launch game exe directly through GPTK Wine",
@@ -338,15 +335,17 @@ impl SharpPreview {
         // On FEX this is Apple's Game Porting Toolkit through Rosetta, not the build's own Wine.
         let fex = crate::variant::is_fex();
         if fex {
-            action["label"] = json!(crate::variant::FEX_GPTK_PLAY_LABEL);
+            action["label"] = json!(crate::i18n::text(crate::variant::FEX_GPTK_PLAY_LABEL));
         }
         if !play_ready || !b(&action, "enabled") {
             toast::error(
                 cx,
                 if fex {
-                    "GPTK (Rosetta) bottle is not ready; install Rosetta, seed VC runtime DLLs and seed prefix first"
+                    t!(
+                        "GPTK (Rosetta) bottle is not ready; install Rosetta, seed VC runtime DLLs and seed prefix first"
+                    )
                 } else {
-                    "D3DMetal bottle is not ready; seed VC runtime DLLs and seed prefix first"
+                    t!("D3DMetal bottle is not ready; seed VC runtime DLLs and seed prefix first")
                 },
             );
             return;
@@ -372,7 +371,7 @@ impl SharpPreview {
                         toast::error(
                             cx,
                             error_text(r.as_ref())
-                                .unwrap_or_else(|| format!("Could not track {name} for Stop")),
+                                .unwrap_or_else(|| t!("Could not track {0} for Stop", name)),
                         );
                     }
                     cx.notify();
@@ -381,27 +380,34 @@ impl SharpPreview {
         });
     }
 
-    /// `openBottleLaunchLog`.
-    pub(super) fn open_bottle_launch_log(&mut self, path: String, cx: &mut Context<Self>) {
-        if path.is_empty() {
+    /// A Windows program's newest launch log (`logs/launches`, found as a problem report finds it: by the executable
+    /// the launch names), opened on the Mac.
+    pub(super) fn open_bottle_launch_log(&mut self, executable: String, cx: &mut Context<Self>) {
+        let Some(live) = crate::live::Live::get(cx) else {
             return;
-        }
-        live::call(
-            cx,
-            "POST",
-            "/diagnostics/open",
-            Some(json!({"path": path})),
-            live::DEFAULT_TIMEOUT,
-            |_, r, cx| {
-                if !r.as_ref().is_some_and(is_ok) {
-                    toast::error(
-                        cx,
-                        error_text(r.as_ref())
-                            .unwrap_or_else(|| "Failed to open launch log".into()),
-                    );
-                }
-            },
-        );
+        };
+        let home = live.home();
+        let facts = crate::problem_report::GameFacts {
+            executables: executable
+                .starts_with('/')
+                .then_some(executable)
+                .into_iter()
+                .collect(),
+            ..Default::default()
+        };
+        cx.spawn(async move |_, cx| {
+            let opened = cx
+                .background_executor()
+                .spawn(async move {
+                    crate::problem_report::newest_launch_log(&home, &facts)
+                        .is_some_and(|log| crate::host_actions::open_file(&log).is_ok())
+                })
+                .await;
+            if !opened {
+                let _ = cx.update(|cx| toast::error(cx, t!("Failed to open launch log")));
+            }
+        })
+        .detach();
     }
 
     /// `openAppBottleFolder`.
@@ -416,12 +422,12 @@ impl SharpPreview {
             .filter(|dir| dir.is_dir())
             .map(std::path::Path::to_path_buf)
         else {
-            toast::error(cx, format!("{name}'s folder was not found"));
+            toast::error(cx, t!("{0}'s folder was not found", name));
             return;
         };
         let assets = crate::live::Live::get(cx).map(|live| live.home().join("runtime"));
         cx.spawn(async move |this, cx| {
-            let mut dialog = rfd::AsyncFileDialog::new().set_title(format!("Add asset to {name}"));
+            let mut dialog = rfd::AsyncFileDialog::new().set_title(t!("Add asset to {0}", name));
             if let Some(assets) = assets.filter(|dir| dir.is_dir()) {
                 dialog = dialog.set_directory(assets);
             }
@@ -437,13 +443,13 @@ impl SharpPreview {
             let _ = this.update(cx, move |_, cx| match copied {
                 Ok((count, target)) => toast::success(
                     cx,
-                    format!(
-                        "Added {count} asset{} to {}",
-                        if count == 1 { "" } else { "s" },
-                        target.display()
-                    ),
+                    if count == 1 {
+                        t!("Added 1 asset to {0}", target.display())
+                    } else {
+                        t!("Added {0} assets to {1}", count, target.display())
+                    },
                 ),
-                Err(error) => toast::error(cx, format!("Could not add asset: {error}")),
+                Err(error) => toast::error(cx, t!("Could not add asset: {0}", error)),
             });
         })
         .detach();
@@ -492,7 +498,7 @@ impl SharpPreview {
                     }
                     None => toast::error(
                         cx,
-                        error_text(r.as_ref()).unwrap_or_else(|| "Launch Doctor failed".into()),
+                        error_text(r.as_ref()).unwrap_or_else(|| t!("Launch Doctor failed").into()),
                     ),
                 }
                 cx.notify();
@@ -594,12 +600,12 @@ impl SharpPreview {
                 live::DEFAULT_TIMEOUT,
                 |_, r, cx| {
                     if r.as_ref().is_some_and(is_ok) {
-                        toast::success(cx, "Runtime install started");
+                        toast::success(cx, t!("Runtime install started"));
                     } else {
                         toast::error(
                             cx,
                             error_text(r.as_ref())
-                                .unwrap_or_else(|| "Failed to start runtime install".into()),
+                                .unwrap_or_else(|| t!("Failed to start runtime install").into()),
                         );
                     }
                 },
@@ -619,12 +625,12 @@ impl SharpPreview {
                         live::STEAM_LAUNCH_TIMEOUT,
                         |_, r, cx| {
                             if r.as_ref().is_some_and(is_ok) {
-                                toast::success(cx, "Steam restart requested");
+                                toast::success(cx, t!("Steam restart requested"));
                             } else {
                                 toast::error(
                                     cx,
                                     error_text(r.as_ref())
-                                        .unwrap_or_else(|| "Failed to restart Steam".into()),
+                                        .unwrap_or_else(|| t!("Failed to restart Steam").into()),
                                 );
                             }
                         },
@@ -670,7 +676,7 @@ impl SharpPreview {
                 } else {
                     toast::error(
                         cx,
-                        error_text(r.as_ref()).unwrap_or_else(|| "Failed to set engine".into()),
+                        error_text(r.as_ref()).unwrap_or_else(|| t!("Failed to set engine").into()),
                     );
                 }
                 then(this, cx);
@@ -691,13 +697,13 @@ impl SharpPreview {
                 if r.as_ref().is_some_and(is_ok) {
                     toast::success(
                         cx,
-                        format!("All shader caches cleared before next {name} launch"),
+                        t!("All shader caches cleared before next {0} launch", name),
                     );
                 } else {
                     toast::error(
                         cx,
                         error_text(r.as_ref())
-                            .unwrap_or_else(|| "Failed to clear shader cache".into()),
+                            .unwrap_or_else(|| t!("Failed to clear shader cache").into()),
                     );
                 }
             },
@@ -754,7 +760,7 @@ impl SharpPreview {
         ]
         .join("\n");
         cx.write_to_clipboard(gpui::ClipboardItem::new_string(payload));
-        toast::success(cx, "Diagnostic bundle copied");
+        toast::success(cx, t!("Diagnostic bundle copied"));
     }
 
     // ───────────────────────────── renames ─────────────────────────────
@@ -784,7 +790,7 @@ impl SharpPreview {
             input
         });
         let handle = gpui::Focusable::focus_handle(input.read(cx), cx);
-        // GameJolt saves on blur (`@blur="saveGameJoltName(game)"`).
+        // A Game Jolt name saves when its field loses focus.
         let blur = gamejolt.then(|| {
             let id = id.clone();
             cx.on_blur(&handle, window, move |this, _, cx| {
@@ -838,7 +844,7 @@ impl SharpPreview {
         }
         let name = self.name_draft(cx);
         if name.is_empty() {
-            toast::error(cx, "Application name cannot be empty");
+            toast::error(cx, t!("Application name cannot be empty"));
             return;
         }
         let current = self
@@ -871,12 +877,12 @@ impl SharpPreview {
                     if live.name_edit.as_ref().is_some_and(|edit| edit.id == id) {
                         live.name_edit = None;
                     }
-                    toast::success(cx, "Application name updated");
+                    toast::success(cx, t!("Application name updated"));
                 } else {
                     toast::error(
                         cx,
                         error_text(r.as_ref())
-                            .unwrap_or_else(|| "Failed to save application name".into()),
+                            .unwrap_or_else(|| t!("Failed to save application name").into()),
                     );
                 }
                 cx.notify();
@@ -926,7 +932,7 @@ impl SharpPreview {
                     None => toast::error(
                         cx,
                         error_text(r.as_ref())
-                            .unwrap_or_else(|| "Could not save GameJolt name".into()),
+                            .unwrap_or_else(|| t!("Could not save Game Jolt name").into()),
                     ),
                 }
                 cx.notify();
@@ -985,7 +991,7 @@ impl SharpPreview {
                     toast::error(
                         cx,
                         error_text(r.as_ref())
-                            .unwrap_or_else(|| "Failed to save cover position".into()),
+                            .unwrap_or_else(|| t!("Failed to save cover position").into()),
                     );
                 }
             },
@@ -1032,8 +1038,6 @@ impl SharpPreview {
             && self.state.source == SharpSource::GameJolt
             && live.confirm.is_none()
             && live.engine_menu.is_none()
-            && !self.state.picker
-            && !self.state.launch_settings_open
             && self.state.dialog.is_none()
     }
 }

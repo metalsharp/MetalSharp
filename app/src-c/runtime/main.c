@@ -1,6 +1,7 @@
 #include "metalsharp_backend/backend.h"
 #include "metalsharp_backend/local_socket.h"
 #include "metalsharp_backend/logs.h"
+#include "metalsharp_backend/mono_leftovers.h"
 #include "metalsharp_backend/process.h"
 #include "metalsharp_backend/rosetta.h"
 #include "metalsharp_backend/setup.h"
@@ -128,6 +129,8 @@ int main(void) {
             fprintf(stderr, "warning: could not link SDL2 into the MetalSharp Wine runtime for controllers\n");
     }
     ms_setup_remove_console_emulators_async(context.metalsharp_home);
+    /* what the Mono/FNA route of earlier versions left in the home */
+    ms_mono_leftovers_remove_home_async(context.metalsharp_home);
     fprintf(stderr, "metalsharp-backend listening on %s\n", socket_path);
     fprintf(stderr, "MetalSharp v%s backend started on %s\n", context.version, socket_path);
     {

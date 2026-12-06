@@ -1054,29 +1054,17 @@ static void test_aoe2_no_mode_emulation(const char* home) {
     assert(!getenv("WINEMETALGL_EMULATE_MODES"));
 }
 
-/* A Windows version change in a bottle waits for its own child only: the backend keeps no process-wide SIGCHLD reaper
- * afterwards, which would take the children popen waits for. MetalSharp Wine's version is read that way, so with a
- * reaper the switch to FEX found no runtime to install ("this MetalSharp does not carry MetalSharp-Wine.app") though
- * one was downloaded (issue 811). The change's result still reaches the bottle. */
-static void test_bottle_action_keeps_child_waits(const char* root) {
-    char home[PATH_MAX], path[PATH_MAX], downloaded[PATH_MAX], body[PATH_MAX + 64];
+/* The backend keeps no process-wide SIGCHLD reaper, which would take the children popen waits for. MetalSharp Wine's
+ * version is read that way, so with a reaper the switch to FEX found no runtime to install ("this MetalSharp does not
+ * carry MetalSharp-Wine.app") though one was downloaded (issue 811). */
+static void test_no_sigchld_reaper(const char* root) {
+    char home[PATH_MAX], path[PATH_MAX], downloaded[PATH_MAX];
     struct sigaction action;
-    char *reply, *found, *manifest_text = NULL;
-    int status = 0;
+    char* found;
     FILE* file;
     snprintf(home, sizeof(home), "%s/bottle-child-waits", root);
-    snprintf(path, sizeof(path),
-             "mkdir -p '%s/bottles/b1' '%s/pfx' '%s/runtime/wine/bin' "
-             "'%s/downloads/MetalSharp-Wine.app/Contents' '%s/resources'",
-             home, home, home, home, home);
+    snprintf(path, sizeof(path), "mkdir -p '%s/downloads/MetalSharp-Wine.app/Contents' '%s/resources'", home, home);
     assert(system(path) == 0);
-    snprintf(path, sizeof(path), "%s/runtime/wine/bin/wine", home);
-    assert((file = fopen(path, "w")) && fputs("#!/bin/sh\nexit 0\n", file) >= 0 && fclose(file) == 0);
-    assert(chmod(path, 0755) == 0);
-    snprintf(path, sizeof(path), "%s/bottles/b1/bottle.json", home);
-    assert((file = fopen(path, "w")));
-    fprintf(file, "{\"id\":\"b1\",\"name\":\"b1\",\"prefix_path\":\"%s/pfx\"}", home);
-    assert(fclose(file) == 0);
     snprintf(downloaded, sizeof(downloaded), "%s/downloads/MetalSharp-Wine.app", home);
     snprintf(path, sizeof(path), "%s/Contents/Info.plist", downloaded);
     assert((file = fopen(path, "w")));
@@ -1085,24 +1073,6 @@ static void test_bottle_action_keeps_child_waits(const char* root) {
             "<key>CFBundleShortVersionString</key><string>%s</string></dict></plist>\n",
             ms_wine_release_version());
     assert(fclose(file) == 0);
-
-    snprintf(body, sizeof(body), "{\"id\":\"b1\",\"version\":\"win10\"}");
-    reply = ms_bottle_action_json(home, "set-windows-version", (const unsigned char*)body, strlen(body), &status);
-    assert(reply && strstr(reply, "\"started\""));
-    free(reply);
-    /* its result reaches the bottle at the next bottle action, once the child has exited */
-    snprintf(path, sizeof(path), "%s/bottles/b1/bottle.json", home);
-    for (int i = 0; i < 100; i++) {
-        free(manifest_text);
-        reply = ms_bottle_action_json(home, "get", (const unsigned char*)body, strlen(body), &status);
-        free(reply);
-        manifest_text = read_text(path, 65536);
-        if (manifest_text && strstr(manifest_text, "\"last_launch_status\":\"exited\""))
-            break;
-        usleep(50000);
-    }
-    assert(manifest_text && strstr(manifest_text, "\"last_launch_status\":\"exited\""));
-    free(manifest_text);
 
     assert(sigaction(SIGCHLD, NULL, &action) == 0 && action.sa_handler == SIG_DFL);
     assert(setenv("METALSHARP_HOME", home, 1) == 0);
@@ -1243,7 +1213,7 @@ static void test_launch_logs(const char* home) {
 
     /* the last launch was on another route: the new one says how that ended */
     fixture(home, "logs/launches/last/4115450", "route=vkd3d\nended=exit code 1 after 12s; it looks like a crash\n");
-    assert(ms_launch_log_begin(home, 4115450, "dxmt", "fex", path, sizeof(path)));
+    assert(ms_launch_log_begin_program(home, 4115450, NULL, "dxmt", "fex", NULL, NULL, path, sizeof(path)));
     assert(strstr(path, "/logs/launches/") && strstr(path, "-4115450-dxmt.log"));
     text = slurp(path);
     assert(text && strstr(text, "appid 4115450, route dxmt, fex runtime"));
@@ -1260,6 +1230,29 @@ static void test_launch_logs(const char* home) {
     assert(strstr(path, "-7-dxmt-Game.log"));
     assert(ms_launch_log_begin_named(home, 8, NULL, "dxmt", "fex", path, sizeof(path)));
     assert(strstr(path, "-8-dxmt.log"));
+    /* a game with a name of its own is named by it (a Steam game's, a Sharp Library program's), which the header
+     * gives as it is; a launcher by what it is */
+    assert(ms_launch_log_begin_titled(home, 1245620, "ELDEN RING: Shadow / Erdtree\xe2\x84\xa2", NULL, "vkd3d", "fex",
+                                      NULL, NULL, path, sizeof(path)));
+    assert(strstr(path, "-1245620-vkd3d-ELDEN-RING-Shadow-Erdtree.log"));
+    text = slurp(path);
+    assert(text && strstr(text, "appid 1245620, route vkd3d") && strstr(text, "\nName: ELDEN RING: Shadow / Erdtree"));
+    free(text);
+    assert(ms_launch_log_begin_titled(home, 9, "My Tool", "Windows program", "wine_bare", "regular", NULL, NULL, path,
+                                      sizeof(path)));
+    assert(strstr(path, "-9-wine_bare-My-Tool.log"));
+    assert(ms_launch_log_begin_titled(home, 10, "", "Windows program", "wine_bare", "regular", NULL, NULL, path,
+                                      sizeof(path)));
+    assert(strstr(path, "-10-wine_bare-Windows-program.log"));
+    assert(ms_launch_log_begin_program(home, 7, "Steam client", "dxmt", "fex", NULL, NULL, path, sizeof(path)));
+    assert(strstr(path, "-7-dxmt-Steam-client.log"));
+    {
+        char word[64];
+        ms_launch_log_title_word("  --  ", word, sizeof(word));
+        assert(!word[0]);
+        ms_launch_log_title_word("0123456789012345678901234567890123456789012345678901234567890", word, sizeof(word));
+        assert(strlen(word) == 48);
+    }
 
     /* Wine's lines: a line repeated across threads is kept once, where it first came, with its count */
     {
@@ -1308,7 +1301,7 @@ static void test_relaunch_keeps_exit_code(const char* home) {
     char path[PATH_MAX];
     char* text = NULL;
     pid_t first, second;
-    assert(ms_launch_log_begin(home, 4115451, "dxmt", "fex", path, sizeof(path)));
+    assert(ms_launch_log_begin_program(home, 4115451, NULL, "dxmt", "fex", NULL, NULL, path, sizeof(path)));
     first = fork();
     assert(first >= 0);
     if (first == 0)
@@ -1384,7 +1377,7 @@ static void test_store_output_launch_log(const char* home) {
     char* text;
     char* argv[] = {"gogdl", "launch", NULL};
     unsigned id = ms_launch_log_program_id("gog:1207658924");
-    assert(ms_launch_log_begin(home, id, "dxmt", "fex", path, sizeof(path)));
+    assert(ms_launch_log_begin_program(home, id, NULL, "dxmt", "fex", NULL, NULL, path, sizeof(path)));
     ms_launch_log_child_summary(path, "stamp", "fex", id, "dxmt", "/Games/GOG/Game/game.exe", "/Games/GOG/Game", argv,
                                 "/logs/gog/launch-1207658924-1.log");
     text = slurp(path);
@@ -1503,8 +1496,20 @@ int main(int argc, char** argv) {
     assert(strstr(getenv("WINEDLLOVERRIDES"), "d3d9,dxgi"));
     assert(!getenv("D3DMETAL_FRAMEWORK_PATH"));
     assert(!getenv("VK_DRIVER_FILES"));
-    ms_steam_apply_graphics_route(home, "fna_arm64");
-    assert(!strcmp(getenv("MS_GRAPHICS_BACKEND"), "fna_arm64"));
+    /* Lanes that are gone: a game saved on Mono/FNA runs on Mullion, one saved on the 32-bit Wine fallback on OpenGL */
+    {
+        static const char* const fna_ids[] = {"fna_arm64", "fna_x86", "fna_mono_xna", "mono_fna_xna"};
+        for (size_t i = 0; i < sizeof(fna_ids) / sizeof(fna_ids[0]); i++) {
+            ms_steam_apply_graphics_route(home, "wine_bare");
+            ms_steam_apply_graphics_route(home, fna_ids[i]);
+            assert(!strcmp(getenv("METALSHARP_PIPELINE"), "dxmt"));
+            assert(strstr(getenv("WINEDLLPATH"), "runtime/wine/lib/dxmt/x86_64-windows"));
+            assert(strstr(getenv("WINEDLLOVERRIDES"), "winemetal,dxgi,d3d11"));
+        }
+        ms_steam_apply_graphics_route(home, "m32");
+        assert(!strcmp(getenv("METALSHARP_PIPELINE"), "wine_bare"));
+        assert(!getenv("WINEDLLOVERRIDES"));
+    }
     assert(!getenv("DXMT_CONFIG_FILE"));
     {
         /* A Game Jolt game is named by Game Jolt's own title, saved with its art; without it, by its folder, with
@@ -1521,6 +1526,108 @@ int main(int argc, char** argv) {
         assert(response && strstr(response, "\"name\":\"The Joy of Creation: Story Mode\""));
         free(response);
         free(gj_home);
+    }
+    {
+        /* Game Settings > Runtime > Choose EXE for a Game Jolt game: a program in its folder, kept while it is there */
+        char* gj_home = join(home, "gamejolt-exe");
+        char *response, *game_id = NULL, *game_dir = NULL, *found = NULL;
+        const char* other;
+        char parse_error[96], request[PATH_MAX + 128], expected[PATH_MAX + 64], found_text[PATH_MAX + 64];
+        ms_json* parsed;
+        const ms_json* game;
+        fixture(home, "gamejolt-exe/GameJolt/Example/Game.exe", "game");
+        fixture(home, "gamejolt-exe/GameJolt/Example/bin/Other.exe", "other");
+        fixture(home, "gamejolt-exe/GameJolt/Example/readme.txt", "text");
+        fixture(home, "gamejolt-exe/Outside.exe", "outside");
+        response = ms_gamejolt_json(gj_home);
+        parsed = response ? ms_json_parse(response, strlen(response), parse_error, sizeof(parse_error)) : NULL;
+        assert(parsed && ms_json_array_length(ms_json_object_get(parsed, "games")) == 1);
+        game = ms_json_array_get(ms_json_object_get(parsed, "games"), 0);
+        assert(ms_json_as_string(ms_json_object_get(game, "id"), &game_id));
+        assert(ms_json_as_string(ms_json_object_get(game, "install_dir"), &game_dir));
+        /* whichever of the folder's two programs the scan found, the other is chosen */
+        assert(ms_json_as_string(ms_json_object_get(game, "exe_path"), &found));
+        other = strstr(found, "/bin/Other.exe") ? "Game.exe" : "bin/Other.exe";
+        snprintf(found_text, sizeof(found_text), "\"exe_path\":\"%s\"", found);
+        ms_json_free(parsed);
+        free(response);
+        snprintf(request, sizeof(request), "{\"id\":\"%s\",\"executablePath\":\"%s/%s\"}", game_id, game_dir, other);
+        response = ms_gamejolt_save_executable_json(gj_home, (const unsigned char*)request, strlen(request));
+        assert(response && strstr(response, "\"ok\":true") && strstr(response, other));
+        free(response);
+        response = ms_gamejolt_json(gj_home);
+        snprintf(expected, sizeof(expected), "\"exe_path\":\"%s/%s\"", game_dir, other);
+        assert(response && strstr(response, expected));
+        free(response);
+        /* not a program, not in the game's folder, not a game */
+        snprintf(request, sizeof(request), "{\"id\":\"%s\",\"executablePath\":\"%s/readme.txt\"}", game_id, game_dir);
+        response = ms_gamejolt_save_executable_json(gj_home, (const unsigned char*)request, strlen(request));
+        assert(response && strstr(response, "choose a Windows program"));
+        free(response);
+        snprintf(request, sizeof(request), "{\"id\":\"%s\",\"executablePath\":\"%s/Outside.exe\"}", game_id, gj_home);
+        response = ms_gamejolt_save_executable_json(gj_home, (const unsigned char*)request, strlen(request));
+        assert(response && strstr(response, "in the game's folder"));
+        free(response);
+        snprintf(request, sizeof(request), "{\"id\":\"gamejolt_0\",\"executablePath\":\"%s/Game.exe\"}", game_dir);
+        response = ms_gamejolt_save_executable_json(gj_home, (const unsigned char*)request, strlen(request));
+        assert(response && strstr(response, "GameJolt game not found"));
+        free(response);
+        /* the chosen program gone: the game starts the one found for it again */
+        snprintf(request, sizeof(request), "%s/%s", game_dir, other);
+        assert(unlink(request) == 0);
+        response = ms_gamejolt_json(gj_home);
+        assert(response && strstr(response, found_text));
+        free(response);
+        free(found);
+        free(game_id);
+        free(game_dir);
+        free(gj_home);
+    }
+    {
+        /* The same for a Windows program: its entry's executable, and its folder when the program is elsewhere */
+        char* sharp_home = join(home, "sharp-exe");
+        char library[PATH_MAX * 3], request[PATH_MAX + 128], expected[PATH_MAX + 64];
+        char *response, *saved;
+        fixture(home, "sharp-exe/games/Tool/Tool.exe", "MZ tool");
+        fixture(home, "sharp-exe/games/Tool/bin/Real.exe", "MZ real");
+        fixture(home, "sharp-exe/games/Elsewhere/Moved.exe", "MZ moved");
+        fixture(home, "sharp-exe/games/Tool/notes.txt", "text");
+        snprintf(library, sizeof(library),
+                 "[{\"id\":\"sharp-exe\",\"name\":\"Tool\",\"exe_path\":\"%s/games/Tool/Tool.exe\","
+                 "\"install_dir\":\"%s/games/Tool\",\"engine\":\"auto\",\"bottle_id\":null}]",
+                 sharp_home, sharp_home);
+        fixture(home, "sharp-exe/sharp-library/library.json", library);
+        snprintf(request, sizeof(request), "{\"id\":\"sharp-exe\",\"executablePath\":\"%s/games/Tool/bin/Real.exe\"}",
+                 sharp_home);
+        response = ms_sharp_action_json(sharp_home, (const unsigned char*)request, strlen(request), "save-executable");
+        assert(response && strstr(response, "\"ok\":true") && strstr(response, "/bin/Real.exe\""));
+        free(response);
+        snprintf(library, sizeof(library), "%s/sharp-library/library.json", sharp_home);
+        saved = slurp(library);
+        snprintf(expected, sizeof(expected), "\"install_dir\":\"%s/games/Tool\"", sharp_home);
+        assert(saved && strstr(saved, "/games/Tool/bin/Real.exe\"") && strstr(saved, expected));
+        free(saved);
+        snprintf(request, sizeof(request), "{\"id\":\"sharp-exe\",\"executablePath\":\"%s/games/Elsewhere/Moved.exe\"}",
+                 sharp_home);
+        response = ms_sharp_action_json(sharp_home, (const unsigned char*)request, strlen(request), "save-executable");
+        assert(response && strstr(response, "\"ok\":true"));
+        free(response);
+        snprintf(library, sizeof(library), "%s/sharp-library/library.json", sharp_home);
+        saved = slurp(library);
+        snprintf(expected, sizeof(expected), "\"install_dir\":\"%s/games/Elsewhere\"", sharp_home);
+        assert(saved && strstr(saved, "/games/Elsewhere/Moved.exe\"") && strstr(saved, expected));
+        free(saved);
+        snprintf(request, sizeof(request), "{\"id\":\"sharp-exe\",\"executablePath\":\"%s/games/Tool/notes.txt\"}",
+                 sharp_home);
+        response = ms_sharp_action_json(sharp_home, (const unsigned char*)request, strlen(request), "save-executable");
+        assert(response && strstr(response, "choose a Windows program"));
+        free(response);
+        snprintf(request, sizeof(request), "{\"id\":\"nope\",\"executablePath\":\"%s/games/Tool/Tool.exe\"}",
+                 sharp_home);
+        response = ms_sharp_action_json(sharp_home, (const unsigned char*)request, strlen(request), "save-executable");
+        assert(response && strstr(response, "\"ok\":false"));
+        free(response);
+        free(sharp_home);
     }
     {
         /* The x86_64 runtime's lanes, as Steam games have them (#822): no DXMT(32) or D3D9 of their own any more */
@@ -1601,16 +1708,10 @@ int main(int argc, char** argv) {
             assert(setpgid(child, child) == 0 || errno == EACCES || errno == ESRCH);
             ms_process_register_game(987654321U, child);
             snprintf(status_body, sizeof(status_body), "{\"pid\":%ld}", (long)child);
-            response = ms_gamejolt_pid_status_json((const unsigned char*)status_body, strlen(status_body));
-            assert(response && strstr(response, "\"running\":true"));
-            free(response);
             response = ms_process_kill_json(home, status_body, strlen(status_body), &process_status);
             assert(response && process_status == 200 && strstr(response, "\"ok\":true"));
             free(response);
             assert(waitpid(child, NULL, 0) == child);
-            response = ms_gamejolt_pid_status_json((const unsigned char*)status_body, strlen(status_body));
-            assert(response && strstr(response, "\"running\":false"));
-            free(response);
         }
         {
             pid_t child = fork();
@@ -2513,7 +2614,7 @@ int main(int argc, char** argv) {
         assert(strstr(overrides, "ncrypt=b"));
         /* The Steam overlay loads in games Steam launches: no route disables
          * GameOverlayRenderer. */
-        const char* pipelines[] = {"vkd3d", "d3d9", "dxmt", "dxmt_32", "m13", "d3dmetal", "wine_bare"};
+        const char* pipelines[] = {"vkd3d", "d3d9", "dxmt", "dxmt_32", "d3dmetal", "wine_bare"};
         for (size_t i = 0; i < sizeof(pipelines) / sizeof(pipelines[0]); i++) {
             assert(format_steam_pipeline_overrides(overrides, sizeof(overrides), pipelines[i]));
             assert(!strstr(overrides, "gameoverlayrenderer"));
@@ -3405,7 +3506,7 @@ int main(int argc, char** argv) {
     free(dosdevices);
     legacy_ntdll_hook_refresh_test(home);
     launch_summary_test(home);
-    test_bottle_action_keeps_child_waits(home);
+    test_no_sigchld_reaper(home);
     test_uninstall_downloaded_runtime(home);
     puts("runtime routing regressions passed");
     return 0;

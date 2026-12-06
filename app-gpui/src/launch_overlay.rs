@@ -1,4 +1,4 @@
-//! Electron `showLaunchOverlay` (main/index.ts): a click-through "Now Playing"
+//! The launch overlay: a click-through "Now Playing"
 //! pill at the right edge of the primary display, shown 5 s after a launch and
 //! removed after 9.1 s.
 use gpui::{
@@ -34,6 +34,10 @@ impl Render for LaunchOverlayPill {
                 .justify_center()
                 .child(label)
         };
+        // One sentence: `{0}` is where the keys are drawn.
+        let hint = t!("Press {0} To Quit Playing Anytime");
+        let (before, after) = hint.split_once("{0}").unwrap_or((hint, ""));
+        let (before, after) = (before.trim(), after.trim());
         div().size_full().pl(px(14.0)).py(px(10.0)).child(
             div()
                 .size_full()
@@ -51,7 +55,7 @@ impl Render for LaunchOverlayPill {
                         .text_size(px(10.0))
                         .font_weight(FontWeight::BOLD)
                         .text_color(rgba(0xaeb3b2e6))
-                        .child("NOW PLAYING"),
+                        .child(t!("NOW PLAYING")),
                 )
                 .child(
                     div()
@@ -71,13 +75,13 @@ impl Render for LaunchOverlayPill {
                         .gap(px(7.0))
                         .text_size(px(13.0))
                         .text_color(rgb(0xe8e2d4))
-                        .child("Press")
+                        .when(!before.is_empty(), |hint| hint.child(before))
                         .child(kbd("⌘"))
                         .child("+")
                         .child(kbd("⌥"))
                         .child("+")
                         .child(kbd("Q"))
-                        .child("To Quit Playing Anytime"),
+                        .when(!after.is_empty(), |hint| hint.child(after)),
                 ),
         )
     }

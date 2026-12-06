@@ -29,12 +29,10 @@
 
 typedef struct {
     const char* id;
-    const char* label;
 } uninstall_launcher;
 
 static const uninstall_launcher LAUNCHERS[] = {
-    {"ubisoft", "Ubisoft Connect"}, {"battlenet", "Battle.net"}, {"rockstar", "the Rockstar Games Launcher"},
-    {"gog", "GOG"},                 {"epic", "Epic Games"},     {"steam", "Wine Steam"},
+    {"ubisoft"}, {"battlenet"}, {"rockstar"}, {"gog"}, {"epic"}, {"steam"},
 };
 
 /* Wine Steam's folder in prefix-steam; its games (steamapps) and saves (userdata) stay. */

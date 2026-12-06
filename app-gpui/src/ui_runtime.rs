@@ -77,7 +77,7 @@ impl MetalSharpApp {
             live::DEFAULT_TIMEOUT,
             move |this, state, cx| {
                 let Some(state) = state.filter(|s| is_ok(s)) else {
-                    toast::error(cx, "Could not read the Wine runtimes");
+                    toast::error(cx, t!("Could not read the Wine runtimes"));
                     return;
                 };
                 let entry = state.get(target);
@@ -144,7 +144,7 @@ impl MetalSharpApp {
                 if !started.as_ref().is_some_and(is_ok) {
                     this.runtime_switch_failed(
                         error_text(started.as_ref())
-                            .unwrap_or_else(|| "Could not start the download".into()),
+                            .unwrap_or_else(|| t!("Could not start the download").into()),
                         cx,
                     );
                     return;
@@ -163,7 +163,7 @@ impl MetalSharpApp {
             live::DEFAULT_TIMEOUT,
             |this, progress, cx| {
                 let Some(progress) = progress else {
-                    this.runtime_switch_failed("The download stopped".into(), cx);
+                    this.runtime_switch_failed(t!("The download stopped").into(), cx);
                     return;
                 };
                 let number = |key: &str| progress.get(key).and_then(Value::as_u64).unwrap_or(0);
@@ -180,7 +180,7 @@ impl MetalSharpApp {
                         let error = progress
                             .get("error")
                             .and_then(Value::as_str)
-                            .unwrap_or("The download failed");
+                            .unwrap_or(t!("The download failed"));
                         this.runtime_switch_failed(error.to_owned(), cx);
                     }
                     return;
@@ -219,7 +219,7 @@ impl MetalSharpApp {
                 if !reply.as_ref().is_some_and(is_ok) {
                     this.runtime_switch_failed(
                         error_text(reply.as_ref())
-                            .unwrap_or_else(|| "Could not switch the Wine runtime".into()),
+                            .unwrap_or_else(|| t!("Could not switch the Wine runtime").into()),
                         cx,
                     );
                     return;
@@ -239,7 +239,7 @@ impl MetalSharpApp {
                         this.runtime_switch = None;
                         match started {
                             Ok(()) if installed => {
-                                toast::success(cx, format!("Now on {}", runtime_long_name(target)));
+                                toast::success(cx, t!("Now on {0}", runtime_long_name(target)));
                                 this.after_backend_started(cx);
                                 this.repair_vcrun(cx);
                             }
@@ -274,8 +274,9 @@ impl MetalSharpApp {
                 if !reply.as_ref().is_some_and(is_ok) {
                     toast::error(
                         cx,
-                        error_text(reply.as_ref())
-                            .unwrap_or_else(|| "Could not set up the VC++ 2022 runtime".into()),
+                        error_text(reply.as_ref()).unwrap_or_else(|| {
+                            t!("Could not set up the VC++ 2015–2022 runtime").into()
+                        }),
                     );
                 }
             },
@@ -357,46 +358,49 @@ impl MetalSharpApp {
         let name = runtime_long_name(switch.target);
         let (title, body, confirm) = if switch.installed && switch.outdated {
             (
-                format!("Update and switch to {name}?"),
-                format!(
-                    "The {name} you have is from an earlier MetalSharp. MetalSharp downloads this version's (about 1.5 GB) and switches to it. Steam and any running games close first; your Steam login, games, saves and prefixes carry over."
+                t!("Update and switch to {0}?", name),
+                t!(
+                    "The {0} you have is from an earlier MetalSharp. MetalSharp downloads this version's (about 1.5 GB) and switches to it. Steam and any running games close first; your Steam login, games, saves and prefixes carry over.",
+                    name
                 ),
-                "Update and switch",
+                t!("Update and switch"),
             )
         } else if switch.installed {
             (
-                format!("Switch to {name}?"),
-                "Steam and any running games close first. Your Steam login, games, saves and prefixes carry over; the first start of each prefix after a switch takes a few seconds longer while Wine updates it.".to_owned(),
-                "Switch",
+                t!("Switch to {0}?", name),
+                t!("Steam and any running games close first. Your Steam login, games, saves and prefixes carry over; the first start of each prefix after a switch takes a few seconds longer while Wine updates it.").to_owned(),
+                t!("Switch"),
             )
         } else if switch.source {
             (
-                format!("Set up {name}?"),
-                format!(
-                    "{name} isn't set up yet. MetalSharp sets it up next to the one you have, so you can switch between them here. Your Steam login, games and prefixes carry over."
+                t!("Set up {0}?", name),
+                t!(
+                    "{0} isn't set up yet. MetalSharp sets it up next to the one you have, so you can switch between them here. Your Steam login, games and prefixes carry over.",
+                    name
                 ),
-                "Set up",
+                t!("Set up"),
             )
         } else {
             (
-                format!("Download and set up {name}?"),
-                format!(
-                    "{name} isn't installed. MetalSharp downloads it (about 1.5 GB) and sets it up next to the one you have, so you can switch between them here. Your Steam login, games and prefixes carry over."
+                t!("Download and set up {0}?", name),
+                t!(
+                    "{0} isn't installed. MetalSharp downloads it (about 1.5 GB) and sets it up next to the one you have, so you can switch between them here. Your Steam login, games and prefixes carry over.",
+                    name
                 ),
-                "Download and set up",
+                t!("Download and set up"),
             )
         };
         let status = match switch.stage {
-            RuntimeStage::Downloading if switch.total > 0 => Some(format!(
-                "Downloading… {:.1} of {:.1} GB",
-                switch.received as f64 / 1e9,
-                switch.total as f64 / 1e9
+            RuntimeStage::Downloading if switch.total > 0 => Some(t!(
+                "Downloading… {0} of {1} GB",
+                format!("{:.1}", switch.received as f64 / 1e9),
+                format!("{:.1}", switch.total as f64 / 1e9)
             )),
-            RuntimeStage::Downloading => Some(format!(
-                "Downloading… {:.1} GB",
-                switch.received as f64 / 1e9
+            RuntimeStage::Downloading => Some(t!(
+                "Downloading… {0} GB",
+                format!("{:.1}", switch.received as f64 / 1e9)
             )),
-            RuntimeStage::Switching => Some("Switching…".to_owned()),
+            RuntimeStage::Switching => Some(t!("Switching…").to_owned()),
             RuntimeStage::Confirm => None,
         };
         let busy = switch.stage != RuntimeStage::Confirm;
@@ -426,7 +430,7 @@ impl MetalSharpApp {
         if !busy {
             actions = actions
                 .child(
-                    button("runtime-switch-cancel", "Cancel", false).on_click(cx.listener(
+                    button("runtime-switch-cancel", t!("Cancel"), false).on_click(cx.listener(
                         |this, _, _, cx| {
                             this.runtime_switch = None;
                             cx.notify();

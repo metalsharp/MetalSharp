@@ -32,7 +32,7 @@ pub(super) fn folder_name(page: LibraryPage) -> String {
     match page {
         // the page is "Epic Games" already, and the backend's folder is "MetalSharp Epic Games"
         LibraryPage::EpicLauncher => "MetalSharp Epic Games".to_owned(),
-        _ => format!("MetalSharp {} Games", page.label()),
+        _ => format!("MetalSharp {} Games", page.english_label()),
     }
 }
 
@@ -40,31 +40,29 @@ pub(super) fn folder_name(page: LibraryPage) -> String {
 /// install games themselves, so the folder appears to them as a drive.
 fn drive_description(page: LibraryPage) -> String {
     let folder = folder_name(page);
-    let drive = match page {
-        LibraryPage::Ubisoft => Some(("Ubisoft Connect", "Y:")),
-        LibraryPage::BattleNet => Some(("Battle.net", "Y:")),
-        LibraryPage::Rockstar => Some(("the Rockstar Games Launcher", "R:")),
-        _ => None,
-    };
-    if page == LibraryPage::EpicLauncher {
+    match page {
         // the backend makes Y: the launcher's default install folder
-        return format!(
-            "MetalSharp creates a \"{folder}\" folder on the drive you pick. In the Epic Games Launcher it is drive Y:, where it installs games by default."
-        );
-    }
-    if page == LibraryPage::BattleNet {
+        LibraryPage::EpicLauncher => t!(
+            "MetalSharp creates a \"{0}\" folder on the drive you pick. In the Epic Games Launcher it is drive Y:, where it installs games by default.",
+            folder
+        ),
         // Battle.net's own app misbehaves when run from an external drive under
         // Wine; only its games go on the chosen drive.
-        return format!(
-            "MetalSharp creates a \"{folder}\" folder on the drive you pick. Keep the Battle.net app in its default C: folder when the installer asks, then install games to drive Y: inside Battle.net."
-        );
-    }
-    match drive {
-        Some((launcher, letter)) => format!(
-            "MetalSharp creates a \"{folder}\" folder on the drive you pick. In {launcher} it is drive {letter}: choose it when installing a game."
+        LibraryPage::BattleNet => t!(
+            "MetalSharp creates a \"{0}\" folder on the drive you pick. Keep the Battle.net app in its default C: folder when the installer asks, then install games to drive Y: inside Battle.net.",
+            folder
         ),
-        None => format!(
-            "MetalSharp creates a \"{folder}\" folder on the drive you pick, installs games there and launches them from it."
+        LibraryPage::Ubisoft => t!(
+            "MetalSharp creates a \"{0}\" folder on the drive you pick. In Ubisoft Connect it is drive Y: choose it when installing a game.",
+            folder
+        ),
+        LibraryPage::Rockstar => t!(
+            "MetalSharp creates a \"{0}\" folder on the drive you pick. In the Rockstar Games Launcher it is drive R: choose it when installing a game.",
+            folder
+        ),
+        _ => t!(
+            "MetalSharp creates a \"{0}\" folder on the drive you pick, installs games there and launches them from it.",
+            folder
         ),
     }
 }
@@ -72,9 +70,9 @@ fn drive_description(page: LibraryPage) -> String {
 fn free_space(bytes: u64) -> String {
     let gb = bytes as f64 / 1_000_000_000.0;
     if gb >= 1000.0 {
-        format!("{:.1} TB free", gb / 1000.0)
+        t!("{0} TB free", format!("{:.1}", gb / 1000.0))
     } else {
-        format!("{gb:.0} GB free")
+        t!("{0} GB free", format!("{gb:.0}"))
     }
 }
 
@@ -100,7 +98,7 @@ impl MetalSharpApp {
                     toast::error(
                         cx,
                         error_text(result.as_ref())
-                            .unwrap_or_else(|| "Could not list this Mac's drives".into()),
+                            .unwrap_or_else(|| t!("Could not list this Mac's drives").into()),
                     );
                     return;
                 }
@@ -166,7 +164,7 @@ impl MetalSharpApp {
                     toast::error(
                         cx,
                         error_text(result.as_ref())
-                            .unwrap_or_else(|| "Could not create the games folder".into()),
+                            .unwrap_or_else(|| t!("Could not create the games folder").into()),
                     );
                     cx.notify();
                     return;
@@ -176,7 +174,7 @@ impl MetalSharpApp {
                     .and_then(|r| r.get("path"))
                     .and_then(Value::as_str)
                 {
-                    toast::success(cx, format!("{} games go to {path}", prompt.page.label()));
+                    toast::success(cx, t!("{0} games go to {1}", prompt.page.label(), path));
                 }
                 this.live.library_locations.insert(launcher.to_owned());
                 match prompt.next {
@@ -249,11 +247,11 @@ impl MetalSharpApp {
                                     .text_size(px(layout.scaled(14.0)))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(rgb(text_color))
-                                    .child(format!(
-                                        "{}{}",
-                                        text(volume, "name"),
-                                        if external { " · External drive" } else { "" }
-                                    )),
+                                    .child(if external {
+                                        t!("{0} · External drive", text(volume, "name"))
+                                    } else {
+                                        text(volume, "name").to_owned()
+                                    }),
                             )
                             .child(
                                 div()
@@ -283,7 +281,7 @@ impl MetalSharpApp {
                     .text_size(px(layout.scaled(18.0)))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(text_color))
-                    .child(format!("Where should {} games go?", prompt.page.label())),
+                    .child(t!("Where should {0} games go?", prompt.page.label())),
             )
             .child(
                 div()
@@ -308,7 +306,7 @@ impl MetalSharpApp {
                             this.drive_prompt = None;
                             cx.notify();
                         }))
-                        .child("Cancel"),
+                        .child(t!("Cancel")),
                 ),
             );
         Some(
@@ -394,9 +392,9 @@ impl MetalSharpApp {
                     toast::success(
                         cx,
                         if delete_games {
-                            format!("Uninstalled {name} and deleted its games")
+                            t!("Uninstalled {0} and deleted its games", name)
                         } else {
-                            format!("Uninstalled {name}")
+                            t!("Uninstalled {0}", name)
                         },
                     );
                     if delete_games {
@@ -411,7 +409,7 @@ impl MetalSharpApp {
                     toast::error(
                         cx,
                         error_text(result.as_ref())
-                            .unwrap_or_else(|| format!("Could not uninstall {name}")),
+                            .unwrap_or_else(|| t!("Could not uninstall {0}", name)),
                     );
                 }
                 cx.notify();
@@ -432,13 +430,13 @@ impl MetalSharpApp {
         let name = self.page_launcher_name();
         let what = match prompt.page {
             LibraryPage::Rockstar => {
-                "This removes the Rockstar Games Launcher from the Steam prefix. Steam, and Rockstar games you own on Steam, stay as they are.".to_owned()
+                t!("This removes the Rockstar Games Launcher from the Steam prefix. Steam, and Rockstar games you own on Steam, stay as they are.").to_owned()
             }
-            LibraryPage::Gog => "This removes the GOG prefix. Your GOG sign-in stays, so setting it up again skips Login.".to_owned(),
+            LibraryPage::Gog => t!("This removes the GOG prefix. Your GOG sign-in stays, so setting it up again skips Login.").to_owned(),
             LibraryPage::EpicLauncher => {
-                "This removes the Epic Games Launcher, its Wine prefix and its sign-in. Games in the Epic Games folder stay unless you delete them below.".to_owned()
+                t!("This removes the Epic Games Launcher, its Wine prefix and its sign-in. Games in the Epic Games folder stay unless you delete them below.").to_owned()
             }
-            _ => format!("This removes {name} and its Wine prefix."),
+            _ => t!("This removes {0} and its Wine prefix.", name),
         };
         let checkbox = prompt.folder.clone().map(|folder| {
             let on = prompt.delete_games;
@@ -485,7 +483,7 @@ impl MetalSharpApp {
                             div()
                                 .text_size(px(layout.scaled(13.0)))
                                 .text_color(rgb(text_color))
-                                .child("Also delete the games folder and every game in it"),
+                                .child(t!("Also delete the games folder and every game in it")),
                         )
                         .child(
                             div()
@@ -514,7 +512,7 @@ impl MetalSharpApp {
                     .text_size(px(layout.scaled(18.0)))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(text_color))
-                    .child(format!("Uninstall {name}?")),
+                    .child(t!("Uninstall {0}?", name)),
             )
             .child(
                 div()
@@ -545,7 +543,7 @@ impl MetalSharpApp {
                                     cx.notify();
                                 }
                             }))
-                            .child("Cancel"),
+                            .child(t!("Cancel")),
                     )
                     .child(
                         div()
@@ -562,11 +560,11 @@ impl MetalSharpApp {
                             .hover(|style| style.bg(rgb(crate::page_palette::tc(0xbb3c3c))))
                             .on_click(cx.listener(|this, _, _, cx| this.run_uninstall(cx)))
                             .child(if prompt.busy {
-                                "Uninstalling…"
+                                t!("Uninstalling…")
                             } else if danger {
-                                "Uninstall and delete games"
+                                t!("Uninstall and delete games")
                             } else {
-                                "Uninstall"
+                                t!("Uninstall")
                             }),
                     ),
             );

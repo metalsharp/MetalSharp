@@ -3,16 +3,11 @@
 app/src-c/ @aaf2tbz
 app-gpui/ @aaf2tbz
 
-src/runtime/ @aaf2tbz
 src/wine/ @aaf2tbz
-src/ntdll-hook/ @aaf2tbz
-src/fna/ @aaf2tbz
 
-include/ @aaf2tbz
 scripts/ @aaf2tbz
 tools/ @aaf2tbz
 configs/ @aaf2tbz
-tests/ @aaf2tbz
 
 CMakeLists.txt @aaf2tbz
 .github/ @aaf2tbz

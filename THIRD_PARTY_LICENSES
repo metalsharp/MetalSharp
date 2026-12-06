@@ -2,16 +2,20 @@ MetalSharp bundles and stages third-party software. This file is the top-level
 notice surface; component license files are kept in `LICENSES/`, vendored
 source folders, or the referenced upstream/runtime packages.
 
-MetalSharp 1.0.0 ships two builds. Each entry says which build it applies to:
+MetalSharp ships two builds. Each carries MetalSharp Wine 12.0 as a signed app,
+unmodified, and redistributes everything in it; neither carries runtime
+bundles. Each entry says which build it applies to:
 
-- **Regular (x86_64):** `MetalSharp-<version>-arm64.dmg`, with the x86_64 Wine
-  11.17 runtime from the runtime bundles.
-- **Arm64 FEX:** `MetalSharp-<version>-arm64-FEX.dmg`, which carries MetalSharp
-  Wine v4.0 (`Contents/Resources/MetalSharp-Wine.app`) unmodified and
-  redistributes everything in it. Its components are listed under
-  "MetalSharp Wine (Arm64 FEX build)" at the end of this file. The app itself
-  carries every component's license in `Contents/share/licenses/` and beside
-  each runtime in `Contents/lib/` (for example `lib/mullion/LICENSE`).
+- **x86_64:** `MetalSharp-<version>-arm64.dmg`, which carries
+  `Contents/Resources/MetalSharp-Wine-x86_64.app` (x86_64 Wine, run under
+  Rosetta 2).
+- **Arm64 FEX:** `MetalSharp-<version>-arm64-FEX.dmg`, which carries
+  `Contents/Resources/MetalSharp-Wine.app` (arm64 Wine with FEX).
+
+MetalSharp Wine's components are listed under "MetalSharp Wine" at the end of
+this file. `MetalSharp-Wine.app` carries every component's license in
+`Contents/share/licenses/` and beside each runtime in `Contents/lib/` (for
+example `lib/mullion/LICENSE`).
 
 ## MetalSharp - Source Code
 
@@ -21,28 +25,31 @@ MetalSharp 1.0.0 ships two builds. Each entry says which build it applies to:
 
 ## DXMT — Metal-based D3D11/D3D10 translation layer
 
-- Builds: Regular (x86_64) build. The Arm64 FEX build carries Mullion, a DXMT fork, inside MetalSharp Wine (below)
+- Builds: Neither app; both carry Mullion, a DXMT fork, inside MetalSharp Wine
+  (below). The `bundles` release's `metalsharp-graphics-dll.tar.zst` holds
+  these pre-built files.
 - Repository: https://github.com/3Shain/dxmt
 - Version: v0.80-44-g391c23b
 - License: GNU Lesser General Public License v2.1 (LGPL-2.1)
 - Files: LICENSES/DXMT-LICENSE, LICENSES/DXMT-LGPL-2.1
 - Used as: Pre-built PE DLLs (d3d11.dll, dxgi.dll, d3d10core.dll, d3d12.dll,
-  winemetal.dll) and Mach-O shared library (winemetal.so), bundled and
-  distributed with MetalSharp under LGPL-2.1 section 6.
-- Source code available at the repository URL above.
+  winemetal.dll) and Mach-O shared library (winemetal.so), distributed under
+  LGPL-2.1 section 6.
+- Source code available at the repository URL above; the tree those files
+  were built from is `vendor/dxmt/` in this repository's history (tag v1.9.0).
 
 ## WineForge-derived Wine / Wine runtime payload
 
-- Builds: Regular (x86_64) build. The Arm64 FEX build carries MetalSharp Wine, a WineForge-derived Wine 11.20 (below)
+- Builds: Neither app; both carry MetalSharp Wine, a WineForge-derived Wine
+  (below). The `bundles` release's `metalsharp-runtime.tar.zst` holds this
+  runtime.
 - WineForge source: https://github.com/Alien4042x/WineForge
 - Upstream Wine: https://gitlab.winehq.org/wine/wine
 - Version: WineForge 0.6.0.4, based on Wine 11.17
 - License: GNU Lesser General Public License v2.1 or later
 - Files: `LICENSES/WINEFORGE-LICENSE`, `LICENSES/WINEFORGE-COPYING.LIB`,
   and `LICENSES/WINEFORGE-NOTICES.md`
-- Used as: MetalSharp builds and bundles a WineForge-derived Wine 11.17
-  runtime from source for the Wine PE/DLL surface, prefix tooling, and
-  Wine-backed game/app launch runtime.
+- Used as: The WineForge-derived Wine 11.17 runtime of the `bundles` release.
 - Notes: WineForge is based on Wine and does not replace Wine's upstream
   license or notices. Runtime bundle manifests and release assets preserve
   the redistributed payload boundary. MetalSharp's build adds its own
@@ -50,7 +57,7 @@ MetalSharp 1.0.0 ships two builds. Each entry says which build it applies to:
 
 ## WFDXCompat — WineForge DXCompat integration
 
-- Builds: Regular (x86_64) build, as below. The Arm64 FEX build carries WFDXCompat (commit 3311bdc, built ARM64EC for Mullion) inside MetalSharp Wine at `lib/wfdxcompat/`, with this license
+- Builds: Both builds, inside MetalSharp Wine. `MetalSharp-Wine.app` carries WFDXCompat (commit 3311bdc, built ARM64EC for Mullion) at `lib/wfdxcompat/`, with this license. The binaries described below are those of the `bundles` release's `metalsharp-graphics-dll.tar.zst`
 - Repository: https://github.com/Alien4042x/WFDXCompat
 - License: GNU Lesser General Public License v2.1
 - Files: `LICENSES/WFDXCOMPAT-LGPL-2.1`
@@ -75,23 +82,15 @@ MetalSharp 1.0.0 ships two builds. Each entry says which build it applies to:
 
 ## Apple Game Porting Toolkit / D3DMetal
 
-- Builds: Regular build; on the Arm64 FEX build only for the Sharp tools' optional GPTK (Rosetta) flow. Not bundled in either
-- Source: https://developer.apple.com/download/all/?q=game%20porting%20toolkit and the Homebrew `game-porting-toolkit` cask
+- Builds: x86_64 runtime (the D3DMetal lane)
+- Source: https://developer.apple.com/download/all/?q=game%20porting%20toolkit
 - License: Apple Game Porting Toolkit License Agreement (proprietary)
-- Used as: Homebrew-installed GPTK Wine, D3DMetal.framework, libd3dshared, and D3DMetal PE route DLLs for the optional D3DMetal route.
-- Notes: MetalSharp does not bundle or redistribute GPTK. When a user saves a D3DMetal bottle, MetalSharp installs/trusts Homebrew GPTK as needed and uses `/Applications/Game Porting Toolkit.app` in place. GPTK and the Apple-specific D3DMetal runtime layer remain proprietary and governed by Apple's license terms.
-
-## MinGW-w64 DirectX headers
-
-- Builds: Source only (vendor tree)
-- Repository: https://github.com/mingw-w64/mingw-w64
-- License: permissive MinGW-w64 runtime/header terms
-- Files: `vendor/dxmt/include/native/directx/COPYING.MinGW-w64.txt`
-- Used as: Native DirectX header surface inside the DXMT vendor tree.
+- Used as: D3DMetal.framework, libd3dshared, and D3DMetal PE route DLLs for the D3DMetal lane, staged to `~/.metalsharp/runtime/d3dmetal-gptk*/` from `MetalSharp-Wine-x86_64.app`.
+- Notes: GPTK and the Apple-specific D3DMetal runtime layer remain proprietary and governed by Apple's license terms.
 
 ## FNA / FAudio / SDL / FNA3D runtime lane
 
-- Builds: Both builds (the regular build from `metalsharp-assets.tar.zst`, the Arm64 FEX build from MetalSharp Wine's `share/metalsharp/`)
+- Builds: Both builds (from MetalSharp Wine's `share/metalsharp/`)
 - FNA repository: https://github.com/FNA-XNA/FNA
 - FNA3D repository: https://github.com/FNA-XNA/FNA3D
 - FAudio repository: https://github.com/FNA-XNA/FAudio
@@ -100,8 +99,7 @@ MetalSharp 1.0.0 ships two builds. Each entry says which build it applies to:
   use the zlib License. FNA.dll is distributed via the fna-xna-wrapper NuGet
   package (MIT) at version 22.12.2.
 - Used as: Runtime-compatible assembly/native-library staging for Windows
-  XNA/FNA games such as Celeste and Terraria. MetalSharp also ships local
-  compatibility shims and stubs in `src/fna/`.
+  XNA/FNA games such as Celeste and Terraria.
 
 ## fnalibs — FNA native library bundle
 
@@ -124,7 +122,7 @@ MetalSharp 1.0.0 ships two builds. Each entry says which build it applies to:
 
 ## Wine Mono 11.3.0
 
-- Builds: Both builds (the regular runtime's `share/mono`; MetalSharp Wine's `share/wine/mono`, arm64, x86 and x86_64)
+- Builds: Both builds (`MetalSharp-Wine-x86_64.app`'s `share/mono`; `MetalSharp-Wine.app`'s `share/wine/mono`, arm64, x86 and x86_64)
 - Repository: https://github.com/wine-mono/wine-mono
 - Release: `wine-mono-11.3.0`
 - License: Component-specific LGPL, GPL-with-exception, MIT/X11, Apache-2.0,
@@ -182,14 +180,6 @@ MetalSharp 1.0.0 ships two builds. Each entry says which build it applies to:
   their package terms; user-supplied redistributables remain under their
   original Microsoft licenses.
 
-## MoltenVK / Vulkan tooling
-
-- Builds: Regular build (runtime bundles). The Arm64 FEX build carries MetalSharp's MoltenVK 1.4.3 inside MetalSharp Wine (below)
-- Repository: https://github.com/KhronosGroup/MoltenVK
-- License: Apache License 2.0
-- Used as: Vulkan/MoltenVK runtime support assets where bundled by runtime
-  packages or used by legacy investigation paths.
-
 ## Goldberg Steam emulator assets
 
 - Builds: Both builds
@@ -208,18 +198,19 @@ MetalSharp 1.0.0 ships two builds. Each entry says which build it applies to:
 
 ## FAudio (Windows build)
 
-- Builds: Both builds (the Arm64 FEX build from MetalSharp Wine's `share/metalsharp/archives/faudio.tar.zst`)
-- Source: FAudio 20.07 MinGW builds (https://github.com/Kron4ek/FAudio-Builds),
-  shipped in `metalsharp-assets.tar.zst` under `assets/faudio/`.
+- Builds: Both builds (from MetalSharp Wine's `share/metalsharp/`; in `MetalSharp-Wine.app` as `archives/faudio.tar.zst`)
+- Source: FAudio 20.07 MinGW builds (https://github.com/Kron4ek/FAudio-Builds).
 - Licenses: FAudio and SDL2 zlib; FFmpeg 4.3.1 GPL-3.0-or-later; mingw-w64
   winpthreads MIT/ZPL. See `LICENSES/FAUDIO-NOTICES.md`.
 - Used as: xWMA audio decoding for selected games in their Wine prefix.
 
-# MetalSharp Wine (Arm64 FEX build)
+# MetalSharp Wine
 
-The Arm64 FEX build distributes MetalSharp Wine v4.0
-(https://github.com/metalsharp/MetalSharp-Wine, release `v4.0`, asset
-`MetalSharp-Wine-4.0-arm64.zip`) unmodified. Provenance, authorship and the
+Both builds distribute MetalSharp Wine 12.0
+(https://github.com/metalsharp/MetalSharp-Wine, release `v12.0`) unmodified:
+the Arm64 FEX build the asset `MetalSharp-Wine-12.0-arm64.zip`
+(`MetalSharp-Wine.app`), the x86_64 build `MetalSharp-Wine-12.0-x86_64.zip`
+(`MetalSharp-Wine-x86_64.app`). Provenance, authorship and the
 WineForge port record are in MetalSharp Wine's `docs/PROVENANCE.md`; the
 original copyright and license notices in each source file take precedence
 over this summary. The corresponding source of every modified LGPL component is
@@ -228,7 +219,7 @@ release is built from.
 
 ## MetalSharp Wine — scripts, build glue, tests and docs
 
-- Builds: Arm64 FEX build
+- Builds: Both builds
 - Repository: https://github.com/metalsharp/MetalSharp-Wine
 - License: GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later), like MetalSharp
 - Files: `LICENSE`
@@ -262,7 +253,7 @@ release is built from.
 
 ## Mullion — DXMT fork, Direct3D 10/11/12 on Metal
 
-- Builds: Arm64 FEX build
+- Builds: Both builds
 - Repository: https://github.com/aaf2tbz/mullion (branch `metalsharp-2.1`,
   build `8018c44`), developed there and sent upstream to
   https://github.com/dttdrv/mullion; based on DXMT https://github.com/3Shain/dxmt
@@ -310,7 +301,7 @@ release is built from.
 
 ## VKD3D-Proton for macOS — Direct3D 12 on Vulkan
 
-- Builds: Arm64 FEX build
+- Builds: Both builds
 - Repository: https://github.com/metalsharp/VKD3D-Proton-MacOS (based on
   https://github.com/HansKristian-Work/vkd3d-proton; build
   `v3.0.1-485-g9dc54f2e`, ARM64X)
@@ -322,7 +313,7 @@ release is built from.
 
 ## DXVK and DXVK-macOS — Direct3D 9/10/11 on Vulkan
 
-- Builds: Arm64 FEX build
+- Builds: Both builds
 - Repositories: https://github.com/doitsujin/dxvk (DXVK 2.7.1, unmodified,
   in the VKD3D-Proton lane); https://github.com/metalsharp/DXVK-macOS-1.10
   (DXVK-macOS 1.10.3, a fork of https://github.com/Gcenx/DXVK-macOS with its
@@ -333,7 +324,7 @@ release is built from.
 
 ## MoltenVK and SPIRV-Cross — Vulkan on Metal
 
-- Builds: Arm64 FEX build (the regular build's MoltenVK is listed above)
+- Builds: Both builds
 - Repositories: https://github.com/KhronosGroup/MoltenVK and
   https://github.com/KhronosGroup/SPIRV-Cross; MetalSharp's MoltenVK 1.4.3
   build is in https://github.com/metalsharp/VKD3D-Proton-MacOS (`sources/MoltenVK`)
@@ -345,8 +336,8 @@ release is built from.
 
 ## WineMetalGL — OpenGL on Metal
 
-- Builds: Both builds (the regular runtime bundle's WineMetalGL 3.7.0 x86_64;
-  MetalSharp Wine's arm64 build `winemetalgl-3.7.0-3-g062cc61`)
+- Builds: Both builds (`MetalSharp-Wine-x86_64.app`'s x86_64 build;
+  `MetalSharp-Wine.app`'s arm64 build `winemetalgl-3.7.0-3-g062cc61`)
 - Repository: https://github.com/metalsharp/WineMetalGL; MetalSharp Wine's Wine
   module: https://github.com/metalsharp/MetalSharp-Wine/tree/source/winemetalgl
 - License: GNU Lesser General Public License v3.0

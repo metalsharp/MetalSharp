@@ -66,6 +66,8 @@ pub enum BrowserPurpose {
     GogAuth,
     GameJolt,
     SteamApiKeyHelp,
+    /// Opened only by the `browser-fixture` harness (`--browser-steam-test`).
+    #[cfg_attr(not(feature = "browser-fixture"), allow(dead_code))]
     SteamStore,
 }
 impl BrowserPurpose {
@@ -1053,7 +1055,7 @@ mod native {
             )
         };
         unsafe { window.setReleasedWhenClosed(false) };
-        window.setTitle(&NSString::from_str("Sign in"));
+        window.setTitle(&NSString::from_str(t!("Sign in")));
         let web = unsafe {
             WKWebView::initWithFrame_configuration(WKWebView::alloc(mtm), frame, configuration)
         };
@@ -1083,17 +1085,6 @@ mod native {
         completion: MiniBrowserCompletion,
     ) -> anyhow::Result<()> {
         open_inner(mtm, request, completion, None)
-    }
-
-    /// Remove only MetalSharp's explicitly named GameJolt WebKit store. Call
-    /// from the app's explicit GameJolt data-removal flow after closing its
-    /// browser windows; the default WebKit store is never queried or modified.
-    pub fn remove_gamejolt_store(
-        mtm: MainThreadMarker,
-        completion: Box<dyn FnOnce(Result<(), String>) + 'static>,
-    ) -> anyhow::Result<()> {
-        close_embedded();
-        remove_store(mtm, BrowserPurpose::GameJolt, completion)
     }
 
     /// Drop one provider's named store (sign-out). Refuses while a browser
@@ -1177,9 +1168,10 @@ mod native {
     // and download delegate with the standalone browser.
     struct Embedded {
         web: Retained<WKWebView>,
-        delegate: Retained<Delegate>,
+        // Held, not read: the web view's delegate properties are weak, and the event monitor lives while this does.
+        _delegate: Retained<Delegate>,
         gpui_view: Retained<objc2_app_kit::NSView>,
-        monitor: Option<Retained<AnyObject>>,
+        _monitor: Option<Retained<AnyObject>>,
     }
     thread_local! { static EMBEDDED: RefCell<Option<Embedded>> = const { RefCell::new(None) }; }
     thread_local! { static EMBEDDED_RECT: Cell<Option<[f64; 4]>> = const { Cell::new(None) }; }
@@ -1289,9 +1281,9 @@ mod native {
         EMBEDDED.with(|slot| {
             *slot.borrow_mut() = Some(Embedded {
                 web: web.clone(),
-                delegate: delegate.clone(),
+                _delegate: delegate.clone(),
                 gpui_view,
-                monitor,
+                _monitor: monitor,
             })
         });
         let url = NSURL::URLWithString(&NSString::from_str(request.initial_url.as_str()))
@@ -1444,25 +1436,6 @@ mod native {
                 )
             })
         })
-    }
-
-    /// Tear the embedded browser down (GameJolt data removal).
-    pub fn close_embedded() {
-        let embed = EMBEDDED.with(|slot| slot.borrow_mut().take());
-        EMBEDDED_RECT.with(|r| r.set(None));
-        let Some(embed) = embed else { return };
-        restore_gpui_responder(&embed);
-        unsafe {
-            embed.web.stopLoading();
-            embed.web.setNavigationDelegate(None);
-            embed.web.setUIDelegate(None);
-        }
-        embed.web.removeFromSuperview();
-        embed.delegate.ivars().web_view.borrow_mut().take();
-        if let Some(monitor) = embed.monitor {
-            let _: () =
-                unsafe { objc2::msg_send![objc2::class!(NSEvent), removeMonitor: &*monitor] };
-        }
     }
 
     fn open_inner(
@@ -1636,7 +1609,7 @@ mod native {
             request.initial_url.as_str(),
         ))
         .ok_or_else(|| anyhow::anyhow!("initial URL could not be represented by NSURL"))?;
-        header.setStringValue(&NSString::from_str("Applying browser privacy policy…"));
+        header.setStringValue(&NSString::from_str(t!("Applying browser privacy policy…")));
         let controller = unsafe { config.userContentController() };
         let completion = block2::RcBlock::new(
             move |rule: *mut WKContentRuleList, error: *mut objc2_foundation::NSError| {
@@ -1646,9 +1619,9 @@ mod native {
                 }
                 let rule = unsafe { rule.as_ref() };
                 if !error.is_null() || rule.is_none() {
-                    header.setStringValue(&NSString::from_str(
-                        "Privacy policy unavailable — navigation disabled",
-                    ));
+                    header.setStringValue(&NSString::from_str(t!(
+                        "Privacy policy unavailable — navigation disabled"
+                    )));
                     delegate.finish(MiniBrowserResult::Error(
                         MiniBrowserError::PrivacyPolicyUnavailable,
                     ));
@@ -1818,15 +1791,6 @@ pub fn forget_browser_sign_in(purpose: BrowserPurpose) {
     let _ = purpose;
 }
 
-/// Explicit integration seam for an app-owned GameJolt data-removal action.
-/// This never touches WebKit's default store and fails if a GameJolt window is open.
-#[cfg(target_os = "macos")]
-pub fn remove_gamejolt_browser_data(
-    mtm: objc2::MainThreadMarker,
-    completion: Box<dyn FnOnce(Result<(), String>) + 'static>,
-) -> anyhow::Result<()> {
-    native::remove_gamejolt_store(mtm, completion)
-}
 #[cfg(not(target_os = "macos"))]
 pub fn open_native(
     _request: MiniBrowserRequest,

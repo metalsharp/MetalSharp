@@ -23,6 +23,11 @@ pub struct DeckGame {
     pub engine: Option<String>,
     /// Its saved or detected launch executable (GOG), for the game settings panel.
     pub executable: Option<String>,
+    /// The executable the backend launches (Windows programs, Game Jolt), which its launch logs name: Report a
+    /// problem finds the game's logs by it (#834).
+    pub launched_executable: Option<String>,
+    /// The game's own folder on the Mac (Game Jolt), for the same.
+    pub folder: Option<String>,
     /// The engines the hero's picker offers for it; None hides the picker (a native game).
     pub engine_options: Option<Vec<(String, String)>>,
     /// Time played, in seconds (Windows programs, which the backend times).
@@ -86,6 +91,11 @@ pub fn installer_like(exe: &str) -> bool {
     base.contains("setup") || base.contains("install") || base.ends_with(".msi")
 }
 
+/// A path on the Mac, as the backend gives a program's executable or folder; None for an empty or relative one.
+fn host_path(path: &str) -> Option<String> {
+    path.starts_with('/').then(|| path.to_owned())
+}
+
 impl SharpPreview {
     pub fn deck_games(&self) -> Vec<DeckGame> {
         let Some(live) = self.live.as_ref() else {
@@ -109,6 +119,8 @@ impl SharpPreview {
                 art_key: format!("sharp-app-{id}"),
                 engine: Some(super::sharp_live::app_engine(app)),
                 executable: None,
+                launched_executable: host_path(text(app, "exe_path")),
+                folder: None,
                 engine_options: Some(super::sharp_live::app_engine_options()),
                 playtime_seconds: app
                     .get("playtime_seconds")
@@ -151,6 +163,8 @@ impl SharpPreview {
                 engine: Some(super::sharp_live::gamejolt_engine(game))
                     .filter(|_| !flag(game, "native")),
                 executable: None,
+                launched_executable: host_path(text(game, "exe_path")),
+                folder: host_path(text(game, "install_dir")),
                 engine_options: (!flag(game, "native"))
                     .then(|| super::sharp_live::gamejolt_engine_options(game)),
                 playtime_seconds: 0,
@@ -184,6 +198,8 @@ impl SharpPreview {
                 executable: Some(text(game, "executablePath"))
                     .filter(|path| !path.is_empty())
                     .map(str::to_owned),
+                launched_executable: None,
+                folder: None,
                 engine_options: Some(sharp_engine_options()),
                 playtime_seconds: 0,
                 last_played_at: None,
@@ -214,34 +230,38 @@ impl SharpPreview {
                 let status = live.gog_status.as_ref()?;
                 if !flag(status, "prefixInitialized") {
                     Some(DeckGate {
-                        heading: "Create the GOG prefix",
-                        description: "MetalSharp keeps GOG games in their own Wine prefix.",
-                        button: "Create Prefix",
+                        heading: t!("Create the GOG prefix"),
+                        description: t!("MetalSharp keeps GOG games in their own Wine prefix."),
+                        button: t!("Create Prefix"),
                         busy: live.gog_loading.contains("setup"),
                         step: GateStep::Prefix,
                     })
                 } else if !flag(status, "gogdlAvailable") {
                     // A prefix without gogdl (its install failed): setup installs it, keeping the prefix.
                     Some(DeckGate {
-                        heading: "Finish GOG setup",
-                        description: "GOG support didn't finish installing. MetalSharp will try again.",
-                        button: "Finish Setup",
+                        heading: t!("Finish GOG setup"),
+                        description: t!(
+                            "GOG support didn't finish installing. MetalSharp will try again."
+                        ),
+                        button: t!("Finish Setup"),
                         busy: live.gog_loading.contains("setup"),
                         step: GateStep::Prefix,
                     })
                 } else if !flag(status, "authenticated") {
                     Some(DeckGate {
-                        heading: "Log in to GOG",
-                        description: "MetalSharp captures the GOG login code from a sign-in window, then lists your games.",
-                        button: "Login",
+                        heading: t!("Log in to GOG"),
+                        description: t!(
+                            "MetalSharp captures the GOG login code from a sign-in window, then lists your games."
+                        ),
+                        button: t!("Login"),
                         busy: live.gog_loading.contains("login"),
                         step: GateStep::Login,
                     })
                 } else if live.gog_games.is_empty() {
                     Some(DeckGate {
-                        heading: "No GOG games yet",
-                        description: "Sync after adding games to your GOG account.",
-                        button: "Sync Library",
+                        heading: t!("No GOG games yet"),
+                        description: t!("Sync after adding games to your GOG account."),
+                        button: t!("Sync Library"),
                         busy: live.gog_loading.contains("sync"),
                         step: GateStep::Sync,
                     })
@@ -289,7 +309,7 @@ impl SharpPreview {
             _ => return,
         };
         if name.is_empty() {
-            crate::toast::error(cx, "The name can't be empty");
+            crate::toast::error(cx, t!("The name can't be empty"));
             return;
         }
         let id = id.to_owned();
@@ -304,7 +324,7 @@ impl SharpPreview {
                     crate::toast::error(
                         cx,
                         crate::live::error_text(r.as_ref())
-                            .unwrap_or_else(|| "Could not save the name".into()),
+                            .unwrap_or_else(|| t!("Could not save the name").into()),
                     );
                     return;
                 }
@@ -325,7 +345,7 @@ impl SharpPreview {
                         entry["name"] = serde_json::json!(saved);
                     }
                 }
-                crate::toast::success(cx, format!("Renamed to {saved}"));
+                crate::toast::success(cx, t!("Renamed to {0}", saved));
                 cx.notify();
             },
         );
@@ -345,7 +365,7 @@ impl SharpPreview {
                     crate::toast::error(
                         cx,
                         crate::live::error_text(r.as_ref())
-                            .unwrap_or_else(|| "Could not save the launch arguments".into()),
+                            .unwrap_or_else(|| t!("Could not save the launch arguments").into()),
                     );
                     return;
                 }
@@ -356,7 +376,7 @@ impl SharpPreview {
                 {
                     entry["user_launch_args"] = serde_json::json!(args);
                 }
-                crate::toast::success(cx, "Launch arguments saved");
+                crate::toast::success(cx, t!("Launch arguments saved"));
                 cx.notify();
             },
         );
@@ -386,7 +406,7 @@ impl SharpPreview {
                     crate::toast::error(
                         cx,
                         crate::live::error_text(r.as_ref())
-                            .unwrap_or_else(|| "Could not save the setting".into()),
+                            .unwrap_or_else(|| t!("Could not save the setting").into()),
                     );
                     return;
                 }
@@ -422,7 +442,7 @@ impl SharpPreview {
                     .map(|entry| text(&entry, "install_dir").to_owned())
                     .filter(|dir| !dir.is_empty())
                 else {
-                    crate::toast::error(cx, format!("Could not find {title}'s GameJolt folder"));
+                    crate::toast::error(cx, t!("Could not find {0}'s Game Jolt folder", title));
                     return;
                 };
                 self.uninstall_gamejolt(id.to_owned(), title, dir, cx)

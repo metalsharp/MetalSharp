@@ -49,14 +49,11 @@ int main(int argc, char** argv) {
     EXPECT(!strcmp(ms_wine_route_pipeline("dxvk_32"), "vkd3d"));
     EXPECT(!strcmp(ms_wine_fex_graphics_backend(ms_wine_route_pipeline("dxvk_32")), "vkd3d"));
     EXPECT(!strcmp(ms_wine_route_pipeline("fna_arm64"), "dxmt"));
+    EXPECT(!strcmp(ms_wine_route_pipeline("fna_x86"), "dxmt"));
+    EXPECT(!strcmp(ms_wine_route_pipeline("m32"), "wine_bare"));
     EXPECT(!strcmp(ms_wine_fex_graphics_backend("wine_bare"), "wine"));
     EXPECT(!strcmp(ms_wine_fex_graphics_backend("dxvk"), "dxvk"));
     EXPECT(!strcmp(ms_wine_fex_graphics_backend("dxmt_32"), "dxmt"));
-    EXPECT(ms_wine_is_runtime_wine_path("/h", "/h/runtime/MetalSharp-Wine.app/Contents/MacOS/wine"));
-    EXPECT(ms_wine_is_runtime_wine_path("/h", "/h/runtime/MetalSharp-Wine.app/Contents/lib/wine/aarch64-unix/wine"));
-    EXPECT(ms_wine_is_runtime_wine_path("/h", "/h/runtime/wine/lib/wine/x86_64-unix/wine"));
-    EXPECT(!ms_wine_is_runtime_wine_path("/h", "/h/runtime/MetalSharp-Wine.app/Contents/MacOS/wineserver"));
-    EXPECT(!ms_wine_is_runtime_wine_path("/h", "/other/runtime/wine/bin/wine"));
     EXPECT(ms_wine_server_path("/h", path, sizeof(path)) &&
            !strcmp(path, "/h/runtime/MetalSharp-Wine.app/Contents/MacOS/wineserver"));
     if (!home) {

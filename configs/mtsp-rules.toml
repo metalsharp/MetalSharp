@@ -4,7 +4,6 @@
 #
 # Rules are intentionally appid-first because Steam titles drift less than display
 # names. Pipeline choices are based on verified Windows renderer/API data:
-# - fna_arm64/fna_x86: XNA/FNA/Mono titles.
 # - dxmt/dxmt_32: D3D10/D3D11 through DXMT (64-bit/i386).
 # - vkd3d: D3D12 through VKD3D-Proton with the bundled DXVK D3D9-D3D11 fallback set.
 # - d3d9: the legacy D3D9 route through the DXMT launch family.
@@ -26,11 +25,11 @@ version = "1.0.0"
 schema = 1
 
 [overrides.105600]
-pipeline = "fna_arm64"
+pipeline = "dxmt"
 name = "Terraria"
 
 [overrides.504230]
-pipeline = "fna_x86"
+pipeline = "dxmt"
 name = "Celeste"
 
 [overrides.1169040]
@@ -416,9 +415,9 @@ name = "Hollow Knight"
 [overrides.367520.diagnostics]
 check_dlls = ["d3d11.dll", "dxgi.dll", "winemetal.dll"]
 [overrides.413150]
-# Stardew Valley 1.6+ is a .NET 6 (self-contained) MonoGame build. The
-# Mono/FNA route hands its own runtime to Wine after restoring Steamworks.NET.
-pipeline = "fna_arm64"
+# Stardew Valley 1.6+ is a .NET 6 (self-contained) MonoGame build; it runs as a
+# Windows program on Mullion.
+pipeline = "dxmt"
 name = "Stardew Valley"
 
 [overrides.413150.diagnostics]
@@ -440,10 +439,10 @@ pipeline = "wine_bare"
 name = "Dome Keeper"
 
 [overrides.1562430]
-pipeline = "fna_arm64"
+pipeline = "dxmt"
 name = "DREDGE"
-# Unity-Mono (Unity 2021.3.5f1, MonoBleedingEdge, x86 PE32) — discovered and
-# validated by the backend; the FNA lane deploys the version-matched Mono runtime.
+# Unity (Unity 2021.3.5f1, MonoBleedingEdge, x86 PE32): a 32-bit executable takes
+# Mullion's 32-bit lane at launch.
 
 [overrides.1092790]
 pipeline = "dxmt_32"

@@ -124,11 +124,6 @@ char* ms_library_internal_root(void) {
     return join(user_home(), "Games");
 }
 
-const char* ms_library_folder_name(const char* launcher) {
-    const library_launcher* entry = find_launcher(launcher);
-    return entry ? entry->folder : NULL;
-}
-
 bool ms_library_volume_eligible(const char* name, const ms_library_volume_facts* facts) {
     static const char* const SYSTEM_NAMES[] = {"Recovery", "Preboot",  "VM",         "Update",
                                                "xarts",    "Hardware", "iSCPreboot", "Macintosh HD"};

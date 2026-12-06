@@ -39,9 +39,9 @@ fn active(state: &str) -> bool {
 fn format_size(bytes: u64) -> String {
     let gb = bytes as f64 / 1_000_000_000.0;
     if gb >= 1.0 {
-        format!("{gb:.1} GB")
+        t!("{0} GB", format!("{gb:.1}"))
     } else {
-        format!("{:.0} MB", bytes as f64 / 1_000_000.0)
+        t!("{0} MB", format!("{:.0}", bytes as f64 / 1_000_000.0))
     }
 }
 
@@ -50,9 +50,9 @@ fn format_size(bytes: u64) -> String {
 fn compat_badge(game: &LibGame) -> Option<gpui::Div> {
     use crate::compat::Compat;
     let (icon, label, color, background) = match crate::compat::compat(game.appid, &game.name)? {
-        Compat::Playable => ("✓", "Playable", 0x7ee08a, 0x10301ae6),
-        Compat::MayRun => ("–", "May Run", 0xf2d36b, 0x33290ae6),
-        Compat::AntiCheat => ("✕", "Anti-Cheat", 0xff8a80, 0x3a1210e6),
+        Compat::Playable => ("✓", t!("Playable"), 0x7ee08a, 0x10301ae6),
+        Compat::MayRun => ("–", t!("May Run"), 0xf2d36b, 0x33290ae6),
+        Compat::AntiCheat => ("✕", t!("Anti-Cheat"), 0xff8a80, 0x3a1210e6),
     };
     Some(
         div()
@@ -91,9 +91,9 @@ impl MetalSharpApp {
                 input
             })
         };
-        let username = make("Steam account name", false, cx);
-        let password = make("Password", true, cx);
-        let code = make("Steam Guard code", false, cx);
+        let username = make(t!("Steam account name"), false, cx);
+        let password = make(t!("Password"), true, cx);
+        let code = make(t!("Steam Guard code"), false, cx);
         self.steamcmd_inputs = Some([username, password, code]);
     }
 
@@ -105,6 +105,7 @@ impl MetalSharpApp {
             .library
             .iter()
             .filter(|g| !g.installed && g.page() == LibraryPage::Steam && g.appid != 0)
+            .filter(|g| !self.is_hidden(g))
             .filter(|g| query.is_empty() || g.name.to_lowercase().contains(&query))
             .cloned()
             .collect();
@@ -135,7 +136,7 @@ impl MetalSharpApp {
             MS(10_000),
             move |this, r, cx| {
                 let Some(status) = r.filter(is_ok) else {
-                    toast::error(cx, "MetalSharp backend is not responding");
+                    toast::error(cx, t!("MetalSharp backend is not responding"));
                     return;
                 };
                 if status.get("signedIn").and_then(Value::as_bool) == Some(true) {
@@ -186,13 +187,13 @@ impl MetalSharpApp {
         let user = username.read(cx).content.trim().to_owned();
         let secret = password.read(cx).content.to_string();
         if user.is_empty() || secret.is_empty() {
-            toast::error(cx, "Enter your Steam account name and password");
+            toast::error(cx, t!("Enter your Steam account name and password"));
             return;
         }
         password.update(cx, |input, cx| input.clear(cx));
         if let Some(SteamcmdModal::SignIn { state, message, .. }) = &mut self.steamcmd_modal {
             *state = "preparing".into();
-            *message = "Preparing steamcmd...".into();
+            *message = t!("Preparing steamcmd...").into();
         }
         cx.notify();
         live::call(
@@ -205,8 +206,8 @@ impl MetalSharpApp {
                 if r.as_ref().is_some_and(is_ok) {
                     this.poll_steamcmd_login(cx);
                 } else {
-                    let error =
-                        error_text(r.as_ref()).unwrap_or_else(|| "Could not start sign-in".into());
+                    let error = error_text(r.as_ref())
+                        .unwrap_or_else(|| t!("Could not start sign-in").into());
                     if let Some(SteamcmdModal::SignIn { state, message, .. }) =
                         &mut this.steamcmd_modal
                     {
@@ -238,13 +239,14 @@ impl MetalSharpApp {
                 if !r.as_ref().is_some_and(is_ok) {
                     toast::error(
                         cx,
-                        error_text(r.as_ref()).unwrap_or_else(|| "Could not send the code".into()),
+                        error_text(r.as_ref())
+                            .unwrap_or_else(|| t!("Could not send the code").into()),
                     );
                 } else if let Some(SteamcmdModal::SignIn { state, message, .. }) =
                     &mut this.steamcmd_modal
                 {
                     *state = "signing_in".into();
-                    *message = "Checking the code...".into();
+                    *message = t!("Checking the code...").into();
                 }
                 cx.notify();
             },
@@ -294,7 +296,7 @@ impl MetalSharpApp {
                         let (appid, name) = (*appid, name.clone());
                         match next.as_str() {
                             "signed_in" => {
-                                toast::success(cx, "Signed in to Steam");
+                                toast::success(cx, t!("Signed in to Steam"));
                                 this.open_library_picker(appid, name, cx);
                             }
                             "failed" | "cancelled" | "idle" => {}
@@ -378,13 +380,12 @@ impl MetalSharpApp {
             MS(10_000),
             move |this, r, cx| {
                 if r.as_ref().is_some_and(is_ok) {
-                    toast::info(cx, format!("Installing {name} with steamcmd..."));
+                    toast::info(cx, t!("Installing {0} with steamcmd...", name));
                     this.poll_steamcmd_installs(cx);
                 } else {
                     toast::error(
                         cx,
-                        error_text(r.as_ref())
-                            .unwrap_or_else(|| format!("Could not install {name}")),
+                        error_text(r.as_ref()).unwrap_or_else(|| t!("Could not install {0}", name)),
                     );
                 }
             },
@@ -443,11 +444,11 @@ impl MetalSharpApp {
                     let name = install
                         .get("name")
                         .and_then(Value::as_str)
-                        .unwrap_or("Game")
+                        .unwrap_or(t!("Game"))
                         .to_owned();
                     let was_active = previous.as_deref().is_some_and(active);
                     if was_active && state == "done" {
-                        toast::success(cx, format!("{name} installed"));
+                        toast::success(cx, t!("{0} installed", name));
                         finished = true;
                     } else if was_active && state == "failed" {
                         let message = install
@@ -512,18 +513,19 @@ impl MetalSharpApp {
                 .unwrap_or(0);
             let total = j.get("totalBytes").and_then(Value::as_u64).unwrap_or(0);
             match state.as_str() {
-                "downloading" | "verifying" if total > 0 => format!(
-                    "{} {:.0}% · {} of {}",
-                    if state == "verifying" {
-                        "Verifying"
-                    } else {
-                        "Downloading"
-                    },
-                    progress,
+                "verifying" if total > 0 => t!(
+                    "Verifying {0}% · {1} of {2}",
+                    format!("{progress:.0}"),
                     format_size(done),
                     format_size(total)
                 ),
-                "queued" => "Queued".to_owned(),
+                "downloading" if total > 0 => t!(
+                    "Downloading {0}% · {1} of {2}",
+                    format!("{progress:.0}"),
+                    format_size(done),
+                    format_size(total)
+                ),
+                "queued" => t!("Queued").to_owned(),
                 _ => message.to_owned(),
             }
         });
@@ -545,12 +547,12 @@ impl MetalSharpApp {
                 .child(label)
         };
         let action = if running {
-            button(("uninstalled-cancel", index), "Cancel", false).on_click(
+            button(("uninstalled-cancel", index), t!("Cancel"), false).on_click(
                 cx.listener(move |this, _, _, cx| this.cancel_steamcmd_install(appid, cx)),
             )
         } else {
             let install_name = name.clone();
-            button(("uninstalled-install", index), "⤓ Install", true).on_click(cx.listener(
+            button(("uninstalled-install", index), t!("⤓ Install"), true).on_click(cx.listener(
                 move |this, _, _, cx| this.begin_steamcmd_install(appid, install_name.clone(), cx),
             ))
         };
@@ -707,24 +709,25 @@ impl MetalSharpApp {
                         div()
                             .text_size(px(17.0))
                             .font_weight(FontWeight::BOLD)
-                            .child("Sign in to Steam"),
+                            .child(t!("Sign in to Steam")),
                     )
                     .child(
                         div()
                             .text_size(px(12.5))
                             .line_height(px(18.0))
                             .text_color(rgb(crate::page_palette::tc(0xaeb3b2)))
-                            .child(format!(
-                                "steamcmd needs your Steam account once to download {name}. MetalSharp doesn't store your password; steamcmd keeps its own sign-in token."
+                            .child(t!(
+                                "steamcmd needs your Steam account once to download {0}. MetalSharp doesn't store your password; steamcmd keeps its own sign-in token.",
+                                name
                             )),
                     );
                 if let Some([username, password, code]) = inputs {
                     if wants_code {
-                        body = body.child(field("Steam Guard code", code));
+                        body = body.child(field(t!("Steam Guard code"), code));
                     } else {
                         body = body
-                            .child(field("Account name", username))
-                            .child(field("Password", password));
+                            .child(field(t!("Account name"), username))
+                            .child(field(t!("Password"), password));
                     }
                 }
                 if !message.is_empty() {
@@ -741,12 +744,17 @@ impl MetalSharpApp {
                     );
                 }
                 let primary = if wants_code {
-                    button("steamcmd-code-submit", "Submit code".into(), true)
+                    button("steamcmd-code-submit", t!("Submit code").into(), true)
                         .on_click(cx.listener(|this, _, _, cx| this.submit_steamcmd_code(cx)))
                 } else {
                     button(
                         "steamcmd-sign-in",
-                        if busy { "Signing in..." } else { "Sign in" }.into(),
+                        if busy {
+                            t!("Signing in...")
+                        } else {
+                            t!("Sign in")
+                        }
+                        .into(),
                         true,
                     )
                     .opacity(if busy { 0.6 } else { 1.0 })
@@ -756,17 +764,18 @@ impl MetalSharpApp {
                         }
                     }))
                 };
-                body =
-                    body.child(
-                        div()
-                            .flex()
-                            .justify_end()
-                            .gap(px(8.0))
-                            .child(button("steamcmd-cancel", "Cancel".into(), false).on_click(
+                body = body.child(
+                    div()
+                        .flex()
+                        .justify_end()
+                        .gap(px(8.0))
+                        .child(
+                            button("steamcmd-cancel", t!("Cancel").into(), false).on_click(
                                 cx.listener(|this, _, _, cx| this.close_steamcmd_modal(cx)),
-                            ))
-                            .child(primary),
-                    );
+                            ),
+                        )
+                        .child(primary),
+                );
             }
             Some(SteamcmdModal::Library {
                 appid,
@@ -778,26 +787,26 @@ impl MetalSharpApp {
                         div()
                             .text_size(px(17.0))
                             .font_weight(FontWeight::BOLD)
-                            .child(format!("Install {name}")),
+                            .child(t!("Install {0}", name)),
                     )
                     .child(
                         div()
                             .text_size(px(12.5))
                             .text_color(rgb(crate::page_palette::tc(0xaeb3b2)))
-                            .child("Choose the Steam library to install into."),
+                            .child(t!("Choose the Steam library to install into.")),
                     );
                 match libraries {
                     None => {
                         body = body.child(
                             div()
                                 .text_size(px(12.5))
-                                .child("Loading Steam libraries..."),
+                                .child(t!("Loading Steam libraries...")),
                         );
                     }
                     Some(libraries) if libraries.is_empty() => {
                         body = body
                             .child(div().text_size(px(12.5)).text_color(rgb(crate::page_palette::tc(0xf0a0a0))).child(
-                            "No Steam libraries found. Start Steam once so it creates its library.",
+                            t!("No Steam libraries found. Start Steam once so it creates its library."),
                         ));
                     }
                     Some(libraries) => {
@@ -813,17 +822,17 @@ impl MetalSharpApp {
                                 library.get("available").and_then(Value::as_bool) != Some(false);
                             let free = library.get("freeBytes").and_then(Value::as_u64);
                             let title = if internal {
-                                "Internal Steam library".to_owned()
+                                t!("Internal Steam library").to_owned()
                             } else {
-                                format!(
-                                    "External Steam library — {}",
+                                t!(
+                                    "External Steam library — {0}",
                                     path.trim_start_matches("/Volumes/")
                                 )
                             };
                             let subtitle = match (available, free) {
-                                (false, _) => "Not connected".to_owned(),
+                                (false, _) => t!("Not connected").to_owned(),
                                 (true, Some(free)) => {
-                                    format!("{} free · {path}", format_size(free))
+                                    t!("{0} free · {1}", format_size(free), path)
                                 }
                                 (true, None) => path.clone(),
                             };
@@ -870,7 +879,7 @@ impl MetalSharpApp {
                 }
                 body = body.child(
                     div().flex().justify_end().child(
-                        button("steamcmd-library-cancel", "Cancel".into(), false)
+                        button("steamcmd-library-cancel", t!("Cancel").into(), false)
                             .on_click(cx.listener(|this, _, _, cx| this.close_steamcmd_modal(cx))),
                     ),
                 );

@@ -5,7 +5,6 @@
 char* ms_migration_check_json(const char*);
 char* ms_migration_start_json(const char*);
 char* ms_migration_progress_json(const char*);
-char* ms_migration_report_json(const char*);
 
 /* What a migration does with an existing install, from the build running ("regular" or "fex"), the
  * build that last migrated it (setup.json runtime_variant; missing on 0.80.0 and earlier, which is

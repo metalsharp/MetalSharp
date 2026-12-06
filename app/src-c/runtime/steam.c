@@ -1350,21 +1350,19 @@ static const char* pipeline_display_name(const char* pipeline) {
         return "Auto";
     if (!strcmp(pipeline, "auto"))
         return "Auto";
-    if (!strcmp(pipeline, "d3dmetal"))
+    if (!strcmp(pipeline, "d3dmetal") || !strcmp(pipeline, "m13"))
         return "D3DMetal";
     if (!strcmp(pipeline, "d3d9") || !strcmp(pipeline, "d3d9_32") || !strcmp(pipeline, "m9") ||
         !strcmp(pipeline, "dxvk") || !strcmp(pipeline, "dxvk_32"))
         return "D3D9";
-    if (!strcmp(pipeline, "dxmt") || !strcmp(pipeline, "m10") || !strcmp(pipeline, "m11"))
+    /* fna_arm64, fna_x86, m32: saved on lanes that are gone, named as the lane they launch on */
+    if (!strcmp(pipeline, "dxmt") || !strcmp(pipeline, "m10") || !strcmp(pipeline, "m11") ||
+        !strcmp(pipeline, "fna_arm64") || !strcmp(pipeline, "fna_x86"))
         return "DXMT";
     if (!strcmp(pipeline, "dxmt_32") || !strcmp(pipeline, "m10_32") || !strcmp(pipeline, "m11_32"))
         return "DXMT(32)";
-    if (!strcmp(pipeline, "m13"))
-        return "M13";
-    if (!strcmp(pipeline, "wine_bare"))
+    if (!strcmp(pipeline, "wine_bare") || !strcmp(pipeline, "m32"))
         return "Wine";
-    if (!strcmp(pipeline, "fna_arm64") || !strcmp(pipeline, "fna_x86"))
-        return "Mono/FNA";
     if (!strcmp(pipeline, "mac_steam"))
         return "Native macOS";
     if (!strcmp(pipeline, "steam"))
@@ -1490,7 +1488,7 @@ static void write_library_game(ms_json_writer* w, const char* home, const steam_
     ms_json_writer_key(w, "available_pipelines");
     ms_json_writer_array_begin(w);
     if (!native_build) {
-        static const char* pipeline_ids[] = {"d3dmetal", "vkd3d", "d3d9", "dxmt", "dxmt_32", "fna_arm64"};
+        static const char* pipeline_ids[] = {"d3dmetal", "vkd3d", "d3d9", "dxmt", "dxmt_32"};
         for (size_t i = 0; i < sizeof(pipeline_ids) / sizeof(pipeline_ids[0]); i++) {
             ms_json_writer_object_begin(w);
             ms_json_writer_key(w, "id");
@@ -1957,62 +1955,6 @@ const char* ms_steam_detect_graphics_pipeline(const char* game_dir) {
     }
     pthread_mutex_unlock(&graphics_pipeline_cache_mutex);
     return graphics_pipeline_id(pipeline);
-}
-
-char* ms_steam_is_running_json(const char* metalsharp_home) {
-    char prefix[PATH_MAX];
-    FILE* pipe = popen("/bin/ps axo command=", "r");
-    char line[2048];
-    bool running = false;
-    ms_json_writer w;
-    char* result;
-    (void)snprintf(prefix, sizeof(prefix), "%s/prefix-steam", metalsharp_home);
-    if (pipe != NULL) {
-        while (fgets(line, sizeof(line), pipe) != NULL) {
-            if ((strstr(line, prefix) != NULL && contains_ci(line, "steam.exe")) ||
-                (contains_ci(line, "c:\\\\program files (x86)\\\\steam") && contains_ci(line, "steam.exe"))) {
-                running = true;
-                break;
-            }
-        }
-        (void)pclose(pipe);
-    }
-    ms_json_writer_init(&w);
-    ms_json_writer_object_begin(&w);
-    ms_json_writer_key(&w, "ok");
-    ms_json_writer_bool(&w, true);
-    ms_json_writer_key(&w, "running");
-    ms_json_writer_bool(&w, running);
-    ms_json_writer_object_end(&w);
-    result = ms_json_writer_take(&w);
-    return result;
-}
-
-char* ms_steam_bridge_status_json(const char* metalsharp_home) {
-    char socket_path[128];
-    ms_json_writer w;
-    char* result;
-    bool running = false;
-    if (ms_local_socket_path(metalsharp_home, MS_LOCAL_SOCKET_STEAM_BRIDGE, socket_path, sizeof(socket_path))) {
-        int fd = ms_local_socket_connect(socket_path);
-        if (fd >= 0) {
-            running = ms_local_socket_peer_is_owner(fd);
-            close(fd);
-        }
-    } else {
-        socket_path[0] = '\0';
-    }
-    ms_json_writer_init(&w);
-    ms_json_writer_object_begin(&w);
-    ms_json_writer_key(&w, "ok");
-    ms_json_writer_bool(&w, true);
-    ms_json_writer_key(&w, "running");
-    ms_json_writer_bool(&w, running);
-    ms_json_writer_key(&w, "socket");
-    ms_json_writer_string(&w, socket_path);
-    ms_json_writer_object_end(&w);
-    result = ms_json_writer_take(&w);
-    return result;
 }
 
 char* ms_steam_watch_json(const char* metalsharp_home) {

@@ -1,6 +1,5 @@
-//! Production behaviour for the approved GPUI shell, ported 1:1 from the
-//! Electron renderer (`App.vue`, `SetupWizard.vue`, `LibraryView.vue`,
-//! `LibraryTopbar.vue`, `StreamingOverlay.vue`) and main process.
+//! Production behaviour for the app's shell (`ui.rs`): startup, setup, the library's loads and launches,
+//! Steam, streaming and updates, against the backend and the host.
 use super::*;
 use crate::library_model::{self, LibGame};
 use crate::live::{self, Live, error_text, is_ok};
@@ -20,7 +19,7 @@ pub(super) enum LogClass {
     Active,
 }
 
-/// SetupWizard.vue local state.
+/// The setup wizard's state.
 #[derive(Default)]
 pub(super) struct SetupFlow {
     pub install_progress: usize,
@@ -59,7 +58,7 @@ pub(super) struct StreamingState {
     pub polling: bool,
 }
 
-/// App.vue + LibraryView.vue reactive state.
+/// The app's and the library's live state.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum SteamPending {
     Starting,
@@ -78,9 +77,9 @@ pub(super) enum UpdateDialog {
 
 pub(super) struct LiveState {
     pub enabled: bool,
-    /// App.vue `showStartupVideo`: attach the native overlay on next render.
+    /// The startup video is due: attach the native overlay on next render.
     pub intro_pending: bool,
-    /// LibraryView localStorage `defaultRulesAppliedKey`.
+    /// Whether the default rules were applied to the library (kept in the app's preferences).
     pub default_rules_applied: bool,
     /// Run the startup update check once the first library load returns.
     pub update_check_after_library: bool,
@@ -106,7 +105,6 @@ pub(super) struct LiveState {
     pub battlenet: LauncherStatus,
     pub epiclauncher: LauncherStatus,
     pub library: Vec<LibGame>,
-    pub library_loaded: bool,
     pub installed_count: usize,
     library_in_flight: bool,
     pending_force_reload: bool,
@@ -184,6 +182,8 @@ pub(super) struct LiveState {
     pub play_history: HashMap<String, i64>,
     /// Each library page's own card order (app ids, by `LibraryPage::storage_id`), set by moving cards.
     pub card_order: HashMap<String, Vec<u64>>,
+    /// Games hidden from their pages (`LibGame::hide_key`), from Game Settings > Presentation.
+    pub hidden_games: HashSet<String>,
     watch_in_flight: bool,
     health_started: bool,
     steamapps_signature: Option<Vec<(String, u64)>>,
@@ -378,7 +378,6 @@ impl Default for LiveState {
             battlenet: LauncherStatus::default(),
             epiclauncher: LauncherStatus::default(),
             library: Vec::new(),
-            library_loaded: false,
             installed_count: 0,
             library_in_flight: false,
             pending_force_reload: false,
@@ -434,6 +433,7 @@ impl Default for LiveState {
             steamcmd_polling: false,
             play_history: HashMap::new(),
             card_order: HashMap::new(),
+            hidden_games: HashSet::new(),
             watch_in_flight: false,
             health_started: false,
             steamapps_signature: None,
@@ -493,7 +493,7 @@ impl MetalSharpApp {
             app.observers
                 .push(cx.observe(&cache, |_, _, cx| cx.notify()));
         }
-        // Window focus reloads the library (App.vue wireSteamappsRefresh).
+        // Window focus reloads the library.
         cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() && this.live.health_started {
                 this.live.steamapps_reload_at = Some(Instant::now() + MS(500));
@@ -552,6 +552,7 @@ impl MetalSharpApp {
         if let Some(language) = value.get("language").and_then(Value::as_str) {
             if let Some((code, _)) = LANGUAGES.iter().find(|(code, _)| *code == language) {
                 self.selected_language = code;
+                crate::i18n::set_language(code);
                 if let Some(copy) = self.locales.get(*code) {
                     self.copy = copy.clone();
                 }
@@ -600,6 +601,16 @@ impl MetalSharpApp {
                 })
                 .collect();
         }
+        if let Some(hidden) = value.get("hiddenGames").and_then(Value::as_array) {
+            self.live.hidden_games = hidden
+                .iter()
+                .filter_map(|key| key.as_str().map(str::to_owned))
+                .collect();
+        }
+        self.show_hidden_games = value
+            .get("showHiddenGames")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         self.sidebar_open = value
             .get("sidebarOpen")
             .and_then(Value::as_bool)
@@ -622,9 +633,13 @@ impl MetalSharpApp {
 
     pub(super) fn save_ui_state(&self, cx: &App) {
         let Some(live) = Live::get(cx) else { return };
+        let mut hidden_games: Vec<&String> = self.live.hidden_games.iter().collect();
+        hidden_games.sort();
         let state = json!({
             "playHistory": self.live.play_history,
             "cardOrder": self.live.card_order,
+            "hiddenGames": hidden_games,
+            "showHiddenGames": self.show_hidden_games,
             "theme": self.theme.storage_id(),
             "language": self.selected_language,
             "developerMode": self.developer_mode,
@@ -654,7 +669,7 @@ impl MetalSharpApp {
     pub(super) fn after_backend_started(&mut self, cx: &mut Context<Self>) {
         let Some(live) = Live::get(cx) else { return };
         ensure_metalsharp_dirs(&live.home());
-        // App.vue onMounted: checkBackend → migration → first launch → setup/initApp.
+        // Startup: check_backend → migration → first launch → setup or init_app.
         self.check_backend(cx);
         let home = live.home();
         cx.spawn(async move |this, cx| {
@@ -701,9 +716,8 @@ impl MetalSharpApp {
                         if first_launch || migration_required {
                             this.open_setup(false, cx);
                         } else {
-                            // App.vue awaits initApp (library load) before
-                            // checkForUpdates; on the single-threaded backend a
-                            // network update check must not delay the library.
+                            // The library loads before the update check: on the single-threaded
+                            // backend a network update check must not delay the library.
                             this.live.update_check_after_library = true;
                             this.init_app(cx);
                         }
@@ -810,7 +824,7 @@ impl MetalSharpApp {
         );
     }
 
-    /// App.vue `initApp`.
+    /// Brings the connected app up once the backend answers and setup is done.
     pub(super) fn init_app(&mut self, cx: &mut Context<Self>) {
         // The FEX build's welcome, once after an x86_64 install moved to it.
         self.check_fex_welcome(cx);
@@ -989,9 +1003,9 @@ impl MetalSharpApp {
                     .map(str::to_owned)
                     .filter(|_| connected);
                 if previous && !connected {
-                    toast::error(cx, "Backend connection lost");
+                    toast::error(cx, t!("Backend connection lost"));
                 } else if !previous && connected {
-                    toast::success(cx, "Backend connected");
+                    toast::success(cx, t!("Backend connected"));
                 }
                 cx.notify();
             },
@@ -1019,7 +1033,7 @@ impl MetalSharpApp {
                     if let Some(page_url) = page_url {
                         self.live.gj_download_pages.insert(id, page_url);
                     }
-                    let toast = toast::show_download(cx, format!("Downloading {filename}..."), 0.0);
+                    let toast = toast::show_download(cx, t!("Downloading {0}...", filename), 0.0);
                     self.live
                         .gj_downloads
                         .insert(id, (toast, filename, path, total));
@@ -1028,7 +1042,7 @@ impl MetalSharpApp {
                     let toast = self.live.gj_downloads.remove(&id).and_then(|entry| entry.0);
                     let page_url = self.live.gj_download_pages.remove(&id);
                     if let Some(toast) = toast {
-                        toast::update_download(cx, toast, format!("Finishing {filename}..."), 0.99);
+                        toast::update_download(cx, toast, t!("Finishing {0}...", filename), 0.99);
                     }
                     let Some(live) = Live::get(cx) else { continue };
                     let dir = crate::host_actions::gamejolt_download_dir(&live.home());
@@ -1076,16 +1090,13 @@ impl MetalSharpApp {
                             .await;
                         let _ = this.update(cx, |this, cx| {
                             match (&organized, synced, toast) {
-                                (Ok(name), true, Some(t)) => toast::finish_download(
-                                    cx,
-                                    t,
-                                    format!("{name} downloaded"),
-                                    true,
-                                ),
+                                (Ok(name), true, Some(t)) => {
+                                    toast::finish_download(cx, t, t!("{0} downloaded", name), true)
+                                }
                                 (Ok(name), false, Some(t)) => toast::finish_download(
                                     cx,
                                     t,
-                                    format!("Could not download {name}"),
+                                    t!("Could not download {0}", name),
                                     false,
                                 ),
                                 (Err((_, error)), _, Some(t)) => {
@@ -1108,7 +1119,7 @@ impl MetalSharpApp {
                     self.live.gj_download_pages.remove(&id);
                     if let Some((Some(toast), ..)) = self.live.gj_downloads.remove(&id) {
                         let message = if error.is_empty() {
-                            format!("Could not download {filename}")
+                            t!("Could not download {0}", filename)
                         } else {
                             error
                         };
@@ -1126,8 +1137,9 @@ impl MetalSharpApp {
             toast::update_download(
                 cx,
                 *toast,
-                format!(
-                    "Downloading {filename} — {}%",
+                t!(
+                    "Downloading {0} — {1}%",
+                    filename,
                     (received as f64 / *total as f64 * 100.0).round() as u64
                 ),
                 progress,
@@ -1180,7 +1192,7 @@ impl MetalSharpApp {
 
     // ─────────────────────────── library ───────────────────────────
 
-    /// App.vue `refreshSteamStatus`.
+    /// Refreshes Steam's status from the backend.
     pub(super) fn refresh_steam_status(&mut self, cx: &mut Context<Self>) {
         live::call(
             cx,
@@ -1277,12 +1289,12 @@ impl MetalSharpApp {
                     let ok = result.as_ref().is_some_and(is_ok);
                     if ok {
                         this.live.launcher_status_mut(launcher).running = false;
-                        toast::success(cx, format!("{name} stopped"));
+                        toast::success(cx, t!("{0} stopped", name));
                     } else {
                         toast::error(
                             cx,
                             error_text(result.as_ref())
-                                .unwrap_or_else(|| format!("Could not stop {name}")),
+                                .unwrap_or_else(|| t!("Could not stop {0}", name)),
                         );
                     }
                     cx.notify();
@@ -1305,15 +1317,15 @@ impl MetalSharpApp {
                     == Some(true);
                 if ok && installing {
                     this.live.launcher_status_mut(launcher).installing = true;
-                    toast::info(cx, format!("Downloading and installing {name}…"));
+                    toast::info(cx, t!("Downloading and installing {0}…", name));
                 } else if ok {
                     this.live.launcher_status_mut(launcher).running = true;
-                    toast::success(cx, format!("Starting {name}…"));
+                    toast::success(cx, t!("Starting {0}…", name));
                 } else {
                     toast::error(
                         cx,
                         error_text(result.as_ref())
-                            .unwrap_or_else(|| format!("Could not start {name}")),
+                            .unwrap_or_else(|| t!("Could not start {0}", name)),
                     );
                 }
                 cx.notify();
@@ -1348,7 +1360,7 @@ impl MetalSharpApp {
         );
     }
 
-    /// App.vue `loadLibrary`: coalesced Steam + Ubisoft load and merge.
+    /// Loads the library: coalesced Steam + Ubisoft load and merge.
     pub(super) fn load_library(&mut self, force: bool, cx: &mut Context<Self>) {
         if self.live.library_in_flight {
             if force {
@@ -1424,7 +1436,6 @@ impl MetalSharpApp {
                             this.live.installed_count =
                                 games.iter().filter(|g| g.installed).count();
                             this.live.library = games;
-                            this.live.library_loaded = true;
                             this.rebuild_display_games(cx);
                             // LibraryView-only: never while setup/migration covers it.
                             if !this.live.library.is_empty()
@@ -1515,6 +1526,72 @@ impl MetalSharpApp {
         .detach();
     }
 
+    /// Whether the game is hidden from its pages now: hidden in its settings, and Settings is not showing hidden games.
+    pub(super) fn is_hidden(&self, game: &LibGame) -> bool {
+        !self.show_hidden_games && self.live.hidden_games.contains(&game.hide_key())
+    }
+
+    /// Game Settings > Presentation > Hide from library.
+    pub(super) fn set_game_hidden(&mut self, game: &LibGame, hidden: bool, cx: &mut Context<Self>) {
+        let key = game.hide_key();
+        let changed = if hidden {
+            self.live.hidden_games.insert(key)
+        } else {
+            self.live.hidden_games.remove(&key)
+        };
+        if !changed {
+            return;
+        }
+        self.save_ui_state(cx);
+        if hidden && !self.show_hidden_games {
+            // it leaves the page, and its settings with it
+            self.game_settings_open = false;
+            toast::success(
+                cx,
+                t!(
+                    "{0} is hidden. Settings > General shows hidden games.",
+                    game.name
+                ),
+            );
+        }
+        self.apply_hidden_games(cx);
+    }
+
+    /// Settings > General > Show hidden games.
+    pub(super) fn set_show_hidden_games(&mut self, show: bool, cx: &mut Context<Self>) {
+        self.show_hidden_games = show;
+        self.save_ui_state(cx);
+        self.apply_hidden_games(cx);
+    }
+
+    /// The pages without the hidden games: the app's own lists and the Sharp Library's collections.
+    pub(super) fn apply_hidden_games(&mut self, cx: &mut Context<Self>) {
+        self.sync_sharp_hidden(cx);
+        self.rebuild_display_games(cx);
+        cx.notify();
+    }
+
+    /// The Sharp Library's collections leave out the hidden games.
+    pub(super) fn sync_sharp_hidden(&mut self, cx: &mut Context<Self>) {
+        let hidden: HashSet<u64> = if self.show_hidden_games {
+            HashSet::new()
+        } else {
+            self.live
+                .hidden_games
+                .iter()
+                .filter_map(|key| key.rsplit(':').next()?.parse().ok())
+                .collect()
+        };
+        if let Some(sharp) = self.sharp_preview.clone() {
+            sharp.update(cx, |sharp, cx| {
+                if sharp.hidden != hidden {
+                    sharp.hidden = hidden;
+                    cx.notify();
+                }
+            });
+        }
+    }
+
     /// Recompute the displayed (installed, ordered) list and its artwork.
     pub(super) fn rebuild_display_games(&mut self, cx: &mut Context<Self>) {
         let page = self.page;
@@ -1523,7 +1600,7 @@ impl MetalSharpApp {
             .library
             .iter()
             .chain(&self.live.deck_games)
-            .filter(|game| game.on_page(page))
+            .filter(|game| game.on_page(page) && !self.is_hidden(game))
             .cloned()
             .collect();
         let games = library_model::apply_card_order(
@@ -1818,6 +1895,8 @@ impl MetalSharpApp {
                     preferred_pipeline: entry.engine,
                     deck_engine_options: entry.engine_options,
                     executable_path: entry.executable,
+                    launched_executable: entry.launched_executable,
+                    game_dir: entry.folder,
                     needs_install: !entry.installed,
                     playtime_forever: entry.playtime_seconds / 60,
                     last_played_at: entry.last_played_at,
@@ -1864,12 +1943,12 @@ impl MetalSharpApp {
         };
         cx.spawn(async move |this, cx| {
             let Some(file) = rfd::AsyncFileDialog::new()
-                .set_title(format!(
-                    "Choose {} art for {}",
-                    if hero { "hero" } else { "card" },
-                    game.name
-                ))
-                .add_filter("Image", &["png", "jpg", "jpeg", "webp", "gif"])
+                .set_title(if hero {
+                    t!("Choose hero art for {0}", game.name)
+                } else {
+                    t!("Choose card art for {0}", game.name)
+                })
+                .add_filter(t!("Image"), &["png", "jpg", "jpeg", "webp", "gif"])
                 .pick_file()
                 .await
             else {
@@ -1958,12 +2037,12 @@ impl MetalSharpApp {
                     toast::error(
                         cx,
                         error_text(result.as_ref())
-                            .unwrap_or_else(|| format!("Failed to stop {}", game.name)),
+                            .unwrap_or_else(|| t!("Failed to stop {0}", game.name)),
                     );
                     return;
                 }
                 this.live.running.remove(&game.appid);
-                toast::success(cx, format!("Stopped {}", game.name));
+                toast::success(cx, t!("Stopped {0}", game.name));
                 this.load_library(false, cx);
                 cx.notify();
             },
@@ -2033,13 +2112,13 @@ impl MetalSharpApp {
                         .unwrap_or(0);
                     this.live.play_history.insert(game.appid.to_string(), now);
                     this.save_ui_state(cx);
-                    toast::success(cx, format!("Launched {}", game.name));
+                    toast::success(cx, t!("Launched {0}", game.name));
                     show_launch_quit_hint(game.name.clone(), cx);
                 } else {
                     toast::error(
                         cx,
                         error_text(result.as_ref())
-                            .unwrap_or_else(|| format!("Failed to launch {}", game.name)),
+                            .unwrap_or_else(|| t!("Failed to launch {0}", game.name)),
                     );
                 }
                 cx.notify();
@@ -2284,7 +2363,7 @@ impl MetalSharpApp {
                         this.live.tuning = GameTuning::from_response(key, &result);
                         this.fill_tuning_inputs(cx);
                         if let Some(success) = success {
-                            toast::success(cx, format!("{name}: {success}"));
+                            toast::success(cx, t!("{0}: {1}", name, crate::i18n::text(success)));
                         }
                     }
                     other => {
@@ -2293,8 +2372,8 @@ impl MetalSharpApp {
                             .and_then(|value| value.get("error"))
                             .and_then(Value::as_str)
                             .map(str::to_owned)
-                            .unwrap_or_else(|| "the backend did not answer".to_owned());
-                        toast::error(cx, format!("Could not save {name}'s settings: {detail}"));
+                            .unwrap_or_else(|| t!("the backend did not answer").to_owned());
+                        toast::error(cx, t!("Could not save {0}'s settings: {1}", name, detail));
                     }
                 }
                 cx.notify();
@@ -2311,12 +2390,12 @@ impl MetalSharpApp {
         let (changes, message) = if field == 0 {
             (
                 json!({"env": text}),
-                "environment variables saved (they apply at its next start)",
+                tn!("environment variables saved (they apply at its next start)"),
             )
         } else {
             (
                 json!({"dllOverrides": text}),
-                "DLL overrides saved (they apply at its next start)",
+                tn!("DLL overrides saved (they apply at its next start)"),
             )
         };
         self.save_game_tuning(changes, Some(message), cx);
@@ -2350,7 +2429,7 @@ impl MetalSharpApp {
                 if result.as_ref().is_some_and(is_ok) {
                     this.live.metal_fx_mode = mode;
                 } else {
-                    toast::error(cx, "Failed to update MetalFX");
+                    toast::error(cx, t!("Failed to update MetalFX"));
                 }
                 this.live.metal_fx_busy = false;
                 cx.notify();
@@ -2376,7 +2455,7 @@ impl MetalSharpApp {
                 if result.as_ref().is_some_and(is_ok) {
                     this.live.controller_input = mode;
                 } else {
-                    toast::error(cx, "Failed to update controller input");
+                    toast::error(cx, t!("Failed to update controller input"));
                 }
                 this.live.controller_busy = false;
                 cx.notify();
@@ -2404,10 +2483,10 @@ impl MetalSharpApp {
                     // Games share the Steam client's wineserver, which keeps the setting it
                     // started with.
                     if crate::variant::is_fex() && this.live.wine_steam_running {
-                        toast::info(cx, "msync changes when Steam next starts");
+                        toast::info(cx, t!("msync changes when Steam next starts"));
                     }
                 } else {
-                    toast::error(cx, "Failed to update msync");
+                    toast::error(cx, t!("Failed to update msync"));
                 }
                 this.live.msync_busy = false;
                 cx.notify();
@@ -2470,7 +2549,7 @@ impl MetalSharpApp {
             move |this, result, cx| {
                 match result {
                     Some(state) if is_ok(&state) => this.apply_frame_rate_state(&state),
-                    _ => toast::error(cx, "Failed to update the frame rate limit"),
+                    _ => toast::error(cx, t!("Failed to update the frame rate limit")),
                 }
                 this.live.frame_rate_busy = false;
                 cx.notify();
@@ -2493,7 +2572,7 @@ impl MetalSharpApp {
                 if result.as_ref().is_some_and(is_ok) {
                     this.live.metal_hud = enabled;
                 } else {
-                    toast::error(cx, "Failed to update the Metal HUD");
+                    toast::error(cx, t!("Failed to update the Metal HUD"));
                 }
                 this.live.metal_hud_busy = false;
                 cx.notify();
@@ -2535,7 +2614,7 @@ impl MetalSharpApp {
                             .map(str::to_owned)
                             .collect();
                     }
-                    None => toast::error(cx, "Failed to update the Metal HUD"),
+                    None => toast::error(cx, t!("Failed to update the Metal HUD")),
                 }
                 this.live.metal_hud_busy = false;
                 cx.notify();
@@ -2568,7 +2647,7 @@ impl MetalSharpApp {
                         this.live.game_resolution = value.to_owned();
                     }
                 } else {
-                    toast::error(cx, "Failed to update the display settings");
+                    toast::error(cx, t!("Failed to update the display settings"));
                 }
                 cx.notify();
             },
@@ -2590,7 +2669,7 @@ impl MetalSharpApp {
                 if result.as_ref().is_some_and(is_ok) {
                     this.live.ray_tracing = enabled;
                 } else {
-                    toast::error(cx, "Failed to update ray tracing");
+                    toast::error(cx, t!("Failed to update ray tracing"));
                 }
                 this.live.ray_tracing_busy = false;
                 cx.notify();
@@ -2642,18 +2721,21 @@ impl MetalSharpApp {
                     Some(result) if is_ok(&result) => {
                         this.live.vr_headset = VrHeadset::from_response(&result);
                         if this.live.vr_server_running {
-                            toast::success(cx, "Headset saved: restart the VR server to use it");
+                            toast::success(
+                                cx,
+                                t!("Headset saved: restart the VR server to use it"),
+                            );
                         }
                     }
                     other => toast::error(
                         cx,
-                        format!(
-                            "Could not save the headset: {}",
+                        t!(
+                            "Could not save the headset: {0}",
                             other
                                 .as_ref()
                                 .and_then(|value| value.get("error"))
                                 .and_then(Value::as_str)
-                                .unwrap_or("the backend did not answer")
+                                .unwrap_or(t!("the backend did not answer"))
                         ),
                     ),
                 }
@@ -2685,7 +2767,7 @@ impl MetalSharpApp {
                             .as_ref()
                             .and_then(|value| value.get("error"))
                             .and_then(Value::as_str)
-                            .unwrap_or("The setup step did not start")
+                            .unwrap_or(t!("The setup step did not start"))
                             .to_owned(),
                     ),
                 }
@@ -2709,7 +2791,7 @@ impl MetalSharpApp {
                 if result.as_ref().is_some_and(is_ok) {
                     this.live.x87 = enabled;
                 } else {
-                    toast::error(cx, "Failed to update x87 acceleration");
+                    toast::error(cx, t!("Failed to update x87 acceleration"));
                 }
                 this.live.x87_busy = false;
                 cx.notify();
@@ -2747,19 +2829,21 @@ impl MetalSharpApp {
                         if enabled {
                             if result.get("cache_files_ok").and_then(Value::as_bool) == Some(false)
                             {
-                                "Steam Emu enabled, but no backup cache found — restore from OFF may rely on .orig files only"
+                                t!(
+                                    "Steam emulator is on, but there is no backup of the original files to restore from"
+                                )
                             } else {
-                                "Steam Emu enabled; original Steam DLLs cached for safe restore"
+                                t!("Steam Emu enabled; original Steam DLLs cached for safe restore")
                             }
                         } else {
-                            "Steam Emu disabled; original Steam DLLs restored"
+                            t!("Steam Emu disabled; original Steam DLLs restored")
                         },
                     );
                 } else {
                     toast::error(
                         cx,
                         error_text(result.as_ref())
-                            .unwrap_or_else(|| "Failed to toggle Steam Emu".into()),
+                            .unwrap_or_else(|| t!("Failed to toggle Steam Emu").into()),
                     );
                 }
                 this.live.steam_emu_busy = false;
@@ -2824,9 +2908,9 @@ impl MetalSharpApp {
                     toast::success(
                         cx,
                         if start {
-                            "VR server started"
+                            t!("VR server started")
                         } else {
-                            "VR server stopped"
+                            t!("VR server stopped")
                         },
                     );
                 } else {
@@ -2834,9 +2918,9 @@ impl MetalSharpApp {
                         cx,
                         error_text(result.as_ref()).unwrap_or_else(|| {
                             if start {
-                                "The VR server could not be started".into()
+                                t!("The VR server could not be started").into()
                             } else {
-                                "The VR server could not be stopped".into()
+                                t!("The VR server could not be stopped").into()
                             }
                         }),
                     );
@@ -2937,15 +3021,12 @@ impl MetalSharpApp {
                                 *packed = path.clone();
                             }
                         }
-                        toast::success(
-                            cx,
-                            format!("{} is in Applications as its own app", game.name),
-                        );
+                        toast::success(cx, t!("{0} is in Applications as its own app", game.name));
                     }
                     None => toast::error(
                         cx,
                         error_text(result.as_ref())
-                            .unwrap_or_else(|| format!("Could not pack {} as an app", game.name)),
+                            .unwrap_or_else(|| t!("Could not pack {0} as an app", game.name)),
                     ),
                 }
                 cx.notify();
@@ -2980,12 +3061,12 @@ impl MetalSharpApp {
                             *packed = None;
                         }
                     }
-                    toast::success(cx, format!("Removed {}'s app", game.name));
+                    toast::success(cx, t!("Removed {0}'s app", game.name));
                 } else {
                     toast::error(
                         cx,
                         error_text(result.as_ref())
-                            .unwrap_or_else(|| format!("Could not remove {}'s app", game.name)),
+                            .unwrap_or_else(|| t!("Could not remove {0}'s app", game.name)),
                     );
                 }
                 cx.notify();
@@ -3001,22 +3082,27 @@ impl MetalSharpApp {
         if game.has_native_build || !game.installed {
             return;
         }
-        let default_dir = [&game.executable_path, &game.game_dir, &game.wine_game_path]
-            .into_iter()
-            .flatten()
-            .find(|p| !p.is_empty())
-            .map(|p| {
-                let path = std::path::PathBuf::from(p);
-                if path.is_file() {
-                    path.parent().map(|p| p.to_path_buf()).unwrap_or(path)
-                } else {
-                    path
-                }
-            });
+        let default_dir = [
+            &game.executable_path,
+            &game.launched_executable,
+            &game.game_dir,
+            &game.wine_game_path,
+        ]
+        .into_iter()
+        .flatten()
+        .find(|p| !p.is_empty())
+        .map(|p| {
+            let path = std::path::PathBuf::from(p);
+            if path.is_file() {
+                path.parent().map(|p| p.to_path_buf()).unwrap_or(path)
+            } else {
+                path
+            }
+        });
         cx.spawn(async move |this, cx| {
             let mut dialog = rfd::AsyncFileDialog::new()
-                .set_title("Choose game executable")
-                .add_filter("Windows executable", &["exe"]);
+                .set_title(t!("Choose game executable"))
+                .add_filter(t!("Windows executable"), &["exe"]);
             if let Some(dir) = default_dir.filter(|d| d.is_dir()) {
                 dialog = dialog.set_directory(dir);
             }
@@ -3037,7 +3123,7 @@ impl MetalSharpApp {
                             toast::error(
                                 cx,
                                 error_text(result.as_ref()).unwrap_or_else(|| {
-                                    format!("Could not save {}'s executable", game.name)
+                                    t!("Could not save {0}'s executable", game.name)
                                 }),
                             );
                             return;
@@ -3050,13 +3136,21 @@ impl MetalSharpApp {
                             .unwrap_or(selected);
                         for list in [&mut this.games, &mut this.live.library] {
                             if let Some(entry) = list.iter_mut().find(|g| g.key() == game.key()) {
-                                entry.executable_path = Some(saved.clone());
+                                // a Windows program's or Game Jolt game's is the one the Sharp Library launches
+                                if entry.launched_executable.is_some() {
+                                    entry.launched_executable = Some(saved.clone());
+                                } else {
+                                    entry.executable_path = Some(saved.clone());
+                                }
                             }
                         }
-                        toast::success(cx, format!("{}: launch executable saved", game.name));
-                        // GOG's entries come from the Sharp Library's lists: reload them
-                        // so the deck keeps the new executable.
-                        if game.page() == LibraryPage::Gog {
+                        toast::success(cx, t!("{0}: launch executable saved", game.name));
+                        // GOG's, Windows programs' and Game Jolt's entries come from the Sharp Library's lists:
+                        // reload them so the deck keeps the new executable.
+                        if matches!(
+                            game.page(),
+                            LibraryPage::Gog | LibraryPage::WindowsPrograms | LibraryPage::GameJolt
+                        ) {
                             if let Some(sharp) = this.sharp_preview.clone() {
                                 sharp.update(cx, |sharp, cx| sharp.reload(cx));
                             }
@@ -3111,8 +3205,8 @@ impl MetalSharpApp {
             });
             toast::success(
                 cx,
-                format!(
-                    "{}: {} selected",
+                t!(
+                    "{0}: {1} selected",
                     game.name,
                     library_model::pipeline_label(&pipeline)
                 ),
@@ -3162,8 +3256,8 @@ impl MetalSharpApp {
                 if ok {
                     toast::success(
                         cx,
-                        format!(
-                            "{}: {} selected",
+                        t!(
+                            "{0}: {1} selected",
                             game.name,
                             library_model::pipeline_label(&pipeline)
                         ),
@@ -3192,9 +3286,9 @@ impl MetalSharpApp {
                         this.live.selected_pipeline = previous;
                     }
                     let fallback = if collection {
-                        format!("Failed to update {}", game.name)
+                        t!("Failed to update {0}", game.name)
                     } else {
-                        "Could not save bottle route".into()
+                        t!("Could not save bottle route").into()
                     };
                     toast::error(cx, error_text(result.as_ref()).unwrap_or(fallback));
                     if collection {
@@ -3249,15 +3343,15 @@ impl MetalSharpApp {
                 if ok {
                     this.live.wine_steam_running = true;
                 }
-                toast::show(
-                    cx,
-                    error_text(result.as_ref()).unwrap_or_else(|| "Starting Wine Steam...".into()),
-                    if ok {
-                        toast::ToastKind::Success
-                    } else {
-                        toast::ToastKind::Error
-                    },
-                );
+                if ok {
+                    toast::success(cx, t!("Wine Steam started"));
+                } else {
+                    toast::error(
+                        cx,
+                        error_text(result.as_ref())
+                            .unwrap_or_else(|| t!("Failed to start Wine Steam").into()),
+                    );
+                }
                 if reload {
                     this.load_library(false, cx);
                 }
@@ -3286,7 +3380,7 @@ impl MetalSharpApp {
                 }
                 toast::show(
                     cx,
-                    error_text(result.as_ref()).unwrap_or_else(|| "Wine Steam stopped".into()),
+                    error_text(result.as_ref()).unwrap_or_else(|| t!("Wine Steam stopped").into()),
                     if ok {
                         toast::ToastKind::Success
                     } else {
@@ -3321,7 +3415,7 @@ impl MetalSharpApp {
                     toast::show(
                         cx,
                         error_text(result.as_ref())
-                            .unwrap_or_else(|| "Ubisoft Connect stopped".into()),
+                            .unwrap_or_else(|| t!("Ubisoft Connect stopped").into()),
                         if ok {
                             toast::ToastKind::Success
                         } else {
@@ -3348,22 +3442,22 @@ impl MetalSharpApp {
                     == Some(true);
                 if ok && installing {
                     this.live.ubisoft_installing = true;
-                    toast::info(cx, "Downloading and installing Ubisoft Connect…");
+                    toast::info(cx, t!("Downloading and installing Ubisoft Connect…"));
                 } else if ok {
                     this.live.ubisoft_running = true;
                     toast::success(
                         cx,
                         if crate::variant::is_fex() {
-                            "Starting Ubisoft Connect with Mullion…"
+                            t!("Starting Ubisoft Connect with Mullion…")
                         } else {
-                            "Starting Ubisoft Connect with D3DMetal…"
+                            t!("Starting Ubisoft Connect with D3DMetal…")
                         },
                     );
                 } else {
                     toast::error(
                         cx,
                         error_text(result.as_ref())
-                            .unwrap_or_else(|| "Could not start Ubisoft Connect".into()),
+                            .unwrap_or_else(|| t!("Could not start Ubisoft Connect").into()),
                     );
                 }
                 cx.notify();
@@ -3378,7 +3472,7 @@ impl MetalSharpApp {
         }
         self.steam_options_open = false;
         self.live.steam_fix_busy = true;
-        toast::info(cx, "Fixing Steam...");
+        toast::info(cx, t!("Fixing Steam…"));
         let Some(live) = Live::get(cx) else { return };
         cx.notify();
         cx.spawn(async move |this, cx| {
@@ -3396,7 +3490,7 @@ impl MetalSharpApp {
                     Ok(output) => toast::success(
                         cx,
                         if output.is_empty() {
-                            "Fix Steam".into()
+                            t!("Steam fixed").into()
                         } else {
                             output
                         },
@@ -3404,7 +3498,7 @@ impl MetalSharpApp {
                     Err(error) => toast::error(
                         cx,
                         if error.is_empty() {
-                            "Fix Steam".into()
+                            t!("Could not fix Steam").into()
                         } else {
                             error
                         },
@@ -3427,8 +3521,9 @@ impl MetalSharpApp {
                     .spawn(async move {
                         rfd::MessageDialog::new()
                             .set_title("Steam Art Manager")
-                            .set_description(format!(
-                                "If Steam Art Manager asks for your Steam install path, paste (⌘V) the path below — it has been copied to your clipboard:\n\n{detail}"
+                            .set_description(t!(
+                                "If Steam Art Manager asks for your Steam install path, paste (⌘V) the path below — it has been copied to your clipboard:\n\n{0}",
+                                detail
                             ))
                             .set_level(rfd::MessageLevel::Info)
                             .show();
@@ -3586,7 +3681,7 @@ impl MetalSharpApp {
                                         progress.get("error").and_then(Value::as_str)
                                     {
                                         flow.install_logs
-                                            .push((format!("Error: {error}"), LogClass::Error));
+                                            .push((t!("Error: {0}", error), LogClass::Error));
                                     }
                                     flow.installing = false;
                                     flow.install_failed = true;
@@ -3793,7 +3888,7 @@ impl MetalSharpApp {
                     toast::error(
                         cx,
                         error_text(result.as_ref()).unwrap_or_else(|| {
-                            "Wine processes from the Steam install are still running".into()
+                            t!("Wine processes from the Steam install are still running").into()
                         }),
                     );
                 }
@@ -3919,7 +4014,7 @@ impl MetalSharpApp {
                     if missing_id {
                         toast::error(cx, this.copy.api_key_steam_id_missing.clone());
                     } else {
-                        toast::success(cx, "Steam API key saved");
+                        toast::success(cx, t!("Steam API key saved"));
                     }
                     this.setup_save_keys(String::new(), cx);
                 },
@@ -3966,7 +4061,7 @@ impl MetalSharpApp {
                             .and_then(Value::as_str)
                             .unwrap_or("")
                             .to_owned();
-                        toast::success(cx, format!("Update available: v{version}"));
+                        toast::success(cx, t!("Update available: v{0}", version));
                     }
                     this.live.update_status = Some(result);
                     cx.notify();
@@ -4089,13 +4184,13 @@ impl MetalSharpApp {
     pub(super) fn update_build_name(&self, variant: &str) -> String {
         let version = self.update_field("latest_version").unwrap_or_default();
         if variant == "fex" {
-            format!("MetalSharp {version} Arm64 with FEX")
+            t!("MetalSharp {0} Arm64 with FEX", version)
         } else {
             format!("MetalSharp {version} x86_64")
         }
     }
 
-    /// App.vue `beginUpdateDownload`. A newer version of the build that is running comes through Sparkle when this
+    /// Starts an update's download. A newer version of the build that is running comes through Sparkle when this
     /// MetalSharp has it (a `.delta` when the release carries one for this version); switching to the other build,
     /// and a release whose feed has nothing newer, take the release's DMG as before.
     pub(super) fn begin_update_download(&mut self, variant: &'static str, cx: &mut Context<Self>) {
@@ -4110,7 +4205,7 @@ impl MetalSharpApp {
         {
             self.live.update_downloading = true;
             self.live.update_progress = 0.0;
-            self.live.update_message = "Checking for the update...".into();
+            self.live.update_message = t!("Checking for the update...").into();
             cx.notify();
             self.poll_sparkle_update(variant, 0, false, cx);
             return;
@@ -4146,7 +4241,7 @@ impl MetalSharpApp {
                         toast::error(
                             cx,
                             if state.error.is_empty() {
-                                "The update failed".to_owned()
+                                t!("The update failed").to_owned()
                             } else {
                                 state.error.clone()
                             },
@@ -4204,12 +4299,12 @@ impl MetalSharpApp {
                         .request("POST", "/steam/stop", None, MS(15_000))
                         .map(live::unwrap_data)
                         .map_err(|error| {
-                            format!("Could not stop Steam and Wine for the update: {error}")
+                            t!("Could not stop Steam and Wine for the update: {0}", error)
                         })?;
                     if !is_ok(&stop) || stop.get("running").and_then(Value::as_bool) != Some(false)
                     {
                         return Err(error_text(Some(&stop)).unwrap_or_else(|| {
-                            "Steam and Wine did not stop; the update was not installed.".into()
+                            t!("Steam and Wine did not stop; the update was not installed.").into()
                         }));
                     }
                     let now = std::time::SystemTime::now()
@@ -4224,7 +4319,7 @@ impl MetalSharpApp {
                             crate::sparkle::migration_marker(&version, variant, now)
                         ),
                     )
-                    .map_err(|error| format!("Could not prepare the update: {error}"))?;
+                    .map_err(|error| t!("Could not prepare the update: {0}", error))?;
                     live.stop_backend();
                     Ok(())
                 })
@@ -4239,7 +4334,7 @@ impl MetalSharpApp {
                         this.live.update_downloading = false;
                         toast::error(
                             cx,
-                            "The update is no longer ready; restart MetalSharp and try again.",
+                            t!("The update is no longer ready; restart MetalSharp and try again."),
                         );
                         cx.notify();
                     }
@@ -4266,14 +4361,14 @@ impl MetalSharpApp {
             }
         };
         let Some(pid) = live.backend_pid() else {
-            toast::error(cx, "Cannot get backend PID");
+            toast::error(cx, t!("Could not find game services' process"));
             return;
         };
         let Some(target) = self
             .update_field("latest_version")
             .filter(|v| !v.is_empty())
         else {
-            toast::error(cx, "Update version is unavailable");
+            toast::error(cx, t!("Update version is unavailable"));
             return;
         };
         let url_key = if variant == "fex" {
@@ -4296,16 +4391,16 @@ impl MetalSharpApp {
             toast::error(
                 cx,
                 if variant == "fex" {
-                    "FEX update DMG is unavailable"
+                    t!("FEX update DMG is unavailable")
                 } else {
-                    "Update DMG asset is unavailable"
+                    t!("This update's download is not available")
                 },
             );
             return;
         }
         self.live.update_downloading = true;
         self.live.update_progress = 0.0;
-        self.live.update_message = "Starting download...".into();
+        self.live.update_message = t!("Starting download...").into();
         crate::updater_bridge::clear_install_status(&live.home());
         cx.notify();
         live::call(
@@ -4319,7 +4414,7 @@ impl MetalSharpApp {
                     toast::error(
                         cx,
                         error_text(result.as_ref())
-                            .unwrap_or_else(|| "Failed to start download".into()),
+                            .unwrap_or_else(|| t!("Failed to start download").into()),
                     );
                     this.live.update_downloading = false;
                     cx.notify();
@@ -4380,7 +4475,7 @@ impl MetalSharpApp {
                                         .and_then(Value::as_str)
                                         .map(str::to_owned)
                                     else {
-                                        toast::error(cx, "Download complete but DMG not found");
+                                        toast::error(cx, t!("Download complete but DMG not found"));
                                         this.live.update_downloading = false;
                                         cx.notify();
                                         return;
@@ -4394,7 +4489,7 @@ impl MetalSharpApp {
                                         cx.notify();
                                         return;
                                     }
-                                    this.live.update_message = "Installing update...".into();
+                                    this.live.update_message = t!("Installing update...").into();
                                     this.live.update_progress = 90.0;
                                     cx.notify();
                                     this.poll_update_install(0, cx);
@@ -4407,13 +4502,13 @@ impl MetalSharpApp {
                                 progress
                                     .get("error")
                                     .and_then(Value::as_str)
-                                    .unwrap_or("Download failed")
+                                    .unwrap_or(t!("Download failed"))
                                     .to_owned(),
                             );
                             cx.notify();
                         } else if polls > 3600 {
                             this.live.update_downloading = false;
-                            toast::error(cx, "Update download timed out");
+                            toast::error(cx, t!("Update download timed out"));
                             cx.notify();
                         } else {
                             this.poll_update_download(variant, script, pid, target, polls, cx);
@@ -4434,7 +4529,7 @@ impl MetalSharpApp {
                 let Some(status) = crate::updater_bridge::read_install_status(&live.home()) else {
                     if polls > 180 {
                         this.live.update_downloading = false;
-                        toast::error(cx, "Installer did not report status");
+                        toast::error(cx, t!("Installer did not report status"));
                         cx.notify();
                     } else {
                         this.poll_update_install(polls, cx);
@@ -4448,14 +4543,14 @@ impl MetalSharpApp {
                 this.live.update_message = status
                     .get("message")
                     .and_then(Value::as_str)
-                    .unwrap_or("Installing...")
+                    .unwrap_or(t!("Installing..."))
                     .to_owned();
                 match status.get("phase").and_then(Value::as_str) {
                     Some("complete") => {
                         this.live.update_downloading = false;
                         this.live.update_progress = 100.0;
                         this.live.update_message.clear();
-                        toast::success(cx, "Update installed — restarting...");
+                        toast::success(cx, t!("Update installed — restarting..."));
                         cx.notify();
                         cx.spawn(async move |_, cx| {
                             cx.background_executor().timer(MS(2000)).await;
@@ -4469,7 +4564,7 @@ impl MetalSharpApp {
                             .get("error")
                             .and_then(Value::as_str)
                             .or_else(|| status.get("message").and_then(Value::as_str))
-                            .unwrap_or("Install failed")
+                            .unwrap_or(t!("Install failed"))
                             .to_owned();
                         toast::error(cx, message);
                         cx.notify();
@@ -4524,7 +4619,7 @@ impl MetalSharpApp {
                 }
                 this.migration_view.status = "error".into();
                 this.migration_view.error = if error.is_empty() {
-                    "Migration could not start".into()
+                    t!("Migration could not start").into()
                 } else {
                     error
                 };
@@ -4588,10 +4683,10 @@ impl MetalSharpApp {
                     let stop = live
                         .request("POST", "/steam/stop", None, MS(15_000))
                         .map(live::unwrap_data)
-                        .map_err(|error| format!("Could not stop managed Wine processes: {error}"))?;
+                        .map_err(|error| t!("Could not stop managed Wine processes: {0}", error))?;
                     if !is_ok(&stop) || stop.get("running").and_then(Value::as_bool) != Some(false) {
                         return Err(error_text(Some(&stop)).unwrap_or_else(|| {
-                            "Managed Wine processes did not stop; MetalSharp was not relaunched.".into()
+                            t!("Managed Wine processes did not stop; MetalSharp was not relaunched.").into()
                         }));
                     }
                     let _ = live.request("POST", "/update/cleanup", None, MS(10_000));
@@ -4716,7 +4811,7 @@ impl MetalSharpApp {
                     this.live.streaming.installing = false;
                     match status.progress_status.as_deref() {
                         Some("complete") => {
-                            toast::success(cx, "Sunshine installed — launching it now");
+                            toast::success(cx, t!("Sunshine installed — launching it now"));
                             this.streaming_launch(cx);
                         }
                         Some("error") => toast::error(
@@ -4724,7 +4819,7 @@ impl MetalSharpApp {
                             status
                                 .progress_detail
                                 .clone()
-                                .unwrap_or_else(|| "Sunshine installation failed".into()),
+                                .unwrap_or_else(|| t!("Sunshine installation failed").into()),
                         ),
                         _ => {}
                     }
@@ -4751,7 +4846,7 @@ impl MetalSharpApp {
                     toast::error(
                         cx,
                         error_text(result.as_ref())
-                            .unwrap_or_else(|| "Failed to start the Sunshine download".into()),
+                            .unwrap_or_else(|| t!("Failed to start the Sunshine download").into()),
                     );
                     cx.notify();
                     return;
@@ -4779,7 +4874,7 @@ impl MetalSharpApp {
                     toast::error(
                         cx,
                         error_text(result.as_ref())
-                            .unwrap_or_else(|| "Could not launch Sunshine".into()),
+                            .unwrap_or_else(|| t!("Could not launch Sunshine").into()),
                     );
                     cx.notify();
                     return;
@@ -4792,10 +4887,12 @@ impl MetalSharpApp {
                 {
                     toast::error(
                         cx,
-                        "Sunshine is running, but it uses different web credentials — manage them in the Sunshine web UI",
+                        t!(
+                            "Sunshine is running, but it uses different web credentials — manage them in the Sunshine web UI"
+                        ),
                     );
                 } else {
-                    toast::success(cx, "Sunshine is running — pair your device below");
+                    toast::success(cx, t!("Sunshine is running — pair your device below"));
                 }
                 this.streaming_refresh(cx, |_, _, _| {});
             },
@@ -4829,7 +4926,7 @@ impl MetalSharpApp {
         };
         let pin = pin_input.read(cx).content.trim().to_owned();
         if pin.len() != 4 || !pin.bytes().all(|b| b.is_ascii_digit()) {
-            toast::error(cx, "Enter the 4-digit PIN shown in Moonlight");
+            toast::error(cx, t!("Enter the 4-digit PIN shown in Moonlight"));
             return;
         }
         self.live.streaming.pairing = true;
@@ -4846,12 +4943,14 @@ impl MetalSharpApp {
                     pin_input.update(cx, |input, cx| input.clear(cx));
                     toast::success(
                         cx,
-                        "Paired! Open Moonlight on your device and tap your Mac to start streaming",
+                        t!(
+                            "Paired! Open Moonlight on your device and tap your Mac to start streaming"
+                        ),
                     );
                 } else {
                     toast::error(
                         cx,
-                        error_text(result.as_ref()).unwrap_or_else(|| "Pairing failed".into()),
+                        error_text(result.as_ref()).unwrap_or_else(|| t!("Pairing failed").into()),
                     );
                 }
                 this.streaming_refresh(cx, |_, _, _| {});
@@ -4868,12 +4967,12 @@ impl MetalSharpApp {
             MS(30_000),
             |this, result, cx| {
                 if result.as_ref().is_some_and(is_ok) {
-                    toast::success(cx, "All paired devices removed");
+                    toast::success(cx, t!("All paired devices removed"));
                 } else {
                     toast::error(
                         cx,
                         error_text(result.as_ref())
-                            .unwrap_or_else(|| "Could not unpair devices".into()),
+                            .unwrap_or_else(|| t!("Could not unpair devices").into()),
                     );
                 }
                 this.streaming_refresh(cx, |_, _, _| {});
@@ -4951,9 +5050,7 @@ fn ensure_metalsharp_dirs(home: &std::path::Path) {
         "sharp-library",
         "shader-cache",
         "pipeline-cache",
-        "runtime/fna",
         "runtime/shims",
-        "runtime/mono-x86",
         "runtime/dxvk-1.10.3",
     ] {
         let _ = std::fs::create_dir_all(home.join(dir));
@@ -5105,8 +5202,8 @@ pub(super) fn run_bash_script(script: &str, live: &Live) -> Result<String, Strin
     if output.status.success() {
         Ok(text)
     } else if text.is_empty() {
-        Err(format!(
-            "Steam fix exited with code {}",
+        Err(t!(
+            "Steam fix exited with code {0}",
             output.status.code().unwrap_or(-1)
         ))
     } else {

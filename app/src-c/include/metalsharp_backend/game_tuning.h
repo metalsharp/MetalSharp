@@ -31,8 +31,9 @@ typedef struct {
     char windows_version[12]; /* "" keeps the prefix's own */
     unsigned cpu_cores;       /* 0: every core */
     bool low_priority;
-    signed char retina; /* -1: the Retina setting (Settings > Graphics); 0 off, 1 on. A game in a bottle of its own only:
-                           Retina is the prefix's (RetinaMode and its DPI), so a shared prefix keeps the setting */
+    signed char retina; /* -1: the Retina setting (Settings > Graphics); 0 off, 1 on. Retina is the prefix's (RetinaMode
+                           and its DPI) and Wine keeps the one it started with: each launch sets it in a prefix Wine is
+                           not running in, and a Steam game's restarts Wine Steam for it */
     bool zink;          /* OpenGL through Zink (SharpGL_Switch=1) instead of WineMetalGL */
     bool kosmickrisp;   /* Vulkan through KosmicKrisp (SharpVK_Switch=1) instead of MoltenVK; macOS 26 or later */
     bool eac;           /* Easy Anti-Cheat: the game starts on MetalSharp Wine's Linux engine (wine -linuxhost), where
@@ -78,6 +79,12 @@ char* ms_game_tuning_registry_text(const char* executable_name, const char* dll_
  * set, and the low-priority watch on its executable. */
 void ms_game_tuning_prepare_launch(const char* home, const char* provider, const char* id, const char* prefix,
                                    const char* game_dir, const char* executable);
+/* The Retina a launch of the game wants: its own, or else Settings > Graphics'. */
+bool ms_game_tuning_retina_wanted(const char* home, const char* provider, const char* id);
+/* Whether Wine is running in the prefix with the other Retina: it keeps the one it started with until it stops. */
+bool ms_game_tuning_prefix_retina_differs(const char* prefix, bool retina);
+/* Records the Retina just written to the prefix's registry (the one Wine then runs with there). */
+void ms_game_tuning_note_prefix_retina(const char* prefix, bool retina);
 /* In the forked child that execs the game (or the launcher tool that starts it): the variables, the
  * CPU count and the priority. */
 void ms_game_tuning_apply_child(const char* home, const char* provider, const char* id);

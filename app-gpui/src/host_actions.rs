@@ -187,6 +187,18 @@ pub fn open_folder(path: &Path) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// Opens a file in the application macOS has for it (a log opens in Console).
+pub fn open_file(path: &Path) -> Result<(), String> {
+    if !path.is_file() {
+        return Err(format!("{} is not a file", path.display()));
+    }
+    std::process::Command::new("/usr/bin/open")
+        .arg(path)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 /// main `verifyMetalsharpDataAccess`.
 pub fn verify_data_access(home: &Path) -> Value {
     let dirs = [
@@ -196,9 +208,7 @@ pub fn verify_data_access(home: &Path) -> Value {
         "sharp-library",
         "shader-cache",
         "pipeline-cache",
-        "runtime/fna",
         "runtime/shims",
-        "runtime/mono-x86",
         "runtime/dxvk-1.10.3",
     ];
     for dir in dirs {
@@ -431,7 +441,7 @@ pub fn organize_gamejolt_download(
         } else {
             let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
             Err(if stderr.is_empty() {
-                format!("{program} failed")
+                t!("{0} failed", program)
             } else {
                 stderr
             })

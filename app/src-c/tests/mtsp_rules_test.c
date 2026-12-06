@@ -12,20 +12,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* mtsp.c's Steam helpers, which these tests don't reach. */
-char* ms_steam_mtsp_inspect_json(const char* home, const unsigned char* body, size_t length, int* status, int mode) {
-    (void)home, (void)body, (void)length, (void)status, (void)mode;
-    return NULL;
-}
-char* ms_steam_game_dir(const char* home, unsigned appid) {
-    (void)home, (void)appid;
-    return NULL;
-}
-const char* ms_steam_detect_graphics_pipeline(const char* game_dir) {
-    (void)game_dir;
-    return NULL;
-}
-
 static char* rule_pipeline(const ms_json* rules, long long appid) {
     for (size_t i = 0; i < ms_json_array_length(rules); i++) {
         const ms_json* rule = ms_json_array_get(rules, i);

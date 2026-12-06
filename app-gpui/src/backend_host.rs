@@ -74,7 +74,9 @@ fn backend_socket(home: &Path) -> PathBuf {
 /// `sockaddr_un.sun_path` holds 104 bytes on macOS, including the terminator.
 fn check_socket_path(home: &Path) -> Result<()> {
     if backend_socket(home).as_os_str().len() >= 104 {
-        bail!("MetalSharp home path is too long for the backend socket");
+        bail!(t!(
+            "MetalSharp home path is too long for the backend socket"
+        ));
     }
     Ok(())
 }
@@ -136,7 +138,9 @@ impl BackendHost {
             terminate_stale_production_backend(&socket);
         }
         if socket_in_use(&socket) {
-            bail!("Backend socket is already in use; no foreign process will be adopted or killed");
+            bail!(t!(
+                "Backend socket is already in use; no foreign process will be adopted or killed"
+            ));
         }
         // Production matches Electron: no session token, because the updater
         // script and other local helpers query /status unauthenticated.
@@ -213,7 +217,7 @@ impl BackendHost {
         }
         let child = command
             .spawn()
-            .context("Could not spawn packaged C backend")?;
+            .context(t!("Could not spawn packaged C backend"))?;
         let client = match token {
             Some(token) => BackendClient::for_socket(&socket).with_client_token(token)?,
             None => BackendClient::for_socket(&socket),
@@ -232,7 +236,7 @@ impl BackendHost {
         let deadline = Instant::now() + Duration::from_secs(15);
         loop {
             if host.child.try_wait()?.is_some() {
-                bail!("C backend exited during startup");
+                bail!(t!("C backend exited during startup"));
             }
             let reply = host
                 .client
@@ -253,7 +257,7 @@ impl BackendHost {
                 }
             }
             if Instant::now() >= deadline {
-                bail!("Owned backend did not become ready within 15 seconds");
+                bail!(t!("Owned backend did not become ready within 15 seconds"));
             }
             thread::sleep(Duration::from_millis(100));
         }
@@ -369,6 +373,22 @@ fn validate_home(home: &Path, user_home: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::backend::BackendError;
+    use serde_json::{Value, json};
+    fn get(client: &BackendClient, path: &str) -> Result<Value, BackendError> {
+        client.request("GET", path, None, Duration::from_secs(30))
+    }
+    fn post(client: &BackendClient, path: &str, body: Value) -> Result<Value, BackendError> {
+        client.request("POST", path, Some(&body), Duration::from_secs(600))
+    }
+    /// A boolean the backend may leave out, with the value the app assumes then.
+    fn flag(value: &Value, key: &str, missing: bool) -> bool {
+        value.get(key).and_then(Value::as_bool).unwrap_or(missing)
+    }
+    fn status_pid(client: &BackendClient) -> Option<u32> {
+        let pid = get(client, "/status").unwrap()["pid"].as_u64()?;
+        u32::try_from(pid).ok()
+    }
     #[test]
     fn validation_rejects_production_paths_and_traversal() {
         let root = Path::new("/Users/fixture");
@@ -401,66 +421,72 @@ mod tests {
         };
         let mut host = BackendHost::start(&config).unwrap();
         let client = host.client();
-        assert_eq!(client.status().unwrap().pid, Some(host.child.id()));
-        let setup = client.setup_state().unwrap();
-        assert!(!setup.completed);
+        assert_eq!(status_pid(&client), Some(host.child.id()));
+        assert!(!flag(
+            &get(&client, "/setup/state").unwrap(),
+            "completed",
+            false
+        ));
         let unauthorized = BackendClient::for_socket(&config.socket());
         assert!(matches!(
-            unauthorized.status(),
-            Err(crate::backend::BackendError::Http(401))
+            get(&unauthorized, "/status"),
+            Err(BackendError::Http(401))
         ));
         assert!(matches!(
-            unauthorized.save_preference(crate::configuration::PreferenceChange::Msync(false)),
-            Err(crate::backend::BackendError::Http(401))
+            post(&unauthorized, "/config", json!({"msync":false})),
+            Err(BackendError::Http(401))
         ));
-        assert!(client.configuration().unwrap().msync);
-        assert!(
-            !client
-                .launcher_status(crate::backend::Launcher::Steam)
-                .unwrap()
-                .installed
+        assert!(flag(&get(&client, "/config").unwrap(), "msync", true));
+        for launcher in ["/steam/status", "/ubisoft/status"] {
+            assert!(!flag(&get(&client, launcher).unwrap(), "installed", false));
+        }
+        assert_eq!(
+            get(&client, "/setup/install-progress").unwrap()["status"],
+            "idle"
         );
-        assert!(
-            !client
-                .launcher_status(crate::backend::Launcher::Ubisoft)
-                .unwrap()
-                .installed
-        );
-        assert_eq!(client.install_progress().unwrap().status, "idle");
         // External /Volumes Steam libraries are discovered regardless of home,
         // so only require that the isolated library request succeeds.
-        assert!(client.library(crate::backend::Launcher::Steam).is_ok());
+        assert!(get(&client, "/steam/library").unwrap()["games"].is_array());
         assert!(
-            client
-                .library(crate::backend::Launcher::Ubisoft)
+            get(&client, "/ubisoft/library").unwrap()["games"]
+                .as_array()
                 .unwrap()
-                .games
                 .is_empty()
         );
-        assert!(!client.setup_dependencies().unwrap().all_installed);
+        assert!(!flag(
+            &get(&client, "/setup/dependencies").unwrap(),
+            "allInstalled",
+            false
+        ));
         // Read-only Sunshine contract check; never installs, starts, stops or pairs.
         // Its app path is global, so do not assume this machine lacks Sunshine.
-        let streaming = client.streaming_status().unwrap();
-        assert!(!streaming.creds_configured);
-        assert!(!streaming.can_pair());
-        assert!(streaming.creds_username.is_empty());
+        let streaming = get(&client, "/streaming/status").unwrap();
+        assert_eq!(streaming["creds_configured"], false);
+        let streaming: crate::streaming::StreamingStatus =
+            serde_json::from_value(streaming).unwrap();
+        assert!(!streaming.creds_valid);
+        assert!(streaming.sanitize().creds_username.is_empty());
         assert!(matches!(
-            unauthorized.streaming_status(),
-            Err(crate::backend::BackendError::Http(401))
+            get(&unauthorized, "/streaming/status"),
+            Err(BackendError::Http(401))
         ));
         std::fs::write(
             home.join("logs/gpui-fixture.log"),
             "runtime fixture ready\nAuthorization: Bearer fixture-private\n",
         )
         .unwrap();
-        let logs = client.diagnostic_logs().unwrap();
-        let fixture = logs
-            .logs
+        let logs = get(&client, "/logs").unwrap();
+        let fixture = logs["logs"]
+            .as_array()
+            .unwrap()
             .iter()
-            .find(|file| file.name == "gpui-fixture.log")
+            .find(|file| file["name"] == "gpui-fixture.log")
             .unwrap();
-        assert_eq!(fixture.lines[0], "runtime fixture ready");
-        assert!(!fixture.lines[1].contains("fixture-private"));
+        assert_eq!(fixture["lines"][0], "runtime fixture ready");
+        assert!(
+            !crate::diagnostics::redact_line(fixture["lines"][1].as_str().unwrap())
+                .contains("fixture-private")
+        );
         // Persist only a fixture preference and retain unknown future config keys.
         let config_path = home.join("configs/config.json");
         std::fs::create_dir_all(config_path.parent().unwrap()).unwrap();
@@ -469,16 +495,10 @@ mod tests {
             r#"{"msync":true,"futureFixture":{"keep":123}}"#,
         )
         .unwrap();
-        assert!(client.configuration().unwrap().msync);
-        client
-            .save_preference(crate::configuration::PreferenceChange::Msync(false))
-            .unwrap();
-        client
-            .save_preference(crate::configuration::PreferenceChange::ControllerInput(
-                crate::configuration::ControllerInput::XInput,
-            ))
-            .unwrap();
-        assert!(!client.configuration().unwrap().msync);
+        assert!(flag(&get(&client, "/config").unwrap(), "msync", true));
+        post(&client, "/config", json!({"msync":false})).unwrap();
+        post(&client, "/config", json!({"controllerInput":"x"})).unwrap();
+        assert!(!flag(&get(&client, "/config").unwrap(), "msync", true));
         let saved: serde_json::Value =
             serde_json::from_slice(&std::fs::read(&config_path).unwrap()).unwrap();
         assert_eq!(saved["futureFixture"]["keep"], 123);
@@ -489,21 +509,19 @@ mod tests {
         drop(host);
         let mut restarted = BackendHost::start(&config).unwrap();
         assert_ne!(first_pid, restarted.child.id());
-        assert_eq!(
-            restarted.client().status().unwrap().pid,
-            Some(restarted.child.id())
-        );
-        assert!(!restarted.client().setup_state().unwrap().completed);
-        assert!(matches!(
-            client.status(),
-            Err(crate::backend::BackendError::Http(401))
+        assert_eq!(status_pid(&restarted.client()), Some(restarted.child.id()));
+        assert!(!flag(
+            &get(&restarted.client(), "/setup/state").unwrap(),
+            "completed",
+            false
         ));
-        let persisted = restarted.client().configuration().unwrap();
-        assert!(!persisted.msync);
-        assert_eq!(
-            persisted.controller_input,
-            crate::configuration::ControllerInput::XInput
-        );
+        assert!(matches!(
+            get(&client, "/status"),
+            Err(BackendError::Http(401))
+        ));
+        let persisted = get(&restarted.client(), "/config").unwrap();
+        assert!(!flag(&persisted, "msync", true));
+        assert_eq!(persisted["controllerInput"], "x");
         // Simulate a crash, then prove RAII cleanup cannot kill/adopt a replacement
         // listener that happens to occupy the old socket.
         restarted.child.kill().unwrap();
@@ -535,12 +553,12 @@ mod tests {
         let first_pid = first.child.id();
         // Electron-style: updater scripts can read /status without a token.
         let anonymous = BackendClient::for_socket(&config.socket());
-        assert_eq!(anonymous.status().unwrap().pid, Some(first_pid));
+        assert_eq!(status_pid(&anonymous), Some(first_pid));
         // Leak the first host (simulating an orphan); a new launch must replace it.
         std::mem::forget(first);
         let mut second = BackendHost::start(&config).unwrap();
         assert_ne!(second.child.id(), first_pid);
-        assert_eq!(anonymous.status().unwrap().pid, Some(second.child.id()));
+        assert_eq!(status_pid(&anonymous), Some(second.child.id()));
         // The leaked child was terminated by the second launch; reap it.
         let mut wait_status = 0;
         let reaped =

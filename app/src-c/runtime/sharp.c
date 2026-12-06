@@ -1904,7 +1904,7 @@ char* ms_sharp_action_json(const char* home, const unsigned char* body, size_t l
     bool needs_id = !strcmp(action, "uninstall") || !strcmp(action, "rename") || !strcmp(action, "set-cover") ||
                     !strcmp(action, "set-cover-position") || !strcmp(action, "set-launch-args") ||
                     !strcmp(action, "set-engine") || !strcmp(action, "launch") || !strcmp(action, "doctor") ||
-                    !strcmp(action, "relaunch") || !strcmp(action, "set-preferences");
+                    !strcmp(action, "set-preferences") || !strcmp(action, "save-executable");
     if (!j || ms_json_type_of(j) != MS_JSON_OBJECT) {
         ms_json_free(j);
         return failure("invalid JSON body");
@@ -2188,6 +2188,68 @@ char* ms_sharp_action_json(const char* home, const unsigned char* body, size_t l
                 }
             }
         }
+        /* Game Settings > Runtime > Choose EXE: the program this entry starts. Its folder follows when the program
+         * is outside the one the entry had, as the launch starts in it. */
+        if (!strcmp(action, "save-executable")) {
+            char* exe = field(j, "executablePath", "");
+            size_t exe_length = strlen(exe);
+            struct stat exe_stat;
+            char *old_dir = NULL, *quoted;
+            bool known = false, inside = false, saved;
+            for (size_t i = 0; i < ms_json_array_length(a) && !known; i++) {
+                char* item_id = field(ms_json_array_get(a, i), "id", "");
+                if (!strcmp(item_id, id)) {
+                    known = true;
+                    old_dir = field(ms_json_array_get(a, i), "install_dir", "");
+                }
+                free(item_id);
+            }
+            if (!known || exe[0] != '/' || exe_length < 5 || strcasecmp(exe + exe_length - 4, ".exe") ||
+                stat(exe, &exe_stat) != 0 || !S_ISREG(exe_stat.st_mode)) {
+                free(exe);
+                free(old_dir);
+                ms_json_free(a);
+                free(id);
+                ms_json_free(j);
+                return failure(known ? "choose a Windows program (.exe)" : "application not found");
+            }
+            if (old_dir && old_dir[0]) {
+                size_t dir_length = strlen(old_dir);
+                while (dir_length > 1 && old_dir[dir_length - 1] == '/')
+                    dir_length--;
+                inside = !strncmp(exe, old_dir, dir_length) && exe[dir_length] == '/';
+            }
+            quoted = ms_json_quote(exe);
+            saved = quoted && replace_field(home, id, "exe_path", quoted);
+            free(quoted);
+            if (saved && !inside) {
+                char* folder = parent_dir(exe);
+                quoted = folder ? ms_json_quote(folder) : NULL;
+                saved = quoted && replace_field(home, id, "install_dir", quoted);
+                free(quoted);
+                free(folder);
+            }
+            free(old_dir);
+            ms_json_free(a);
+            free(id);
+            ms_json_free(j);
+            if (!saved) {
+                free(exe);
+                return failure("failed to save Sharp Library");
+            }
+            {
+                ms_json_writer w;
+                ms_json_writer_init(&w);
+                ms_json_writer_object_begin(&w);
+                ms_json_writer_key(&w, "ok");
+                ms_json_writer_bool(&w, true);
+                ms_json_writer_key(&w, "executablePath");
+                ms_json_writer_string(&w, exe);
+                ms_json_writer_object_end(&w);
+                free(exe);
+                return ms_json_writer_take(&w);
+            }
+        }
         if (!strcmp(action, "set-preferences")) {
             const char* error = sharp_save_preferences(home, id, j);
             if (error) {
@@ -2197,7 +2259,7 @@ char* ms_sharp_action_json(const char* home, const unsigned char* body, size_t l
                 return failure(error);
             }
         }
-        if (!strcmp(action, "launch") || !strcmp(action, "relaunch")) {
+        if (!strcmp(action, "launch")) {
             const ms_json* app = NULL;
             char *exe_path = NULL, *work_dir = NULL, *bottle_id = NULL, *prefix = NULL, *engine = NULL;
             for (size_t i = 0; i < ms_json_array_length(a); i++) {
@@ -2263,6 +2325,22 @@ char* ms_sharp_action_json(const char* home, const unsigned char* body, size_t l
                 ms_json_free(j);
                 return failure("MetalSharp Wine runtime not found");
             }
+            /* In Steam's prefix (no bottle of its own), Wine Steam running with the other Retina stops first. */
+            if (!(prefix && prefix[0]) && !strcmp(action, "launch") && !ms_sharp_is_msi(exe_path)) {
+                const char* retina_error = ms_steam_retina_session_for(home, "windows", id, NULL);
+                if (retina_error) {
+                    free(wine);
+                    free(exe_path);
+                    free(work_dir);
+                    free(bottle_id);
+                    free(prefix);
+                    free(engine);
+                    ms_json_free(a);
+                    free(id);
+                    ms_json_free(j);
+                    return failure(retina_error);
+                }
+            }
             bool installing_webview2 = false;
             {
                 /* Bottle-less apps run in the Steam prefix (metalsharp-wine's default). */
@@ -2291,10 +2369,14 @@ char* ms_sharp_action_json(const char* home, const unsigned char* body, size_t l
             unsigned launch_id = ms_launch_log_program_id(launch_key);
             {
                 char* log_prefix = prefix && prefix[0] ? strdup(prefix) : join(home, "prefix-steam");
+                /* the program's name in the Sharp Library names its log */
+                char* log_title = field(app, "name", "");
                 if (!launch_argv || !launch_argv[1] || !ms_log_stamp(launch_stamp, sizeof(launch_stamp)) ||
-                    !ms_launch_log_begin_program(home, launch_id, "Windows program", log_route, log_runtime, log_prefix,
-                                                 bottle_id[0] ? bottle_id : NULL, launch_log, sizeof(launch_log)))
+                    !ms_launch_log_begin_titled(home, launch_id, log_title, "Windows program", log_route, log_runtime,
+                                                log_prefix, bottle_id[0] ? bottle_id : NULL, launch_log,
+                                                sizeof(launch_log)))
                     launch_log[0] = '\0';
+                free(log_title);
                 free(log_prefix);
             }
             pid_t pid = launch_argv && launch_argv[1] ? fork() : -1;
@@ -2371,19 +2453,12 @@ char* ms_sharp_action_json(const char* home, const unsigned char* body, size_t l
             ms_json_writer_bool(&w, true);
             ms_json_writer_key(&w, "pid");
             ms_json_writer_u64(&w, (unsigned long long)pid);
-            if (!strcmp(action, "relaunch")) {
-                ms_json_writer_key(&w, "installing");
-                ms_json_writer_bool(&w, true);
-                ms_json_writer_key(&w, "message");
-                ms_json_writer_string(&w, "Bottle installer relaunched");
-            } else {
-                ms_json_writer_key(&w, "gameType");
-                ms_json_writer_string(&w, "native");
-                ms_json_writer_key(&w, "installing_webview2");
-                ms_json_writer_bool(&w, installing_webview2);
-                ms_json_writer_key(&w, "pipeline");
-                ms_json_writer_string(&w, reported_pipeline);
-            }
+            ms_json_writer_key(&w, "gameType");
+            ms_json_writer_string(&w, "native");
+            ms_json_writer_key(&w, "installing_webview2");
+            ms_json_writer_bool(&w, installing_webview2);
+            ms_json_writer_key(&w, "pipeline");
+            ms_json_writer_string(&w, reported_pipeline);
             ms_json_writer_object_end(&w);
             o = ms_json_writer_take(&w);
             free(engine);

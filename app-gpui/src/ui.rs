@@ -80,9 +80,9 @@ const LIBRARY_GAMES: [(&str, &str, &str); 20] = [
 ];
 fn library_search_placeholder(window_width: f32) -> &'static str {
     if window_width <= 800.0 {
-        "Search"
+        t!("Search")
     } else {
-        "Search games, genres, or tags..."
+        t!("Search games…")
     }
 }
 
@@ -98,32 +98,10 @@ fn dock_card_angle(index: usize, slots: usize) -> i32 {
     ((index as i32 - center) * 3).clamp(-12, 12)
 }
 
-const LANGUAGES: [(&str, &str); 20] = [
-    ("en", "English"),
-    ("zh-CN", "简体中文"),
-    ("es", "Español"),
-    ("hi", "हिन्दी"),
-    ("ar", "العربية"),
-    ("pt-BR", "Português (Brasil)"),
-    ("bn", "বাংলা"),
-    ("ru", "Русский"),
-    ("ja", "日本語"),
-    ("pa", "ਪੰਜਾਬੀ"),
-    ("de", "Deutsch"),
-    ("jv", "Basa Jawa"),
-    ("ko", "한국어"),
-    ("fr", "Français"),
-    ("te", "తెలుగు"),
-    ("vi", "Tiếng Việt"),
-    ("tr", "Türkçe"),
-    ("ur", "اردو"),
-    ("it", "Italiano"),
-    ("mr", "मराठी"),
-];
+use crate::i18n::LANGUAGES;
 
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[allow(dead_code)]
 struct SetupCopy {
     language_label: String,
     step_of: String,
@@ -140,7 +118,6 @@ struct SetupCopy {
     install_runtime: String,
     install_complete: String,
     install_log: String,
-    preparing: String,
     installing_steam: String,
     install_steam: String,
     steam_installed: String,
@@ -156,8 +133,6 @@ struct SetupCopy {
     next: String,
     directx: String,
     directx_desc: String,
-    fna: String,
-    fna_desc: String,
     steam: String,
     steam_desc: String,
     get_started: String,
@@ -193,18 +168,19 @@ struct SetupCopy {
     first_launch: String,
     #[serde(default)]
     first_launch_text: String,
-    #[serde(default)]
-    exit: String,
 }
 
 impl SetupCopy {
     /// The FEX build installs MetalSharp Wine, not the x86_64 runtime bundles or GPTK, so its
-    /// setup text says so. The locale files have only the regular wording; this text is English.
+    /// setup text says so. The locale files have only the regular wording; this text comes from the app's languages.
     fn for_variant(mut self) -> Self {
         if crate::variant::is_fex() {
-            self.runtime_lede = "MetalSharp installs MetalSharp Wine, a native Arm64 Wine that runs Windows x86 games with FEX and Direct3D through Mullion (Metal), along with Steam support files and Mono/FNA support.".into();
-            self.tool_extraction = "Archive extraction".into();
-            self.directx_desc = "Direct3D through Mullion, on Metal.".into();
+            self.runtime_lede = t!("MetalSharp installs MetalSharp Wine, a native Arm64 Wine that runs Windows x86 games with FEX and Direct3D through Mullion (Metal), along with Steam support files.").into();
+            self.tool_extraction = t!("Archive extraction").into();
+            self.directx_desc = t!("Direct3D through Mullion, on Metal.").into();
+        } else {
+            // the locale files' wording still names the Mono/FNA lane, which is gone
+            self.runtime_lede = t!("Installs the Wine runtime, graphics runtimes and Steam support files. GPTK is not installed during first-time setup.").into();
         }
         self
     }
@@ -263,13 +239,13 @@ impl PreviewTheme {
 
     fn label(self) -> &'static str {
         match self {
-            Self::Dark => "Dark",
-            Self::Light => "Light",
-            Self::Forest => "Forest",
-            Self::OrangePeel => "Orange Peel",
-            Self::Dragonfruit => "Dragonfruit",
-            Self::Lava => "Lava",
-            Self::Space => "Space",
+            Self::Dark => t!("Dark"),
+            Self::Light => t!("Light"),
+            Self::Forest => t!("Forest"),
+            Self::OrangePeel => t!("Orange Peel"),
+            Self::Dragonfruit => t!("Dragonfruit"),
+            Self::Lava => t!("Lava"),
+            Self::Space => t!("Space"),
         }
     }
 
@@ -404,7 +380,6 @@ impl PreviewTheme {
     fn page_palette(self) -> crate::page_palette::PagePalette {
         crate::page_palette::PagePalette {
             accent: self.accent(),
-            border: self.border(),
             control_border: match self {
                 Self::Dark => 0xffffff38,
                 Self::Light => 0x0000002e,
@@ -529,16 +504,6 @@ fn ink_on(color: u32) -> u32 {
     }
 }
 
-/// The soft shadow under a Liquid Glass surface.
-fn glass_shadow() -> Vec<gpui::BoxShadow> {
-    vec![gpui::BoxShadow {
-        color: rgba(0x00000052).into(),
-        offset: gpui::point(px(0.), px(14.)),
-        blur_radius: px(38.),
-        spread_radius: px(0.),
-    }]
-}
-
 fn chrome_bar(theme: PreviewTheme, hairline_at_bottom: bool) -> gpui::Div {
     let [first, middle, last] = theme.spectrum();
     let (light, deep) = theme.chrome_ink();
@@ -640,15 +605,15 @@ fn header_launcher_label(action: LauncherAction, label: &'static str) -> &'stati
         return label;
     }
     if label.starts_with("Installing") {
-        "Installing…"
+        tn!("Installing…")
     } else if label.starts_with("Install") {
-        "Install"
+        tn!("Install")
     } else if label.starts_with("Launch") {
-        "Launch"
+        tn!("Launch")
     } else if label.starts_with("Run") {
-        "Run"
+        tn!("Run")
     } else if label.starts_with("Stop") {
-        "Stop"
+        tn!("Stop")
     } else {
         label
     }
@@ -673,7 +638,7 @@ impl LauncherAction {
             Self::Rockstar => "Rockstar Games Launcher",
             Self::BattleNet => "Battle.net",
             Self::EpicLauncher => "Epic Games",
-            Self::InstallProgram => "Windows program",
+            Self::InstallProgram => tn!("Windows program"),
             Self::BrowseGameJolt => "Game Jolt",
             Self::SharpStore(_) => "GOG",
         }
@@ -792,6 +757,8 @@ pub struct MetalSharpApp {
     copy: SetupCopy,
     developer_mode: bool,
     low_performance: bool,
+    /// Settings > General: games hidden in their settings are listed again
+    show_hidden_games: bool,
     /// How many cards the shelf showed when last laid out (LibraryLayout::dock_slots)
     dock_slots: usize,
     /// Liquid Glass, Settings > General (macOS 26 and later; off in Low Performance Mode)
@@ -874,6 +841,7 @@ impl MetalSharpApp {
             copy,
             developer_mode: false,
             low_performance: false,
+            show_hidden_games: false,
             dock_slots: DOCK_VISIBLE_CARDS,
             liquid_glass: true,
             glass_transparency: 0,
@@ -918,10 +886,17 @@ impl MetalSharpApp {
         if self.streaming_pin.is_none() {
             self.streaming_pin = Some(cx.new(|cx| {
                 let mut input = crate::search_input::SearchInput::new(cx);
-                input.placeholder = "PIN".into();
+                input.placeholder = t!("PIN").into();
                 input.secret = true;
                 input
             }));
+        }
+        if let Some(pin) = &self.streaming_pin {
+            pin.update(cx, |input, _| {
+                if input.placeholder.as_ref() != t!("PIN") {
+                    input.placeholder = t!("PIN").into();
+                }
+            });
         }
         if let Some(inputs) = &self.setup_inputs {
             let placeholders = [
@@ -951,10 +926,23 @@ impl MetalSharpApp {
 
     fn change_language(&mut self, code: &'static str, cx: &mut Context<Self>) {
         self.selected_language = code;
+        crate::i18n::set_language(code);
         if let Some(copy) = self.locales.get(code).cloned() {
             self.copy = copy;
         }
         self.save_ui_state(cx);
+        // every text on screen is in the old language: the menu bar, the library and the pages it owns draw again
+        crate::app_menu::rebuild(cx);
+        if let Some(settings) = &self.settings_preview {
+            settings.update(cx, |_, cx| cx.notify());
+        }
+        if let Some(sharp) = &self.sharp_preview {
+            sharp.update(cx, |_, cx| cx.notify());
+        }
+        if let Some(logs) = &self.logs_preview {
+            logs.update(cx, |_, cx| cx.notify());
+        }
+        cx.notify();
     }
 
     fn render_status_screen(
@@ -1008,7 +996,7 @@ impl MetalSharpApp {
                     .font_weight(FontWeight::BOLD)
                     .cursor_pointer()
                     .on_click(cx.listener(|this, _, _, cx| this.retry_boot(cx)))
-                    .child("Retry")
+                    .child(t!("Retry"))
             }))
     }
 
@@ -1046,18 +1034,18 @@ impl MetalSharpApp {
                             .text_size(px(22.0))
                             .font_family("Georgia")
                             .child(if complete {
-                                "Update complete"
+                                t!("Update complete")
                             } else if failed {
-                                "Migration failed"
+                                t!("Migration failed")
                             } else {
-                                "Finishing your update…"
+                                t!("Finishing your update…")
                             }),
                     )
                     .child(div().text_size(px(13.0)).text_color(rgb(MUTED)).child(
                         if failed && !view.error.is_empty() {
                             view.error.clone()
                         } else if view.message.is_empty() {
-                            "Migrating MetalSharp data to the new version.".to_owned()
+                            t!("Migrating MetalSharp data to the new version.").to_owned()
                         } else {
                             view.message.clone()
                         },
@@ -1091,7 +1079,7 @@ impl MetalSharpApp {
                             .on_click(
                                 cx.listener(|this, _, _, cx| this.restart_after_migration(cx)),
                             )
-                            .child("Restart MetalSharp")
+                            .child(t!("Restart MetalSharp"))
                     })),
             )
     }
@@ -1140,7 +1128,7 @@ impl MetalSharpApp {
                     .filter(|name| !name.trim().is_empty());
                 let notes = if notes.trim().is_empty() {
                     vec![
-                        body("No release notes were published for this update.".into())
+                        body(t!("No release notes were published for this update.").into())
                             .text_color(rgb(crate::page_palette::tc(0x9aa09e)))
                             .into_any_element(),
                     ]
@@ -1158,7 +1146,7 @@ impl MetalSharpApp {
                                 .flex()
                                 .flex_col()
                                 .gap(px(3.0))
-                                .child(title(format!("What's new in MetalSharp v{version}")))
+                                .child(title(t!("What's new in MetalSharp v{0}", version)))
                                 .children(name.map(|name| {
                                     div()
                                         .text_size(px(12.0))
@@ -1180,14 +1168,16 @@ impl MetalSharpApp {
                         .child(
                             buttons()
                                 .child(
-                                    button("update-notes-close", "Close".into(), false).on_click(
-                                        cx.listener(move |this, _, _, cx| close(this, cx)),
-                                    ),
+                                    button("update-notes-close", t!("Close").into(), false)
+                                        .on_click(
+                                            cx.listener(move |this, _, _, cx| close(this, cx)),
+                                        ),
                                 )
                                 .children(self.update_available().then(|| {
-                                    button("update-notes-update", "Update…".into(), true).on_click(
-                                        cx.listener(|this, _, _, cx| this.open_update(cx)),
-                                    )
+                                    button("update-notes-update", t!("Update…").into(), true)
+                                        .on_click(
+                                            cx.listener(|this, _, _, cx| this.open_update(cx)),
+                                        )
                                 })),
                         ),
                 )
@@ -1200,7 +1190,7 @@ impl MetalSharpApp {
                         .and_then(|s| s.get(key))
                         .and_then(serde_json::Value::as_u64)
                         .filter(|bytes| *bytes > 0)
-                        .map(|bytes| format!(" · {:.0} MB", bytes as f64 / 1_048_576.0))
+                        .map(|bytes| t!(" · {0} MB", format!("{:.0}", bytes as f64 / 1_048_576.0)))
                         .unwrap_or_default()
                 };
                 // FEX marks the build this Mac runs; at the installed version it can't be picked.
@@ -1210,9 +1200,9 @@ impl MetalSharpApp {
                     |id: &'static str, name: String, detail: String, variant: &'static str| {
                         let installed = self.update_is_installed(variant);
                         let name = if self.update_is_switch(variant) {
-                            format!("Switch to {name}")
+                            t!("Switch to {0}", name)
                         } else if fex && variant == current {
-                            format!("{name} · current build")
+                            t!("{0} · current build", name)
                         } else {
                             name
                         };
@@ -1258,32 +1248,30 @@ impl MetalSharpApp {
                         .flex_col()
                         .gap(px(14.0))
                         .child(title(if self.update_switch_offered() {
-                            format!("Switch your MetalSharp {version} build")
+                            t!("Switch your MetalSharp {0} build", version)
                         } else {
-                            format!("Choose your MetalSharp {version} build")
+                            t!("Choose your MetalSharp {0} build", version)
                         }))
                         .child(body(if self.update_switch_offered() && current == "fex" {
-                            "This Mac runs the Arm64 build with FEX. The x86_64 build of this version is also available.".into()
+                            t!("This Mac runs the Arm64 build with FEX. The x86_64 build of this version is also available.").into()
                         } else if self.update_switch_offered() {
-                            "This Mac runs the x86_64 build. The Arm64 build with FEX of this version is also available.".into()
+                            t!("This Mac runs the x86_64 build. The Arm64 build with FEX of this version is also available.").into()
                         } else if fex {
-                            "This update comes in two builds. The Arm64 build with FEX, which this Mac runs, is recommended.".into()
+                            t!("This update comes in two builds. The Arm64 build with FEX, which this Mac runs, is recommended.").into()
                         } else {
-                            "This update comes in two builds. Pick the one for this Mac.".into()
+                            t!("This update comes in two builds. Pick the one for this Mac.").into()
                         }))
                         .child(option(
                             "update-choose-fex",
                             self.update_build_name("fex"),
                             if self.update_is_installed("fex") {
-                                "Installed: the build this Mac runs, already at this version.".to_owned()
+                                t!("Installed: the build this Mac runs, already at this version.").to_owned()
                             } else if fex {
-                                format!(
-                                    "Recommended. MetalSharp Wine for Apple Silicon, running x86 games through FEX.{}",
+                                t!( "Recommended. MetalSharp Wine for Apple Silicon, running x86 games through FEX.{0}",
                                     size("fex_download_size")
                                 )
                             } else {
-                                format!(
-                                    "MetalSharp Wine for Apple Silicon, running x86 games through FEX. Needs macOS 15 or newer.{}",
+                                t!( "MetalSharp Wine for Apple Silicon, running x86 games through FEX. Needs macOS 15 or newer.{0}",
                                     size("fex_download_size")
                                 )
                             },
@@ -1293,13 +1281,11 @@ impl MetalSharpApp {
                             "update-choose-regular",
                             self.update_build_name("regular"),
                             if fex {
-                                format!(
-                                    "The x86_64 Wine build, running games through Rosetta, for every macOS MetalSharp supports.{}",
+                                t!( "The x86_64 Wine build, running games through Rosetta, for every macOS MetalSharp supports.{0}",
                                     size("regular_download_size")
                                 )
                             } else {
-                                format!(
-                                    "The x86_64 Wine MetalSharp uses today, for every macOS MetalSharp supports.{}",
+                                t!( "The x86_64 Wine MetalSharp uses today, for every macOS MetalSharp supports.{0}",
                                     size("download_size")
                                 )
                             },
@@ -1307,10 +1293,10 @@ impl MetalSharpApp {
                         ))
                         .child(
                             buttons()
-                                .child(button("update-choose-notes", "What's new".into(), false).on_click(
+                                .child(button("update-choose-notes", t!("What's new").into(), false).on_click(
                                     cx.listener(|this, _, _, cx| this.open_whats_new(cx)),
                                 ))
-                                .child(button("update-choose-cancel", "Cancel".into(), false).on_click(cx.listener(
+                                .child(button("update-choose-cancel", t!("Cancel").into(), false).on_click(cx.listener(
                                     move |this, _, _, cx| close(this, cx),
                                 ))),
                         ),
@@ -1320,13 +1306,10 @@ impl MetalSharpApp {
                 let detected = self.update_field("macos_version").filter(|v| !v.is_empty());
                 let recommended = self.update_flag("fex_recommended");
                 let (status, color) = match &detected {
-                    Some(v) if recommended => (format!("This Mac is on macOS {v}."), 0x74d28a),
-                    Some(v) => (
-                        format!("This Mac is on macOS {v}, older than 15."),
-                        0xffd47f,
-                    ),
+                    Some(v) if recommended => (t!("This Mac is on macOS {0}.", v), 0x74d28a),
+                    Some(v) => (t!("This Mac is on macOS {0}, older than 15.", v), 0xffd47f),
                     None => (
-                        "MetalSharp could not read this Mac's macOS version.".to_owned(),
+                        t!("MetalSharp could not read this Mac's macOS version.").to_owned(),
                         0xffd47f,
                     ),
                 };
@@ -1336,28 +1319,26 @@ impl MetalSharpApp {
                         .flex()
                         .flex_col()
                         .gap(px(14.0))
-                        .child(title("Before you install the Arm64 build".into()))
-                        .child(body(format!(
-                            "{} needs macOS 15 or newer, and macOS 26.4 or newer for 32-bit games. Please make sure this Mac is on macOS 15 or newer before you continue: on an older version it may not work on your system.",
+                        .child(title(t!("Before you install the Arm64 build").into()))
+                        .child(body(t!( "{0} needs macOS 15 or newer, and macOS 26.4 or newer for 32-bit games. Please make sure this Mac is on macOS 15 or newer before you continue: on an older version it may not work on your system.",
                             self.update_build_name("fex")
                         )))
-                        .child(body(format!(
-                            "If it isn't, update to the regular {} release instead.",
+                        .child(body(t!( "If it isn't, update to the regular {0} release instead.",
                             self.update_build_name("regular")
                         )))
                         .child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(status))
                         .child(
                             buttons()
-                                .child(button("update-arm-back", "Back".into(), false).on_click(cx.listener(
+                                .child(button("update-arm-back", t!("Back").into(), false).on_click(cx.listener(
                                     |this, _, _, cx| {
                                         this.live.update_dialog = Some(UpdateDialog::Choose);
                                         cx.notify();
                                     },
                                 )))
-                                .child(button("update-arm-regular", "Use x86_64 instead".into(), false).on_click(
+                                .child(button("update-arm-regular", t!("Use x86_64 instead").into(), false).on_click(
                                     cx.listener(|this, _, _, cx| this.start_update_download("regular", cx)),
                                 ))
-                                .child(button("update-arm-continue", "Continue with Arm64".into(), true).on_click(
+                                .child(button("update-arm-continue", t!("Continue with Arm64").into(), true).on_click(
                                     cx.listener(|this, _, _, cx| {
                                         this.live.update_dialog = Some(UpdateDialog::Confirm("fex"));
                                         cx.notify();
@@ -1373,26 +1354,26 @@ impl MetalSharpApp {
                     .flex_col()
                     .gap(px(14.0))
                     .child(title(if self.update_is_switch(variant) {
-                        "Confirm Switch".into()
+                        t!("Confirm Switch").into()
                     } else {
-                        "Confirm Update".into()
+                        t!("Confirm Update").into()
                     }))
                     .child(body(if self.update_is_switch(variant) {
-                        format!("Switch to {}.", self.update_build_name(variant))
+                        t!("Switch to {0}.", self.update_build_name(variant))
                     } else {
-                        format!("Install {}.", self.update_build_name(variant))
+                        t!("Install {0}.", self.update_build_name(variant))
                     }))
                     .child(body(
-                        "MetalSharp will now close and re-open on its own to update. Proceed?"
+                        t!("MetalSharp will now close and re-open on its own to update. Proceed?")
                             .into(),
                     ))
                     .child(
                         buttons()
                             .child(
-                                button("update-confirm-cancel", "Cancel".into(), false)
+                                button("update-confirm-cancel", t!("Cancel").into(), false)
                                     .on_click(cx.listener(move |this, _, _, cx| close(this, cx))),
                             )
-                            .child(button("update-confirm-ok", "Ok".into(), true).on_click(
+                            .child(button("update-confirm-ok", t!("Ok").into(), true).on_click(
                                 cx.listener(move |this, _, _, cx| {
                                     this.begin_update_download(variant, cx)
                                 }),
@@ -1488,14 +1469,14 @@ impl Render for MetalSharpApp {
             self.render_data_prompt(prompt, cx).into_any_element()
         } else if self.live.enabled && self.live.booting {
             self.render_status_screen(
-                "Starting MetalSharp…".into(),
-                "Starting the MetalSharp backend.".into(),
+                t!("Starting MetalSharp…").into(),
+                t!("Starting the MetalSharp backend.").into(),
                 false,
                 cx,
             )
             .into_any_element()
         } else if let Some(error) = self.live.boot_error.clone() {
-            self.render_status_screen("MetalSharp backend unavailable".into(), error, true, cx)
+            self.render_status_screen(t!("MetalSharp backend unavailable").into(), error, true, cx)
                 .into_any_element()
         } else if self.live.migration {
             self.render_migration(cx).into_any_element()
@@ -1823,6 +1804,7 @@ impl MetalSharpApp {
             })
             .detach();
             self.sharp_preview = Some(sharp);
+            self.sync_sharp_hidden(cx);
             self.sync_sharp_source(cx);
         }
         if let Some(sharp) = &self.sharp_preview {
@@ -1972,17 +1954,90 @@ impl MetalSharpApp {
                         .child(option.label()),
                 );
             }
+            // The app's language, under the themes: its row opens the list the setup page and Settings have.
+            let language_open = self.language_menu_open;
+            let selected_language = self.selected_language;
+            menu = menu
+                .child(div().flex_none().h(px(1.0)).my(px(2.0)).bg(control_border))
+                .child(
+                    div()
+                        .id("library-language-toggle")
+                        .flex_none()
+                        .h(px(layout.scaled(29.0)))
+                        .flex()
+                        .items_center()
+                        .gap(px(layout.scaled(8.0)))
+                        .px(px(layout.scaled(8.0)))
+                        .rounded(px(5.0))
+                        .bg(self.menu_item_fill(language_open))
+                        .text_size(px(layout.scaled(11.0)))
+                        .text_color(rgb(control_text))
+                        .cursor_pointer()
+                        .hover({
+                            let fill = self.menu_item_fill(true);
+                            move |style| style.bg(fill)
+                        })
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.language_menu_open = !this.language_menu_open;
+                            cx.notify();
+                        }))
+                        .child(
+                            div()
+                                .w(px(layout.scaled(17.0)))
+                                .flex_none()
+                                .text_center()
+                                .child("◎"),
+                        )
+                        .child(div().flex_1().min_w_0().truncate().child(t!("Language")))
+                        .child(if language_open { "⌃" } else { "⌄" }),
+                );
+            if language_open {
+                let mut languages = div()
+                    .id("library-language-list")
+                    .max_h(px(layout.scaled(236.0)))
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0));
+                for (index, (code, native_name)) in LANGUAGES.iter().copied().enumerate() {
+                    languages = languages.child(
+                        div()
+                            .id(("library-language-option", index))
+                            .flex_none()
+                            .h(px(layout.scaled(29.0)))
+                            .flex()
+                            .items_center()
+                            .px(px(layout.scaled(8.0)))
+                            .rounded(px(5.0))
+                            .bg(self.menu_item_fill(code == selected_language))
+                            .text_size(px(layout.scaled(11.0)))
+                            .text_color(rgb(control_text))
+                            .cursor_pointer()
+                            .hover({
+                                let fill = self.menu_item_fill(true);
+                                move |style| style.bg(fill)
+                            })
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.change_language(code, cx);
+                                this.close_library_menus();
+                                cx.notify();
+                            }))
+                            .child(native_name),
+                    );
+                }
+                menu = menu.child(languages);
+            }
             theme_menu = Some(gpui::deferred(menu.id("theme_menu").occlude()).with_priority(10));
         }
 
         if self.steam_options_open && self.page_has_options() {
             let steam = self.page == LibraryPage::Steam;
             let (label, disabled) = if !steam {
-                (format!("Uninstall {}…", self.page_launcher_name()), false)
+                (t!("Uninstall {0}…", self.page_launcher_name()), false)
             } else if self.live.steam_fix_busy {
-                ("Fixing Steam...".to_owned(), true)
+                (t!("Fixing Steam…").to_owned(), true)
             } else {
-                ("Fix Steam".to_owned(), false)
+                (t!("Fix Steam").to_owned(), false)
             };
             let menu = div()
                 .absolute()
@@ -2329,7 +2384,7 @@ impl MetalSharpApp {
             )
     }
 
-    /// The page's launcher button: (action, label, icon, busy).
+    /// The page's launcher button: (action, label, icon, busy). The label is English, shown with `i18n::text`.
     fn page_launcher(
         &self,
         cx: &App,
@@ -2342,10 +2397,10 @@ impl MetalSharpApp {
                     self.steam_running
                 };
                 let label = match self.live.steam_pending {
-                    Some(SteamPending::Starting) => "Starting Steam…",
-                    Some(SteamPending::Stopping) => "Stopping Steam…",
-                    None if running => "Stop Steam",
-                    None => "Start Steam",
+                    Some(SteamPending::Starting) => tn!("Starting Steam…"),
+                    Some(SteamPending::Stopping) => tn!("Stopping Steam…"),
+                    None if running => tn!("Stop Steam"),
+                    None => tn!("Start Steam"),
                 };
                 Some((
                     LauncherAction::Steam,
@@ -2356,13 +2411,13 @@ impl MetalSharpApp {
             }
             LibraryPage::Ubisoft => {
                 let (label, busy) = if self.live.ubisoft_installing {
-                    ("Installing Ubisoft Connect…", true)
+                    (tn!("Installing Ubisoft Connect…"), true)
                 } else if self.live.ubisoft_running {
-                    ("Stop Ubisoft Connect", false)
+                    (tn!("Stop Ubisoft Connect"), false)
                 } else if self.live.ubisoft_installed {
-                    ("Launch Ubisoft Connect", false)
+                    (tn!("Launch Ubisoft Connect"), false)
                 } else {
-                    ("Install Ubisoft Connect", false)
+                    (tn!("Install Ubisoft Connect"), false)
                 };
                 Some((LauncherAction::Ubisoft, label, "icon-ubisoft.svg", busy))
             }
@@ -2371,7 +2426,7 @@ impl MetalSharpApp {
             LibraryPage::EpicLauncher => Some(self.store_launcher(LauncherAction::EpicLauncher)),
             LibraryPage::WindowsPrograms => Some((
                 LauncherAction::InstallProgram,
-                "Install Program",
+                tn!("Install Program"),
                 "icon-download.svg",
                 false,
             )),
@@ -2379,9 +2434,9 @@ impl MetalSharpApp {
             LibraryPage::GameJolt => Some((
                 LauncherAction::BrowseGameJolt,
                 if self.active_tab == LibraryTab::SharpLibrary {
-                    "Back to Library"
+                    tn!("Back to Library")
                 } else {
-                    "Browse Game Jolt"
+                    tn!("Browse Game Jolt")
                 },
                 "source-gamejolt.svg",
                 false,
@@ -2391,7 +2446,7 @@ impl MetalSharpApp {
                 let sharp = self.sharp_preview.as_ref()?;
                 let (label, busy) = match sharp.read(cx).deck_gate(source) {
                     Some(gate) if gate.step != GateStep::Sync => (gate.button, gate.busy),
-                    gate => ("GOG Connected", gate.is_some_and(|gate| gate.busy)),
+                    gate => (tn!("GOG Connected"), gate.is_some_and(|gate| gate.busy)),
                 };
                 Some((
                     LauncherAction::SharpStore(source),
@@ -2413,30 +2468,30 @@ impl MetalSharpApp {
                 self.live.rockstar,
                 "icon-rockstar.svg",
                 [
-                    "Installing Rockstar Launcher…",
-                    "Stop Rockstar Launcher",
-                    "Launch Rockstar Launcher",
-                    "Install Rockstar Launcher",
+                    tn!("Installing Rockstar Launcher…"),
+                    tn!("Stop Rockstar Launcher"),
+                    tn!("Launch Rockstar Launcher"),
+                    tn!("Install Rockstar Launcher"),
                 ],
             ),
             LauncherAction::EpicLauncher => (
                 self.live.epiclauncher,
                 "source-epic.svg",
                 [
-                    "Installing Epic Games…",
-                    "Stop Epic Games",
-                    "Run Epic Games",
-                    "Install Epic Games",
+                    tn!("Installing Epic Games…"),
+                    tn!("Stop Epic Games"),
+                    tn!("Run Epic Games"),
+                    tn!("Install Epic Games"),
                 ],
             ),
             _ => (
                 self.live.battlenet,
                 "icon-battlenet.svg",
                 [
-                    "Installing Battle.net…",
-                    "Stop Battle.net",
-                    "Launch Battle.net",
-                    "Install Battle.net",
+                    tn!("Installing Battle.net…"),
+                    tn!("Stop Battle.net"),
+                    tn!("Launch Battle.net"),
+                    tn!("Install Battle.net"),
                 ],
             ),
         };
@@ -2681,7 +2736,7 @@ impl MetalSharpApp {
                 // a narrow sidebar has no room for "Windows Programs"
                 .child(
                     if page == LibraryPage::WindowsPrograms && full_width < layout.scaled(215.0) {
-                        "Programs"
+                        t!("Programs")
                     } else {
                         page.label()
                     },
@@ -2741,7 +2796,7 @@ impl MetalSharpApp {
         cx: &mut Context<Self>,
     ) -> Option<gpui::Div> {
         let (action, label, icon, busy) = self.page_launcher(cx)?;
-        let label = header_launcher_label(action, label);
+        let label = crate::i18n::text(header_launcher_label(action, label));
         let (fill, border) = self.chrome();
         let glass = self.glass();
         let is_steam = self.page_has_options();
@@ -2830,7 +2885,7 @@ impl MetalSharpApp {
         )
     }
 
-    /// App.vue update banner.
+    /// The update banner.
     fn render_update_banner(&self, cx: &mut Context<Self>) -> Option<gpui::Div> {
         if !self.update_available() || self.live.update_dismissed {
             return None;
@@ -2890,7 +2945,7 @@ impl MetalSharpApp {
                     div()
                         .flex()
                         .gap(px(8.0))
-                        .child(format!("MetalSharp v{version} is available"))
+                        .child(t!("MetalSharp v{0} is available", version))
                         .child(
                             div()
                                 .text_color(rgb(crate::page_palette::tc(0x9aa09e)))
@@ -2914,11 +2969,11 @@ impl MetalSharpApp {
                         )
                 }))
                 .children((!downloading).then(|| {
-                    button("update-banner-notes", "What's new", false)
+                    button("update-banner-notes", t!("What's new"), false)
                         .on_click(cx.listener(|this, _, _, cx| this.open_whats_new(cx)))
                 }))
                 .children((!downloading).then(|| {
-                    button("update-banner-install", "Download & Install", true)
+                    button("update-banner-install", t!("Download & Install"), true)
                         .on_click(cx.listener(|this, _, _, cx| this.open_update(cx)))
                 }))
                 .children((!downloading).then(|| {
@@ -2932,33 +2987,38 @@ impl MetalSharpApp {
         )
     }
 
-    /// LibraryFooter.vue.
+    /// The library's footer: library status, the update control and streaming.
     fn render_footer(&self, layout: LibraryLayout, cx: &mut Context<Self>) -> gpui::Div {
         let theme = self.theme;
         let live = self.live.enabled;
         let (ready_label, ready_detail) = if !live {
             (
-                "Sample library".to_owned(),
-                format!("{} sample games · UI preview only", self.games.len()),
+                t!("Sample library").to_owned(),
+                t!("{0} sample games · UI preview only", self.games.len()),
             )
         } else {
             let total = self.live.library.len();
             let installed = self.live.installed_count;
             let label = if self.live.backend_connected {
-                "Library ready"
+                t!("Library ready")
             } else {
-                "Offline"
+                t!("Offline")
             };
             let detail = if self.live.backend_connected {
-                "Connected".to_owned()
+                t!("Connected").to_owned()
             } else if let Some(version) = &self.live.backend_version {
-                format!("Backend Runtime v{version}")
+                t!("Backend Runtime v{0}", version)
             } else {
-                "Offline".to_owned()
+                t!("Offline").to_owned()
             };
             (
                 label.to_owned(),
-                format!("{installed} installed · {total} in library · {detail}"),
+                t!(
+                    "{0} installed · {1} in library · {2}",
+                    installed,
+                    total,
+                    detail
+                ),
             )
         };
         let available = self.update_available();
@@ -2966,27 +3026,27 @@ impl MetalSharpApp {
         let progress = self.live.update_progress.round().clamp(3.0, 100.0) as u32;
         let (update_title, update_detail) = if downloading {
             (
-                format!("Updating… {progress}%"),
+                t!("Updating… {0}%", progress),
                 if self.live.update_message.is_empty() {
                     self.update_field("latest_version")
-                        .unwrap_or_else(|| "Up To Date".into())
+                        .unwrap_or_else(|| t!("Downloading…").into())
                 } else {
                     self.live.update_message.clone()
                 },
             )
         } else if available {
             (
-                "Update Ready: Download Now?".to_owned(),
-                format!(
-                    "v{} ready",
+                t!("Update Ready: Download Now?").to_owned(),
+                t!(
+                    "v{0} ready",
                     self.update_field("latest_version").unwrap_or_default()
                 ),
             )
         } else if live {
             (
-                "Up to date".to_owned(),
-                format!(
-                    "Version {}",
+                t!("Up to date").to_owned(),
+                t!(
+                    "Version {0}",
                     self.live
                         .backend_version
                         .as_deref()
@@ -2995,8 +3055,8 @@ impl MetalSharpApp {
             )
         } else {
             (
-                "Up to date".to_owned(),
-                "Preview build · updater disabled".to_owned(),
+                t!("Up to date").to_owned(),
+                t!("Preview build · updater disabled").to_owned(),
             )
         };
         let stream_hue = theme.spectrum()[0];
@@ -3127,13 +3187,13 @@ impl MetalSharpApp {
                                 div()
                                     .text_size(px(layout.scaled(12.5)))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .child("Stream"),
+                                    .child(t!("Stream")),
                             )
                             .child(
                                 div()
                                     .text_size(px(layout.scaled(10.5)))
                                     .text_color(rgb(muted))
-                                    .child("To phone / tablet"),
+                                    .child(t!("To phone / tablet")),
                             ),
                     ),
             )
@@ -3235,28 +3295,38 @@ impl MetalSharpApp {
         let searching = !self.search_query.trim().is_empty() && !self.games.is_empty();
         let description = match self.page {
             LibraryPage::Steam => {
-                "Start Steam or install a game to see your real library here. MetalSharp will use the games already installed on this Mac."
+                tn!(
+                    "Start Steam or install a game to see your real library here. MetalSharp will use the games already installed on this Mac."
+                )
             }
             LibraryPage::Ubisoft => {
-                "Games you install with Ubisoft Connect show up here. Ubisoft games you own on Steam stay on the Steam page."
+                tn!(
+                    "Games you install with Ubisoft Connect show up here. Ubisoft games you own on Steam stay on the Steam page."
+                )
             }
-            LibraryPage::BattleNet => "Games you install with Battle.net show up here.",
+            LibraryPage::BattleNet => tn!("Games you install with Battle.net show up here."),
             LibraryPage::EpicLauncher => {
-                "Games you install with the Epic Games Launcher show up here. Install Epic Games picks the drive they go on."
+                tn!(
+                    "Games you install with the Epic Games Launcher show up here. Install Epic Games picks the drive they go on."
+                )
             }
             LibraryPage::Rockstar => {
-                "Games you install with the Rockstar Games Launcher show up here. Rockstar games you own on Steam stay on the Steam page."
+                tn!(
+                    "Games you install with the Rockstar Games Launcher show up here. Rockstar games you own on Steam stay on the Steam page."
+                )
             }
-            LibraryPage::Gog => "Install games from your GOG library in Collection.",
+            LibraryPage::Gog => tn!("Install games from your GOG library in Collection."),
             LibraryPage::WindowsPrograms => {
-                "Programs you install with a Windows installer show up here."
+                tn!("Programs you install with a Windows installer show up here.")
             }
             LibraryPage::GameJolt => {
-                "Games you download in the Game Jolt browser show up here, with their art from Game Jolt."
+                tn!(
+                    "Games you download in the Game Jolt browser show up here, with their art from Game Jolt."
+                )
             }
             LibraryPage::Logs => "",
         };
-        // Every page's install, prefix and launch button is the same size.
+        // Every page's install, prefix and launch button is the same size. Its label is English, translated here.
         let button = |id: &'static str, label: &'static str, icon: &'static str, busy: bool| {
             div()
                 .id(id)
@@ -3301,7 +3371,7 @@ impl MetalSharpApp {
                         .size(px(layout.scaled(20.0)))
                         .text_color(rgb(theme.control_text())),
                 )
-                .child(label)
+                .child(crate::i18n::text(label))
         };
         let gate = self.page.sharp_source().and_then(|source| {
             let gate = self.sharp_preview.as_ref()?.read(cx).deck_gate(source)?;
@@ -3312,7 +3382,7 @@ impl MetalSharpApp {
             .map_or(description, |(_, gate)| gate.description);
         let heading = gate
             .as_ref()
-            .map_or("No installed games", |(_, gate)| gate.heading);
+            .map_or(tn!("No installed games"), |(_, gate)| gate.heading);
         let action = if let Some((source, gate)) = gate {
             let step = gate.step;
             let busy = gate.busy;
@@ -3347,7 +3417,7 @@ impl MetalSharpApp {
             Some(
                 button(
                     "library-empty-collection",
-                    "Open Collection",
+                    tn!("Open Collection"),
                     self.page.icon(),
                     false,
                 )
@@ -3394,7 +3464,7 @@ impl MetalSharpApp {
                     .child(if searching {
                         div()
                             .text_color(rgb(crate::page_palette::tc(0xd4d5d4)))
-                            .child("No matching games")
+                            .child(t!("No matching games"))
                     } else {
                         div()
                             .max_w(px(560.0))
@@ -3410,8 +3480,8 @@ impl MetalSharpApp {
                                     .text_size(px(11.0))
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(rgb(crate::page_palette::tc(0xb9b0a1)))
-                                    .child(format!(
-                                        "YOUR {} LIBRARY",
+                                    .child(t!(
+                                        "YOUR {0} LIBRARY",
                                         self.page.label().to_uppercase()
                                     )),
                             )
@@ -3420,14 +3490,14 @@ impl MetalSharpApp {
                                     .text_size(px(39.0))
                                     .font_family("Georgia")
                                     .text_color(rgb(theme.hero_title()))
-                                    .child(heading),
+                                    .child(crate::i18n::text(heading)),
                             )
                             .child(
                                 div()
                                     .text_size(px(14.0))
                                     .line_height(px(21.0))
                                     .text_color(rgb(crate::page_palette::tc(0xaeb3b2)))
-                                    .child(description),
+                                    .child(crate::i18n::text(description)),
                             )
                             .children(action)
                     }),
@@ -3496,7 +3566,7 @@ impl MetalSharpApp {
         let hero_art = self.hero_art_path(&game, cx);
         let play_game = game.clone();
         let badge = if game.has_native_build {
-            Some("Native macOS")
+            Some(t!("Native macOS"))
         } else {
             Some(match game.page() {
                 LibraryPage::Ubisoft => "Ubisoft Connect",
@@ -3504,9 +3574,9 @@ impl MetalSharpApp {
                 LibraryPage::Rockstar => "Rockstar Games Launcher",
                 LibraryPage::Gog => "GOG",
                 LibraryPage::EpicLauncher => "Epic Games",
-                LibraryPage::WindowsPrograms => "Windows program",
+                LibraryPage::WindowsPrograms => t!("Windows program"),
                 LibraryPage::GameJolt => "Game Jolt",
-                LibraryPage::Steam | LibraryPage::Logs => "Windows · Steam library",
+                LibraryPage::Steam | LibraryPage::Logs => t!("Windows · Steam library"),
             })
         };
         let playtime = library_model::playtime_label(game.playtime_forever);
@@ -3577,7 +3647,7 @@ impl MetalSharpApp {
                             .text_size(px(layout.scaled(11.0)))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(crate::page_palette::tc(0xc3cbd8)))
-                            .child("IN YOUR LIBRARY"),
+                            .child(t!("IN YOUR LIBRARY")),
                     )
                     .child(
                         div()
@@ -3697,15 +3767,15 @@ impl MetalSharpApp {
                                         .into_any_element()
                                     })
                                     .child(if let Some(percent) = install_progress {
-                                        format!("Installing {percent:.0}%")
+                                        t!("Installing {0}%", format!("{percent:.0}"))
                                     } else if launching {
-                                        "Launching".to_owned()
+                                        t!("Launching").to_owned()
                                     } else if is_running {
-                                        "Stop".to_owned()
+                                        t!("Stop").to_owned()
                                     } else if game.needs_install {
-                                        "Install".to_owned()
+                                        t!("Install").to_owned()
                                     } else {
-                                        "Play".to_owned()
+                                        t!("Play").to_owned()
                                     }),
                             )
                             .child(
@@ -3829,7 +3899,9 @@ impl MetalSharpApp {
                                                     }))
                                                     .child(pipeline_label.clone())
                                                     .child(if self.live.pipeline_saving {
-                                                        div().child("Saving…").into_any_element()
+                                                        div()
+                                                            .child(t!("Saving…"))
+                                                            .into_any_element()
                                                     } else {
                                                         control_icon(
                                                             "icon-chevron-down.svg",
@@ -3886,14 +3958,14 @@ impl MetalSharpApp {
                                         || {
                                             let label = if self.live.vr_server_busy {
                                                 if self.live.vr_server_running {
-                                                    "Stopping…"
+                                                    t!("Stopping…")
                                                 } else {
-                                                    "Starting…"
+                                                    t!("Starting…")
                                                 }
                                             } else if self.live.vr_server_running {
-                                                "Exit VR Server"
+                                                t!("Exit VR Server")
                                             } else {
-                                                "Start VR Server"
+                                                t!("Start VR Server")
                                             };
                                             div()
                                                 .id("library-vr-server")
@@ -4194,11 +4266,11 @@ impl MetalSharpApp {
                                         }))
                                         .child(if running { "■" } else { "▶" })
                                         .child(if launching {
-                                            "Launching"
+                                            t!("Launching")
                                         } else if running {
-                                            "Stop"
+                                            t!("Stop")
                                         } else {
-                                            "Play"
+                                            t!("Play")
                                         }),
                                 )
                         } else {
@@ -4286,13 +4358,17 @@ impl MetalSharpApp {
                                     .text_size(px(layout.scaled(17.0)))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(rgb(crate::page_palette::tc(0xf0f3f8)))
-                                    .child("Your library"),
+                                    .child(t!("Your library")),
                             )
                             .child(
                                 div()
                                     .text_size(px(layout.scaled(12.0)))
                                     .text_color(rgb(if glass { 0xeef1f5 } else { 0x96a1b2 }))
-                                    .child(format!("{} games", matches.len())),
+                                    .child(if matches.len() == 1 {
+                                        t!("1 game").to_owned()
+                                    } else {
+                                        t!("{0} games", matches.len())
+                                    }),
                             ),
                     )
                     .child(
@@ -4308,7 +4384,7 @@ impl MetalSharpApp {
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.set_page_collection(true, cx);
                             }))
-                            .child("View collection  →"),
+                            .child(t!("View collection  →")),
                     ),
             )
             .child(
@@ -4801,6 +4877,7 @@ impl MetalSharpApp {
                         this.low_performance = *value;
                         this.save_ui_state(cx);
                     }
+                    E::ShowHiddenGames(value) => this.set_show_hidden_games(*value, cx),
                     E::LiquidGlass(value) => {
                         this.liquid_glass = *value;
                         this.save_ui_state(cx);
@@ -4868,6 +4945,8 @@ impl MetalSharpApp {
             update_message: self.live.update_message.clone(),
             developer_mode: self.developer_mode,
             low_performance: self.low_performance,
+            show_hidden_games: self.show_hidden_games,
+            hidden_games: self.live.hidden_games.len(),
             liquid_glass: self.liquid_glass,
             liquid_glass_available: game_settings_impl::macos_major() >= 26,
             glass_transparency: self.glass_transparency,
@@ -4917,9 +4996,9 @@ impl MetalSharpApp {
         let art = game.art_key.is_some();
         let uninstall_game = self.can_uninstall(&game).then(|| game.clone());
         let uninstall_label = if game.source.as_deref() == Some("windows") {
-            "Remove from Library…"
+            t!("Remove from Library…")
         } else {
-            "Uninstall…"
+            t!("Uninstall…")
         };
         let (left, right) = self.card_moves();
         let ordered = self.live.card_order.contains_key(self.page.storage_id());
@@ -4943,7 +5022,7 @@ impl MetalSharpApp {
             .p(px(5.0))
             .occlude()
             .children(art.then(|| {
-                item("art-menu-card", "Set card art…").on_click(cx.listener(
+                item("art-menu-card", t!("Set card art…")).on_click(cx.listener(
                     move |this, _, _, cx| {
                         this.art_menu = None;
                         this.pick_custom_art(card_game.clone(), false, cx);
@@ -4951,7 +5030,7 @@ impl MetalSharpApp {
                 ))
             }))
             .children(art.then(|| {
-                item("art-menu-hero", "Set hero art…").on_click(cx.listener(
+                item("art-menu-hero", t!("Set hero art…")).on_click(cx.listener(
                     move |this, _, _, cx| {
                         this.art_menu = None;
                         this.pick_custom_art(hero_game.clone(), true, cx);
@@ -4959,7 +5038,7 @@ impl MetalSharpApp {
                 ))
             }))
             .children(custom.then(|| {
-                item("art-menu-reset", "Use original art").on_click(cx.listener(
+                item("art-menu-reset", t!("Use original art")).on_click(cx.listener(
                     move |this, _, _, cx| {
                         this.art_menu = None;
                         this.reset_custom_art(&reset_game, cx);
@@ -4967,7 +5046,7 @@ impl MetalSharpApp {
                 ))
             }))
             .children(art.then(|| {
-                item("art-menu-collection", "Settings in Collection…").on_click(cx.listener(
+                item("art-menu-collection", t!("Settings in Collection…")).on_click(cx.listener(
                     |this, _, _, cx| {
                         this.art_menu = None;
                         this.set_page_collection(true, cx);
@@ -4984,7 +5063,7 @@ impl MetalSharpApp {
                 ))
             }))
             .child(
-                order_item("art-menu-move-left", "Move left", left).on_click(cx.listener(
+                order_item("art-menu-move-left", t!("Move left"), left).on_click(cx.listener(
                     move |this, _, _, cx| {
                         if left {
                             this.move_card(-1, cx);
@@ -4993,7 +5072,7 @@ impl MetalSharpApp {
                 )),
             )
             .child(
-                order_item("art-menu-move-right", "Move right", right).on_click(cx.listener(
+                order_item("art-menu-move-right", t!("Move right"), right).on_click(cx.listener(
                     move |this, _, _, cx| {
                         if right {
                             this.move_card(1, cx);
@@ -5002,7 +5081,7 @@ impl MetalSharpApp {
                 )),
             )
             .children(ordered.then(|| {
-                item("art-menu-reset-order", "Reset order").on_click(cx.listener(
+                item("art-menu-reset-order", t!("Reset order")).on_click(cx.listener(
                     |this, _, _, cx| {
                         this.art_menu = None;
                         this.reset_card_order(cx);
@@ -5041,19 +5120,23 @@ impl MetalSharpApp {
         let text_color = theme.control_text();
         let (title, keeps, action) = match game.source.as_deref() {
             Some("windows") => (
-                format!("Remove {} from the library?", game.name),
-                "MetalSharp stops listing it. Its files and the Windows Programs prefix (saves and settings) stay on disk.",
-                "Remove",
+                t!("Remove {0} from the library?", game.name),
+                t!(
+                    "MetalSharp stops listing it. Its files and the Windows Programs prefix (saves and settings) stay on disk."
+                ),
+                t!("Remove"),
             ),
             Some("gamejolt") => (
-                format!("Uninstall {}?", game.name),
-                "This removes its GameJolt folder and cannot be undone.",
-                "Uninstall",
+                t!("Uninstall {0}?", game.name),
+                t!("This removes its Game Jolt folder and cannot be undone."),
+                t!("Uninstall"),
             ),
             _ => (
-                format!("Uninstall {}?", game.name),
-                "Only the game's folder is deleted. The GOG prefix (saves and settings) and your GOG library stay.",
-                "Uninstall",
+                t!("Uninstall {0}?", game.name),
+                t!(
+                    "Only the game's folder is deleted. The GOG prefix (saves and settings) and your GOG library stay."
+                ),
+                t!("Uninstall"),
             ),
         };
         let button = |id: &'static str, label: &'static str, primary: bool| {
@@ -5112,12 +5195,14 @@ impl MetalSharpApp {
                         .flex()
                         .justify_end()
                         .gap(px(layout.scaled(8.0)))
-                        .child(button("game-uninstall-cancel", "Cancel", false).on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.game_uninstall_prompt = None;
-                                cx.notify();
-                            }),
-                        ))
+                        .child(
+                            button("game-uninstall-cancel", t!("Cancel"), false).on_click(
+                                cx.listener(|this, _, _, cx| {
+                                    this.game_uninstall_prompt = None;
+                                    cx.notify();
+                                }),
+                            ),
+                        )
                         .child(button("game-uninstall-confirm", action, true).on_click(
                             cx.listener(move |this, _, _, cx| {
                                 this.game_uninstall_prompt = None;
@@ -5165,6 +5250,7 @@ impl MetalSharpApp {
 
     fn close_library_menus(&mut self) {
         self.theme_menu_open = false;
+        self.language_menu_open = false;
         self.steam_options_open = false;
         self.settings_open = false;
         self.game_settings_open = false;
@@ -5290,7 +5376,7 @@ impl MetalSharpApp {
             .unwrap_or_default();
         self.sharp_setting_inputs = Some(SharpSettingInputs {
             key: game.key(),
-            name: field(game.name.clone(), "Name", cx),
+            name: field(game.name.clone(), t!("Name"), cx),
             args: field(args, "-windowed \"-path C:\\Games\"", cx),
         });
     }
@@ -5423,6 +5509,7 @@ impl MetalSharpApp {
             .library
             .iter()
             .filter(|g| !g.installed && g.page() == LibraryPage::Steam && g.appid != 0)
+            .filter(|g| !self.is_hidden(g))
             .count();
         let tab = |id: &'static str, label: String, selected: bool| {
             div()
@@ -5448,7 +5535,7 @@ impl MetalSharpApp {
             .child(
                 tab(
                     "collection-tab-installed",
-                    format!("Installed  {installed}"),
+                    t!("Installed  {0}", installed),
                     !uninstalled_view,
                 )
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -5459,7 +5546,7 @@ impl MetalSharpApp {
             .child(
                 tab(
                     "collection-tab-uninstalled",
-                    format!("Uninstalled  {uninstalled}"),
+                    t!("Uninstalled  {0}", uninstalled),
                     uninstalled_view,
                 )
                 .on_click(cx.listener(|this, _, _, cx| this.show_uninstalled(cx))),
@@ -5520,7 +5607,7 @@ impl MetalSharpApp {
             let badge = if game.page() != LibraryPage::Steam {
                 Some(game.page().label())
             } else if game.has_native_build {
-                Some("Native macOS")
+                Some(t!("Native macOS"))
             } else {
                 None
             };
@@ -5700,7 +5787,11 @@ impl MetalSharpApp {
                                                 this.launch_game(play_game.clone(), cx);
                                                 cx.notify();
                                             }))
-                                            .child(if running { "■ Stop" } else { "▶ Play" }),
+                                            .child(if running {
+                                                t!("■ Stop")
+                                            } else {
+                                                t!("▶ Play")
+                                            }),
                                     ),
                             ),
                     ),
@@ -5742,7 +5833,7 @@ impl MetalSharpApp {
                             .mb(px(layout.scaled(12.0)))
                             .text_size(px(layout.scaled(11.0)))
                             .text_color(rgb(crate::page_palette::tc(0xb9b0a1)))
-                            .child("GAME COLLECTION"),
+                            .child(t!("GAME COLLECTION")),
                     )
                     .child(
                         div()
@@ -5751,9 +5842,9 @@ impl MetalSharpApp {
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(crate::page_palette::tc(0xeee9dd)))
                             .child(if uninstalled_view {
-                                "Uninstalled games"
+                                t!("Uninstalled games")
                             } else {
-                                "Installed games"
+                                t!("Installed games")
                             }),
                     )
                     .child(
@@ -5762,12 +5853,18 @@ impl MetalSharpApp {
                             .text_size(px(layout.scaled(14.0)))
                             .text_color(rgb(crate::page_palette::tc(0xaeb3b2)))
                             .child(if uninstalled_view {
-                                format!(
-                                    "{} games in your Steam library aren't installed yet. Install them with steamcmd.",
-                                    uninstalled.len()
-                                )
+                                if uninstalled.len() == 1 {
+                                    t!("1 game in your Steam library isn't installed yet. Install it with steamcmd.").to_owned()
+                                } else {
+                                    t!(
+                                        "{0} games in your Steam library aren't installed yet. Install them with steamcmd.",
+                                        uninstalled.len()
+                                    )
+                                }
+                            } else if count == 1 {
+                                t!("1 game installed and ready in your MetalSharp library.").to_owned()
                             } else {
-                                format!("{count} games installed and ready in your MetalSharp library.")
+                                t!("{0} games installed and ready in your MetalSharp library.", count)
                             }),
                     )
                     .when(self.live.enabled, |heading| {
@@ -5795,7 +5892,7 @@ impl MetalSharpApp {
                                 this.active_tab = LibraryTab::Play;
                                 cx.notify();
                             }))
-                            .child("⌂  Back to Play"),
+                            .child(t!("⌂  Back to Play")),
                     ),
             )
             .child(if uninstalled_view && uninstalled.is_empty() {
@@ -5812,10 +5909,10 @@ impl MetalSharpApp {
                         div()
                             .text_size(px(layout.scaled(20.0)))
                             .text_color(rgb(crate::page_palette::tc(0xeee9dd)))
-                            .child("No uninstalled games"),
+                            .child(t!("No uninstalled games")),
                     )
                     .child(div().text_size(px(layout.scaled(13.0))).child(
-                        "Everything you own is installed, or add your Steam API key in Settings to load your full Steam library.",
+                        t!("Everything you own is installed, or add your Steam API key in Settings to load your full Steam library."),
                     ))
             } else if !uninstalled_view && matches.is_empty() {
                 div()
@@ -5831,12 +5928,12 @@ impl MetalSharpApp {
                         div()
                             .text_size(px(layout.scaled(20.0)))
                             .text_color(rgb(crate::page_palette::tc(0xeee9dd)))
-                            .child("No installed games found"),
+                            .child(t!("No installed games found")),
                     )
                     .child(
                         div()
                             .text_size(px(layout.scaled(13.0)))
-                            .child("Install a Steam game and refresh the library to see it here."),
+                            .child(t!("Install a Steam game and refresh the library to see it here.")),
                     )
             } else {
                 grid
@@ -5901,17 +5998,17 @@ impl MetalSharpApp {
                 .child(label)
         };
         let state_label = if live && status.is_none() {
-            "Checking…".to_owned()
+            t!("Checking…").to_owned()
         } else if installing {
             status
                 .and_then(|s| s.progress_status.clone())
-                .unwrap_or_else(|| "Installing…".into())
+                .unwrap_or_else(|| t!("Installing…").into())
         } else if running {
-            "Connected".into()
+            t!("Connected").into()
         } else if installed {
-            "Installed — Offline".into()
+            t!("Installed — Offline").into()
         } else {
-            "Not installed".into()
+            t!("Not installed").into()
         };
         let mut host = card().child(
             div()
@@ -5920,7 +6017,7 @@ impl MetalSharpApp {
                 .justify_between()
                 .gap(px(12.0))
                 .mb(px(10.0))
-                .child(title("Sunshine Host (this Mac)"))
+                .child(title(t!("Sunshine Host (this Mac)")))
                 .child(
                     div()
                         .px(px(9.0))
@@ -5945,7 +6042,7 @@ impl MetalSharpApp {
                 ),
         );
         if !installed {
-            host = host.child(div().mb(px(12.0)).line_height(px(19.4)).child("Sunshine captures this Mac's screen and streams it over your local network. Install it once — about a 40 MB download from LizardByte."));
+            host = host.child(div().mb(px(12.0)).line_height(px(19.4)).child(t!("Sunshine captures this Mac's screen and streams it over your local network. Install it once — about a 40 MB download from LizardByte.")));
         }
         let mut actions = div().flex().flex_wrap().gap(px(9.0));
         if !installed && !installing {
@@ -5953,9 +6050,9 @@ impl MetalSharpApp {
                 button(
                     "stream-install",
                     if stream.installing {
-                        "Starting download…"
+                        t!("Starting download…")
                     } else {
-                        "↓  Install Sunshine"
+                        t!("↓  Install Sunshine")
                     },
                     true,
                 )
@@ -5973,9 +6070,9 @@ impl MetalSharpApp {
                 button(
                     "stream-start",
                     if stream.launching {
-                        "Starting…"
+                        t!("Starting…")
                     } else {
-                        "▶  Start Streaming Host"
+                        t!("▶  Start Streaming Host")
                     },
                     true,
                 )
@@ -5989,22 +6086,22 @@ impl MetalSharpApp {
                 })),
             );
         } else if running {
-            actions =
-                actions
-                    .child(
-                        button("stream-stop", "■  Stop", false).on_click(cx.listener(
-                            |this, _, _, cx| {
-                                if this.live.enabled {
-                                    this.streaming_stop(cx);
-                                } else {
-                                    this.streaming_running = false;
-                                }
-                                cx.notify();
-                            },
-                        )),
-                    )
-                    .child(button("stream-web", "↗  Sunshine Web UI", false).on_click(
-                        cx.listener(|this, _, _, cx| {
+            actions = actions
+                .child(
+                    button("stream-stop", t!("■  Stop"), false).on_click(cx.listener(
+                        |this, _, _, cx| {
+                            if this.live.enabled {
+                                this.streaming_stop(cx);
+                            } else {
+                                this.streaming_running = false;
+                            }
+                            cx.notify();
+                        },
+                    )),
+                )
+                .child(
+                    button("stream-web", t!("↗  Sunshine Web UI"), false).on_click(cx.listener(
+                        |this, _, _, cx| {
                             let url = this
                                 .live
                                 .streaming
@@ -6014,15 +6111,16 @@ impl MetalSharpApp {
                                 .filter(|u| !u.is_empty())
                                 .unwrap_or_else(|| "https://localhost:47990".into());
                             cx.open_url(&url);
-                        }),
-                    ));
+                        },
+                    )),
+                );
         }
         host = host.child(actions);
         if let Some(status) = status {
             if status.installing || status.progress_detail.is_some() {
                 host = host.child(div().mt(px(10.)).child(format!(
                     "{} · {}",
-                    status.progress_status.as_deref().unwrap_or("Status"),
+                    status.progress_status.as_deref().unwrap_or(t!("Status")),
                     status.progress_detail.as_deref().unwrap_or("")
                 )));
             }
@@ -6033,12 +6131,12 @@ impl MetalSharpApp {
                     .mt(px(10.0))
                     .text_size(px(11.5))
                     .text_color(rgb(crate::page_palette::tc(0x7d8381)))
-                    .child(format!(
-                        "Version {} · {}",
+                    .child(t!(
+                        "Version {0} · {1}",
                         status
                             .map(|status| status.version.as_str())
                             .filter(|version| !version.is_empty())
-                            .unwrap_or("unknown"),
+                            .unwrap_or(t!("unknown")),
                         status
                             .map(|status| status.web_url.as_str())
                             .filter(|url| !url.is_empty())
@@ -6046,15 +6144,22 @@ impl MetalSharpApp {
                     )),
             );
         }
-        let moonlight_instruction = "1. Install Moonlight on your phone or tablet — App Store / Google Play (Works best on the same Wi-Fi.)";
-        let links_start = moonlight_instruction.find("App Store").unwrap();
-        let moonlight_line = gpui::StyledText::new(moonlight_instruction).with_highlights(vec![(
-            links_start..links_start + "App Store / Google Play".len(),
-            gpui::HighlightStyle {
-                color: Some(rgb(crate::page_palette::tc(0x74d2c8)).into()),
-                ..Default::default()
-            },
-        )]);
+        let moonlight_instruction = t!(
+            "1. Install Moonlight on your phone or tablet — App Store / Google Play (Works best on the same Wi-Fi.)"
+        );
+        // the stores' names are lit where a language keeps them as they are
+        let store_names = "App Store / Google Play";
+        let moonlight_line = gpui::StyledText::new(moonlight_instruction).with_highlights(
+            moonlight_instruction.find(store_names).map(|links_start| {
+                (
+                    links_start..links_start + store_names.len(),
+                    gpui::HighlightStyle {
+                        color: Some(rgb(crate::page_palette::tc(0x74d2c8)).into()),
+                        ..Default::default()
+                    },
+                )
+            }),
+        );
         let ready_to_pair = status.is_some_and(|s| s.running && s.creds_valid);
         let pin = div()
             .w(px(110.0))
@@ -6069,7 +6174,7 @@ impl MetalSharpApp {
             .children(self.streaming_pin.clone());
         let mut pairing = card()
             .opacity(if running { 1.0 } else { 0.55 })
-            .child(div().mb(px(10.0)).child(title("Pair your device")))
+            .child(div().mb(px(10.0)).child(title(t!("Pair your device"))))
             .child(
                 div()
                     .flex()
@@ -6093,15 +6198,15 @@ impl MetalSharpApp {
                                 },
                             ))),
                     )
-                    .child("2. Start playing your game in MetalSharp on this Mac.")
-                    .child("3. Open Moonlight and tap this Mac — it shows a 4-digit PIN.")
-                    .child("4. Enter the PIN below to pair, then tap the game in Moonlight to start streaming."),
+                    .child(t!("2. Start playing your game in MetalSharp on this Mac."))
+                    .child(t!("3. Open Moonlight and tap this Mac — it shows a 4-digit PIN."))
+                    .child(t!("4. Enter the PIN below to pair, then tap the game in Moonlight to start streaming.")),
             )
             .child(
                 div().flex().gap(px(9.0)).child(pin).child(
                     button(
                         "stream-pair",
-                        if stream.pairing { "Pairing…" } else { "Pair Device" },
+                        if stream.pairing { t!("Pairing…") } else { t!("Pair Device") },
                         true,
                     )
                     .opacity(if ready_to_pair { 1.0 } else { 0.5 })
@@ -6121,11 +6226,12 @@ impl MetalSharpApp {
         if let Some(status) = status {
             pairing = pairing.child(div().mt(px(10.)).child(
                 if status.running && !status.creds_valid {
-                    "Host is starting — pairing credentials are not ready yet".into()
+                    t!("Host is starting — pairing credentials are not ready yet").into()
                 } else if status.pairing_count > 0 {
-                    format!(
-                        "{} waiting to pair: {}",
-                        status.pairing_count, status.pairings_summary
+                    t!(
+                        "{0} waiting to pair: {1}",
+                        status.pairing_count,
+                        status.pairings_summary
                     )
                 } else {
                     String::new()
@@ -6133,7 +6239,7 @@ impl MetalSharpApp {
             ));
         }
         let mut notes = card()
-            .child(div().mb(px(10.0)).child(title("Good to know")))
+            .child(div().mb(px(10.0)).child(title(t!("Good to know"))))
             .child(
                 div()
                     .flex()
@@ -6141,18 +6247,18 @@ impl MetalSharpApp {
                     .gap(px(5.0))
                     .text_size(px(12.0))
                     .line_height(px(20.4))
-                    .child("• Sunshine on macOS is experimental: gamepads aren't supported yet — use touch controls in Moonlight.")
-                    .child("• macOS asks for Screen Recording permission the first time you stream. Approve it once.")
-                    .child("• Keep both devices on the same network; ports 47984–48010 must be reachable."),
+                    .child(t!("• Sunshine on macOS is experimental: gamepads aren't supported yet — use touch controls in Moonlight."))
+                    .child(t!("• macOS asks for Screen Recording permission the first time you stream. Approve it once."))
+                    .child(t!("• Keep both devices on the same network; ports 47984–48010 must be reachable.")),
             );
         if installed {
             notes = notes.child(
                 button(
                     "stream-unpair",
                     if self.streaming_unpair_confirm {
-                        "Confirm — unpair ALL devices"
+                        t!("Confirm — unpair ALL devices")
                     } else {
-                        "Unpair all devices"
+                        t!("Unpair all devices")
                     },
                     false,
                 )
@@ -6177,7 +6283,7 @@ impl MetalSharpApp {
             );
             if self.streaming_unpair_confirm {
                 notes = notes.child(
-                    button("stream-unpair-cancel", "Cancel unpair", false)
+                    button("stream-unpair-cancel", t!("Cancel unpair"), false)
                         .mt(px(8.))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.streaming_unpair_confirm = false;
@@ -6261,10 +6367,10 @@ impl MetalSharpApp {
                                                     .text_size(px(18.0))
                                                     .font_weight(FontWeight::SEMIBOLD)
                                                     .text_color(rgb(crate::page_palette::tc(0xeef0ef)))
-                                                    .child("Game Streaming"),
+                                                    .child(t!("Game Streaming")),
                                             )
                                             .child(div().text_size(px(12.0)).text_color(rgb(crate::page_palette::tc(0x989e9c))).child(
-                                                "Stream your MetalSharp games to a phone or tablet with Sunshine + Moonlight",
+                                                t!("Stream your MetalSharp games to a phone or tablet with Sunshine + Moonlight"),
                                             )),
                                     ),
                             )
@@ -6454,7 +6560,7 @@ impl MetalSharpApp {
                         .child(copy.back.clone()),
                 )
                 .child(
-                    // Electron's Next is never disabled (SetupWizard.vue goToDoneStep).
+                    // Next is never disabled.
                     div()
                         .id("setup-next")
                         .flex()
@@ -6594,16 +6700,17 @@ impl MetalSharpApp {
         let has_logs = !flow.install_logs.is_empty();
         let steam_installed = flow.steam_installed;
         let steam_installing = flow.steam_installing;
-        // SetupWizard.vue installButtonLabel.
+        // The install button's label.
         let runtime_label = if runtime_ready {
             copy.install_complete.clone()
         } else if runtime_installing {
             // Polled /setup/install-progress: overall percent plus the current step.
             if flow.install_current.is_empty() {
-                format!("Installing Runtime… {runtime_progress}%")
+                t!("Installing Runtime… {0}%", runtime_progress)
             } else {
-                format!(
-                    "Installing Runtime… {runtime_progress}% · {}",
+                t!(
+                    "Installing Runtime… {0}% · {1}",
+                    runtime_progress,
                     flow.install_current
                 )
             }
@@ -6860,7 +6967,11 @@ pub(crate) fn open_help(
     #[cfg(target_os = "macos")]
     {
         if let (Ok(request), Some(mtm)) = (
-            crate::mini_browser::MiniBrowserRequest::new(purpose, url, "MetalSharp account help"),
+            crate::mini_browser::MiniBrowserRequest::new(
+                purpose,
+                url,
+                t!("MetalSharp account help"),
+            ),
             objc2::MainThreadMarker::new(),
         ) {
             if crate::mini_browser::open_native(mtm, request, Box::new(|_| {})).is_ok() {
@@ -6894,12 +7005,6 @@ fn render_welcome_body(copy: &SetupCopy) -> gpui::Div {
                     copy.directx.clone(),
                     copy.directx_desc.clone(),
                     false,
-                ))
-                .child(render_feature(
-                    "▤",
-                    copy.fna.clone(),
-                    copy.fna_desc.clone(),
-                    true,
                 ))
                 .child(render_feature(
                     "⌘",
@@ -7208,6 +7313,19 @@ mod tests {
         }
     }
 
+    // A game hidden in its settings leaves its page, until Settings shows hidden games
+    #[test]
+    fn a_hidden_game_is_left_out_until_hidden_games_are_shown() {
+        let mut app = MetalSharpApp::new();
+        let game = app.games[0].clone();
+        assert!(!app.is_hidden(&game));
+        app.live.hidden_games.insert(game.hide_key());
+        assert!(app.is_hidden(&game));
+        assert!(!app.is_hidden(&app.games[1]));
+        app.show_hidden_games = true;
+        assert!(!app.is_hidden(&game));
+    }
+
     // Game Settings > Advanced draws Report a problem and the Mullion switches, in a test window (TestPlatform: no
     // real window, backend or data home), for a game whose settings have loaded
     #[gpui::test]
@@ -7315,10 +7433,7 @@ mod tests {
     fn narrow_library_uses_short_search_copy() {
         assert_eq!(super::library_search_placeholder(720.0), "Search");
         assert_eq!(super::library_search_placeholder(800.0), "Search");
-        assert_eq!(
-            super::library_search_placeholder(1040.0),
-            "Search games, genres, or tags..."
-        );
+        assert_eq!(super::library_search_placeholder(1040.0), "Search games…");
         let app = MetalSharpApp::new();
         assert!(!app.streaming_open && !app.streaming_installed && !app.streaming_running);
         assert!(!app.live.enabled);

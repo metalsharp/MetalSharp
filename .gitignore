@@ -14,10 +14,10 @@ out/
 *.obj
 *.pdb
 *.ilk
-# Shipped Windows DLLs that must stay tracked (bundled into the runtime by
-# create-split-bundles.py): ntdll hook + controller input shims (x/d).
-!lib/metalsharp/x86_64-windows/*.dll
-!lib/metalsharp/i386-windows/*.dll
+# Tracked files the patterns above would otherwise hide: the Steam web helper
+# wrapper the backend's tests read, and a license text named *.LIB.
+!app/bundles/steamwebhelper.exe
+!LICENSES/WINEFORGE-COPYING.LIB
 # Bundled macOS bootstrap tools include an app-relative libpng dylib.
 !app/tools/lib/
 !app/tools/lib/*.dylib
@@ -30,46 +30,20 @@ compile_commands.json
 *~
 .clangd/
 dist/
-node_modules/
 
-app/native/
-scripts/tools/native/metalsharp-process-manager-helper
-src/fna/FNA/
-src/fna/FNA3D/
-build-x86/
+# Runtime archives of the bundles release, when a developer puts them here
 app/bundles/*.tar.zst
-app/bundles/SteamSetup.exe
-
-# CMake build directories (in addition to the generic `build/`)
-/build-metal/
-/build-native/
-/build-x86/
-/build-clang/
 
 # Code intelligence
 .graphiq/
-metalsharp-*/
-!app-gpui/assets/metalsharp-liquid-glass.icon/
-!app-gpui/assets/metalsharp-liquid-glass.icon/**
 
 # SQLite runtime sidecars
 *.db-shm
 *.db-wal
-vkd3d-proton-reference/
 
 # Local MetalSharp runtime sidecars (NEVER commit user state)
 /.metalsharp/
 /.metalsharp-dev/
-
-# Local research artifacts (regeneratable from Steam API research)
-/game-database-*.md
-/tools/d3d12-metal-sdk/cache/
-/tools/d3d12-metal-sdk/external/
-
-# Electron build outputs (in addition to the generic `dist/`)
-/app/dist/
-/app/out/
-/app/release/
 
 # macOS app bundles (regeneratable)
 *.dmg

@@ -90,8 +90,7 @@ mod tests {
 
     #[test]
     fn override_headers_are_parsed() {
-        let toml =
-            "[overrides.105600]\npipeline = \"fna_arm64\"\n[overrides.312520.dependencies]\n";
+        let toml = "[overrides.105600]\npipeline = \"dxmt\"\n[overrides.312520.dependencies]\n";
         assert_eq!(rule_appids(toml), HashSet::from([105600, 312520]));
     }
 
