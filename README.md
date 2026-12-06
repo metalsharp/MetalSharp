@@ -31,6 +31,8 @@ MetalSharp 1.10.0 ships two different runtimes, both [MetalSharp Wine 13.0](http
 
 Download your preferred DMG, and run it. Move MetalSharp into the applications folder, and launch it. Setup sets up everything you need, and you should install Steam from here to create your main prefix, or 'bottle'. That's it! Optionally, you can switch between both builds, and run games under both versions. 
 
+You can also Install with Homebrew: [Homebrew-Installs](https://github.com/metalsharp/MetalSharp/blob/main/docs/Homebrew.md)
+
 ## Graphics Routes
 
 - To launch your game, save your desired pipeline in MetalSharp and launch through MetalSharp.
