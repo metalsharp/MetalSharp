@@ -26,6 +26,7 @@
 #include "metalsharp_backend/wine_runtime.h"
 
 #include "metalsharp_backend/game_tuning.h"
+#include "metalsharp_backend/mono_leftovers.h"
 
 #include <ctype.h>
 #include <dirent.h>
@@ -6734,6 +6735,8 @@ char* ms_steam_launch_d3dmetal_json(const char* home, unsigned id, const char* b
         char app_id[32], *prefix = join(home, "prefix-steam");
         snprintf(app_id, sizeof(app_id), "%u", id);
         game_dir = ms_steam_game_dir(home, id);
+        /* a game an earlier version ran on its Mono/FNA route */
+        (void)ms_mono_leftovers_clean_game(game_dir);
         if (prefix)
             ms_game_tuning_prepare_launch(home, "steam", app_id, prefix, game_dir, executable);
         free(prefix);
@@ -7735,6 +7738,8 @@ static void prepare_steam_route_tuning(const char* home, unsigned id) {
     executable = ms_steam_appid_is_shortcut(id) ? ms_steam_shortcut_executable(home, id)
                                                 : find_steam_game_executable(home, id, "dxmt");
     prefix = join(home, "prefix-steam");
+    /* a game an earlier version ran on its Mono/FNA route */
+    (void)ms_mono_leftovers_clean_game(game_dir);
     if (prefix && executable)
         ms_game_tuning_prepare_launch(home, "steam", app_id, prefix, game_dir, executable);
     free(game_dir);
@@ -7926,6 +7931,8 @@ static char* ms_steam_launch_game_json_internal(const char* home, const char* bo
     /* Game Settings > Advanced: launch.local.env beside the game, its AppDefaults, the priority watch. */
     {
         char* prefix = join(home, "prefix-steam");
+        /* a game an earlier version ran on its Mono/FNA route */
+        (void)ms_mono_leftovers_clean_game(game_dir);
         if (prefix)
             ms_game_tuning_prepare_launch(home, "steam", tuning_id, prefix, game_dir, executable);
         free(prefix);
@@ -8253,6 +8260,8 @@ static char* launch_external_json(const char* home, const char* body, size_t len
     prepare_real_steam_launch(home, game_dir, executable, id, pipeline);
     if (tuning_provider[0]) {
         char* prefix = join(home, "prefix-steam");
+        /* a game an earlier version ran on its Mono/FNA route */
+        (void)ms_mono_leftovers_clean_game(game_dir);
         if (prefix)
             ms_game_tuning_prepare_launch(home, tuning_provider, tuning_id, prefix, game_dir, executable);
         free(prefix);

@@ -12,6 +12,7 @@ MIGRATION_TEST ?= $(BUILD_DIR)/migration-test
 SETUP_GRAPHICS_TEST ?= $(BUILD_DIR)/setup-graphics-test
 HTTP_SERVER_TEST ?= $(BUILD_DIR)/http-server-test
 GAME_EXE_TEST ?= $(BUILD_DIR)/game-executable-test
+MONO_LEFTOVERS_TEST ?= $(BUILD_DIR)/mono-leftovers-test
 GAME_TUNING_TEST ?= $(BUILD_DIR)/game-tuning-test
 WINE_RUNTIME_TEST ?= $(BUILD_DIR)/wine-runtime-test
 MTSP_RULES_TEST ?= $(BUILD_DIR)/mtsp-rules-test
@@ -51,6 +52,7 @@ SOURCES := \
 	runtime/steam.c \
 	runtime/game_executable.c \
 	runtime/game_tuning.c \
+	runtime/mono_leftovers.c \
 	runtime/updater.c \
 	runtime/wine_runtime.c \
 	runtime/rosetta.c \
@@ -146,7 +148,7 @@ test: test-$(VARIANT)
 # The FEX build's suite (make VARIANT=fex BUILD_DIR=... test): its backend and the tests that hold for
 # MetalSharp Wine. The route, smoke, graphics staging and update-download tests describe
 # the regular build's x86_64 runtime and run in test-regular.
-test-fex: $(TARGET) $(JSON_TEST) $(MIGRATION_TEST) $(HTTP_SERVER_TEST) $(GAME_EXE_TEST) $(GAME_TUNING_TEST) $(WINE_RUNTIME_TEST) $(MTSP_RULES_TEST) $(SETUP_VARIANT_TEST) $(STORE_LAUNCHERS_TEST) $(LIBRARY_LOCATIONS_TEST) $(LAUNCHER_UNINSTALL_TEST) $(NGX_CORE_TEST) $(CURL_CONFIG_TEST) $(GAME_REGISTRY_TEST) $(PACKED_APP_TEST)
+test-fex: $(TARGET) $(JSON_TEST) $(MIGRATION_TEST) $(HTTP_SERVER_TEST) $(GAME_EXE_TEST) $(MONO_LEFTOVERS_TEST) $(GAME_TUNING_TEST) $(WINE_RUNTIME_TEST) $(MTSP_RULES_TEST) $(SETUP_VARIANT_TEST) $(STORE_LAUNCHERS_TEST) $(LIBRARY_LOCATIONS_TEST) $(LAUNCHER_UNINSTALL_TEST) $(NGX_CORE_TEST) $(CURL_CONFIG_TEST) $(GAME_REGISTRY_TEST) $(PACKED_APP_TEST)
 	@"$(SETUP_VARIANT_TEST)"
 	@home="$$(mktemp -d)"; "$(STORE_LAUNCHERS_TEST)" "$$home"; rc=$$?; rm -rf "$$home"; exit $$rc
 	@dir="$$(mktemp -d)"; "$(LIBRARY_LOCATIONS_TEST)" "$$dir"; rc=$$?; rm -rf "$$dir"; exit $$rc
@@ -160,6 +162,7 @@ test-fex: $(TARGET) $(JSON_TEST) $(MIGRATION_TEST) $(HTTP_SERVER_TEST) $(GAME_EX
 	@"$(MIGRATION_TEST)"
 	@"$(HTTP_SERVER_TEST)"
 	@"$(GAME_EXE_TEST)"
+	@"$(MONO_LEFTOVERS_TEST)"
 	@"$(GAME_TUNING_TEST)"
 	@ms_home="$$(mktemp -d)"; "$(WINE_RUNTIME_TEST)" "$$ms_home" $(METALSHARP_WINE_APP); rc=$$?; rm -rf "$$ms_home"; exit $$rc
 	@bash "$(PROJECT_ROOT)/app/updater/tests/legacy_shutdown_timeout_test.sh" "$(PROJECT_ROOT)/app/updater/update.sh"
@@ -168,7 +171,7 @@ test-fex: $(TARGET) $(JSON_TEST) $(MIGRATION_TEST) $(HTTP_SERVER_TEST) $(GAME_EX
 	@bash "$(PROJECT_ROOT)/app/updater/tests/stopped_status_test.sh" "$(PROJECT_ROOT)/app/updater/update.sh"
 	@python3 "$(CURDIR)/tests/steam_process_test.py" "$(TARGET)"
 
-test-regular: $(TARGET) $(JSON_TEST) $(MIGRATION_TEST) $(HTTP_SERVER_TEST) $(SETUP_GRAPHICS_TEST) $(GAME_EXE_TEST) $(GAME_TUNING_TEST) $(WINE_RUNTIME_TEST) $(MTSP_RULES_TEST) $(SETUP_VARIANT_TEST) $(BUILD_DIR)/runtime-routes-test $(STORE_LAUNCHERS_TEST) $(LIBRARY_LOCATIONS_TEST) $(LAUNCHER_UNINSTALL_TEST) $(NGX_CORE_TEST) $(CURL_CONFIG_TEST) $(GAME_REGISTRY_TEST) $(PACKED_APP_TEST)
+test-regular: $(TARGET) $(JSON_TEST) $(MIGRATION_TEST) $(HTTP_SERVER_TEST) $(SETUP_GRAPHICS_TEST) $(GAME_EXE_TEST) $(MONO_LEFTOVERS_TEST) $(GAME_TUNING_TEST) $(WINE_RUNTIME_TEST) $(MTSP_RULES_TEST) $(SETUP_VARIANT_TEST) $(BUILD_DIR)/runtime-routes-test $(STORE_LAUNCHERS_TEST) $(LIBRARY_LOCATIONS_TEST) $(LAUNCHER_UNINSTALL_TEST) $(NGX_CORE_TEST) $(CURL_CONFIG_TEST) $(GAME_REGISTRY_TEST) $(PACKED_APP_TEST)
 	@"$(SETUP_VARIANT_TEST)"
 	@home="$$(mktemp -d)"; "$(STORE_LAUNCHERS_TEST)" "$$home"; rc=$$?; rm -rf "$$home"; exit $$rc
 	@dir="$$(mktemp -d)"; "$(LIBRARY_LOCATIONS_TEST)" "$$dir"; rc=$$?; rm -rf "$$dir"; exit $$rc
@@ -185,6 +188,7 @@ test-regular: $(TARGET) $(JSON_TEST) $(MIGRATION_TEST) $(HTTP_SERVER_TEST) $(SET
 	@ms_home="$$(mktemp -d)"; "$(SETUP_GRAPHICS_TEST)" $$ms_home; rc=$$?; rm -rf "$$ms_home"; exit $$rc
 	@"$(HTTP_SERVER_TEST)"
 	@"$(GAME_EXE_TEST)"
+	@"$(MONO_LEFTOVERS_TEST)"
 	@"$(GAME_TUNING_TEST)"
 	@ms_home="$$(mktemp -d)"; "$(WINE_RUNTIME_TEST)" "$$ms_home" $(METALSHARP_WINE_APP); rc=$$?; rm -rf "$$ms_home"; exit $$rc
 	@python3 "$(CURDIR)/tests/updater_test.py" "$(TARGET)"
@@ -210,6 +214,10 @@ $(MIGRATION_TEST): runtime/json.c runtime/json_writer.c runtime/migration.c test
 $(HTTP_SERVER_TEST): runtime/http_server.c runtime/local_socket.c tests/http_server_test.c include/metalsharp_backend/http_server.h include/metalsharp_backend/local_socket.h
 	@mkdir -p "$(@D)"
 	$(CC) $(CPPFLAGS) $(CFLAGS) -o "$@" runtime/http_server.c runtime/local_socket.c tests/http_server_test.c
+
+$(MONO_LEFTOVERS_TEST): runtime/mono_leftovers.c tests/mono_leftovers_test.c include/metalsharp_backend/mono_leftovers.h
+	@mkdir -p "$(@D)"
+	$(CC) $(CPPFLAGS) $(CFLAGS) -o "$@" runtime/mono_leftovers.c tests/mono_leftovers_test.c -lpthread
 
 $(GAME_EXE_TEST): runtime/game_executable.c tests/game_executable_test.c include/metalsharp_backend/game_executable.h
 	@mkdir -p "$(@D)"
