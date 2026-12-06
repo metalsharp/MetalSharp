@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.10.0 — Unreleased
+## v1.10.0 — 2026-12-06
 
 MetalSharp 1.10.0 lets you hide games from their store pages, gives every game its own Retina setting on every store page, and adds **Choose EXE** to Windows programs and Game Jolt games. The whole app is now translated into 20 languages. Report a problem now finds the launch logs of Game Jolt games and Windows programs, and launch logs are named after the game.
 
