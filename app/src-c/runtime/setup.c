@@ -501,30 +501,10 @@ static void remove_path_tree(const char* path);
 static bool copy_file_path(const char* source, const char* destination);
 static bool fex_stage_archive(const char* home, const char* name);
 
-static char* find_setup_source(const char* relative) {
-    char cwd[PATH_MAX];
-    if (getcwd(cwd, sizeof(cwd))) {
-        char* current = strdup(cwd);
-        for (int i = 0; current && i < 8; i++) {
-            char* candidate = join_path(current, relative);
-            if (candidate && access(candidate, R_OK) == 0) {
-                free(current);
-                return candidate;
-            }
-            free(candidate);
-            char* slash = strrchr(current, '/');
-            if (!slash || slash == current)
-                break;
-            *slash = 0;
-        }
-        free(current);
-    }
-    return access(relative, R_OK) == 0 ? strdup(relative) : NULL;
-}
-
 /* Whether a compiler is really installed (Xcode or its Command Line Tools), asked of xcode-select: running
  * /usr/bin/clang without them opens macOS's "install the command line developer tools" dialog. Setup no longer
- * needs them, so the shims it would build only get built where they are there. */
+ * needs them, so the shim a launch would build (steam_actions.c performance_core_shim) only gets built where they
+ * are there. */
 bool ms_setup_clang_usable(void) {
     char developer[PATH_MAX] = "", clang[PATH_MAX];
     FILE* pipe = popen("/usr/bin/xcode-select -p 2>/dev/null", "r");
@@ -541,106 +521,6 @@ bool ms_setup_clang_usable(void) {
            (snprintf(clang, sizeof(clang), "%s/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang", developer) <
                 (int)sizeof(clang) &&
             access(clang, X_OK) == 0);
-}
-
-static bool compile_fna_shim(const char* source, const char* destination, bool objective_c,
-                             bool undefined_dynamic_lookup) {
-    pid_t pid;
-    int wait_status;
-    char* args[32];
-    char install_name[PATH_MAX];
-    size_t n = 0;
-    const char* output_name = strrchr(destination, '/') ? strrchr(destination, '/') + 1 : destination;
-    snprintf(install_name, sizeof(install_name), "@loader_path/%s", output_name);
-    args[n++] = (char*)"clang";
-    args[n++] = (char*)"-dynamiclib";
-    args[n++] = (char*)"-O2";
-    args[n++] = (char*)"-arch";
-    args[n++] = (char*)"arm64";
-    args[n++] = (char*)"-arch";
-    args[n++] = (char*)"x86_64";
-    if (objective_c)
-        args[n++] = (char*)"-fobjc-arc";
-    if (undefined_dynamic_lookup) {
-        args[n++] = (char*)"-undefined";
-        args[n++] = (char*)"dynamic_lookup";
-    }
-    args[n++] = (char*)"-o";
-    args[n++] = (char*)destination;
-    args[n++] = (char*)source;
-    args[n++] = (char*)"-install_name";
-    args[n++] = install_name;
-    if (objective_c) {
-        args[n++] = (char*)"-framework";
-        args[n++] = (char*)"Cocoa";
-        args[n++] = (char*)"-framework";
-        args[n++] = (char*)"Carbon";
-    }
-    args[n] = NULL;
-    pid = fork();
-    if (pid < 0)
-        return false;
-    if (pid == 0) {
-        execvp("clang", args);
-        _exit(127);
-    }
-    while (waitpid(pid, &wait_status, 0) < 0 && errno == EINTR) {
-    }
-    return WIFEXITED(wait_status) && WEXITSTATUS(wait_status) == 0 && file_nonempty(destination);
-}
-
-static void precompile_fna_shims(const char* home) {
-    struct shim_spec {
-        const char* output;
-        const char* source;
-        bool objc;
-        bool undefined;
-    };
-    const struct shim_spec specs[] = {
-        {"libkernel32.dylib", "src/fna/shims/kernel32_shim.c", false, false},
-        {"libuser32.dylib", "src/fna/shims/user32_shim.c", false, false},
-        {"libCarbon.dylib", "src/fna/shims/carbon_hiview_shim.m", true, false},
-        {"libmetalsharp_carbon_interpose.dylib", "src/fna/shims/carbon_interpose.c", false, false},
-        {"libSystem.Native.dylib", "src/fna/shims/system_native_stub.c", false, false},
-        {"libgdiplus.dylib", "src/fna/terraria/gdiplus_stub.c", false, false},
-        {"libFAudio.0.dylib", "src/fna/terraria/faudio_stub.c", false, false},
-        {"libCSteamworks.dylib", "src/fna/shims/csteamworks_shim.c", false, true},
-        {"libfmod.dylib", "src/fna/shims/fmod_stub.c", false, true},
-        {"libfmodstudio.dylib", "src/fna/shims/fmodstudio_stub.c", false, true}};
-    char* dir = join_path(home, "runtime/shims");
-    bool clang = ms_setup_clang_usable();
-    if (!dir || !mkdir_p(dir)) {
-        free(dir);
-        return;
-    }
-    /* the runtime carries these prebuilt; one that is missing is built only where a compiler is installed */
-    for (size_t i = 0; clang && i < sizeof(specs) / sizeof(specs[0]); i++) {
-        char* source = find_setup_source(specs[i].source);
-        char* destination = join_path(dir, specs[i].output);
-        if (source && destination && !file_nonempty(destination))
-            (void)compile_fna_shim(source, destination, specs[i].objc, specs[i].undefined);
-        free(source);
-        free(destination);
-    }
-    const struct {
-        const char* output;
-        const char* aliases[3];
-    } links[] = {{"libFAudio.0.dylib", {"libFAudio.dylib", NULL, NULL}}};
-    for (size_t i = 0; i < sizeof(links) / sizeof(links[0]); i++) {
-        char* output = join_path(dir, links[i].output);
-        if (!output || !file_nonempty(output)) {
-            free(output);
-            continue;
-        }
-        for (size_t j = 0; j < 3 && links[i].aliases[j]; j++) {
-            char* alias = join_path(dir, links[i].aliases[j]);
-            if (alias && access(alias, F_OK) != 0)
-                (void)symlink(links[i].output, alias);
-            free(alias);
-        }
-        free(output);
-    }
-    free(dir);
 }
 
 static bool copy_file_path(const char* source, const char* destination) {
@@ -1746,17 +1626,12 @@ static void dependency_begin(ms_json_writer* writer, const char* id, const char*
  * needs Rosetta. */
 static char* dependencies_fex_json(const char* metalsharp_home) {
     const char* homebrew_paths[] = {"/opt/homebrew/bin/brew", "/usr/local/bin/brew"};
-    const char* steam_paths[] = {"/Applications/Steam.app/Contents/MacOS/steam_osx"};
     bool homebrew =
         any_fixed_file(homebrew_paths, sizeof(homebrew_paths) / sizeof(homebrew_paths[0])) || command_available("brew");
     /* /usr/bin/clang is always there: it is the stub that offers to install the tools */
     bool xcode = ms_setup_clang_usable();
-    bool steam = any_fixed_file(steam_paths, sizeof(steam_paths) / sizeof(steam_paths[0]));
     bool wine_ready = ms_wine_fex_facade_ready(metalsharp_home);
     bool host_ready = host_runtime_installed(metalsharp_home);
-    bool mono = home_required_files_ready(metalsharp_home, (const char*[]){"runtime/mono-arm64/bin/mono"}, 1) ||
-                access("/opt/homebrew/bin/mono", F_OK) == 0 || access("/usr/local/bin/mono", F_OK) == 0 ||
-                command_available("mono");
     ms_json_writer writer;
     ms_json_writer_init(&writer);
     ms_json_writer_object_begin(&writer);
@@ -1772,8 +1647,7 @@ static char* dependencies_fex_json(const char* metalsharp_home) {
                      false, "bash scripts/tools/install-homebrew.sh");
     ms_json_writer_object_end(&writer);
     dependency_begin(&writer, "xcode_cli", "Xcode Command Line Tools",
-                     "Optional: builds the FNA native shims where they are installed", xcode, false,
-                     "xcode-select --install");
+                     "Optional: the runtime brings its native shims prebuilt", xcode, false, "xcode-select --install");
     ms_json_writer_object_end(&writer);
     dependency_begin(&writer, "metalsharp_wine", "MetalSharp Wine",
                      "Native Arm64 Wine 11.20 that runs Windows x86 programs with FEX, with Mullion (Direct3D "
@@ -1784,14 +1658,6 @@ static char* dependencies_fex_json(const char* metalsharp_home) {
                      "Bottle-aware native host service ABI used by Wine shims and launch routes.", host_ready, true,
                      "metalsharp-setup-host-runtime");
     ms_json_writer_object_end(&writer);
-    dependency_begin(&writer, "mono", "Mono Runtime (arm64)", "Required for Terraria and other arm64 FNA/XNA games",
-                     mono, false, "brew install mono");
-    ms_json_writer_object_end(&writer);
-    dependency_begin(&writer, "steam", "Steam Client (macOS)",
-                     "Provides native macOS libraries (libsteam_api.dylib) for FNA games. Install Terraria for macOS "
-                     "to get the best compatibility.",
-                     steam, false, "https://store.steampowered.com/about/");
-    ms_json_writer_object_end(&writer);
     ms_json_writer_array_end(&writer);
     ms_json_writer_object_end(&writer);
     return ms_json_writer_take(&writer);
@@ -1801,7 +1667,6 @@ char* ms_setup_dependencies_json(const char* metalsharp_home) {
     if (ms_wine_is_fex())
         return dependencies_fex_json(metalsharp_home);
     const char* homebrew_paths[] = {"/opt/homebrew/bin/brew", "/usr/local/bin/brew"};
-    const char* steam_paths[] = {"/Applications/Steam.app/Contents/MacOS/steam_osx"};
     const char* moltenvk_paths[] = {"/opt/homebrew/etc/vulkan/icd.d/MoltenVK_icd.json"};
     char* wine = join_path(metalsharp_home, "runtime/wine/bin/wine");
     char* metalsharp_wine = join_path(metalsharp_home, "runtime/wine/bin/metalsharp-wine");
@@ -1814,13 +1679,10 @@ char* ms_setup_dependencies_json(const char* metalsharp_home) {
     /* /usr/bin/clang is always there: it is the stub that offers to install the tools */
     bool xcode = ms_setup_clang_usable();
     bool rosetta = ms_rosetta_available();
-    bool steam = any_fixed_file(steam_paths, sizeof(steam_paths) / sizeof(steam_paths[0]));
     bool moltenvk = any_fixed_file(moltenvk_paths, sizeof(moltenvk_paths) / sizeof(moltenvk_paths[0]));
     bool wine_ready = file_nonempty(wine) || file_nonempty(metalsharp_wine);
     bool host_ready = host_runtime_installed(metalsharp_home);
     bool dxmt_ready = get_bool(runtime, "current", false);
-    bool mono = access("/opt/homebrew/bin/mono", F_OK) == 0 || access("/usr/local/bin/mono", F_OK) == 0 ||
-                command_available("mono");
     ms_json_writer writer;
     char* result;
     ms_json_writer_init(&writer);
@@ -1842,11 +1704,11 @@ char* ms_setup_dependencies_json(const char* metalsharp_home) {
                      "xcode-select --install");
     ms_json_writer_object_end(&writer);
     dependency_begin(&writer, "rosetta", "Rosetta 2",
-                     "x86_64 translation layer — needed for 32-bit Windows games and x86 mono", rosetta, true,
+                     "x86_64 translation layer — the x86_64 runtime and its games run on it", rosetta, true,
                      "softwareupdate --install-rosetta --agree-to-license");
     ms_json_writer_object_end(&writer);
     dependency_begin(&writer, "metalsharp_wine", "MetalSharp Wine",
-                     "From-source Wine 11.5 with DXMT Metal D3D11, gnutls TLS, MoltenVK. Runs Windows Steam and "
+                     "MetalSharp Wine with Mullion (Direct3D on Metal), gnutls TLS and MoltenVK. Runs Windows Steam and "
                      "launches games with native Metal rendering.",
                      wine_ready, true, "metalsharp-setup-wine");
     ms_json_writer_object_end(&writer);
@@ -1854,8 +1716,8 @@ char* ms_setup_dependencies_json(const char* metalsharp_home) {
                      "Bottle-aware native host service ABI used by Wine shims and launch routes.", host_ready, true,
                      "metalsharp-setup-host-runtime");
     ms_json_writer_object_end(&writer);
-    dependency_begin(&writer, "dxmt_runtime", "DXMT D3D9-D3D11 Runtime",
-                     "Bundled D3D9/D3D10/D3D11-to-Metal runtime (DXMT v0.80) staged under runtime/wine/lib/dxmt.",
+    dependency_begin(&writer, "dxmt_runtime", "Mullion Direct3D Runtime",
+                     "Direct3D 10, 11 and 12 on Metal (Mullion), staged under runtime/wine/lib/dxmt.",
                      dxmt_ready, true, "metalsharp-setup-dxmt");
     if (runtime != NULL) {
         char* status = ms_json_stringify(ms_json_object_get(runtime, "dxmt"));
@@ -1864,16 +1726,8 @@ char* ms_setup_dependencies_json(const char* metalsharp_home) {
         free(status);
     }
     ms_json_writer_object_end(&writer);
-    dependency_begin(&writer, "mono", "Mono Runtime (arm64)", "Required for Terraria and other arm64 FNA/XNA games",
-                     mono, false, "brew install mono");
-    ms_json_writer_object_end(&writer);
     dependency_begin(&writer, "moltenvk", "MoltenVK", "Vulkan→Metal translation. Optional fallback graphics backend.",
                      moltenvk, false, "brew install molten-vk");
-    ms_json_writer_object_end(&writer);
-    dependency_begin(&writer, "steam", "Steam Client (macOS)",
-                     "Provides native macOS libraries (libsteam_api.dylib) for FNA games. Install Terraria for macOS "
-                     "to get the best compatibility.",
-                     steam, false, "https://store.steampowered.com/about/");
     ms_json_writer_object_end(&writer);
     ms_json_writer_array_end(&writer);
     ms_json_writer_object_end(&writer);
@@ -2357,7 +2211,7 @@ static void install_x86_64_runtime_steps(const char* home, unsigned total) {
 
 /* Steps 3 and 5-7 of the fex build: MetalSharp Wine instead of Rosetta and the x86_64 runtime. */
 /* The fex build stages its support assets from MetalSharp Wine's share/metalsharp (the asset
- * bundles' own files, plus Mono and FAudio as archives/<name>.tar.zst) and MetalSharp.app's
+ * bundles' own files, plus FAudio as archives/<name>.tar.zst) and MetalSharp.app's
  * configs and scripts, so setup needs no network. The app is read-only; copies are made writable. */
 static bool set_tree_user_writable(const char* path) {
     pid_t pid = fork();
@@ -2411,11 +2265,8 @@ static bool fex_stage_archive(const char* home, const char* name) {
 }
 
 static bool fex_stage_support_assets(const char* home) {
-    static const char* const trees[][2] = {{"assets/goldberg", "runtime/goldberg"},
-                                           {"assets/shims", "runtime/shims"},
-                                           {"assets/fnalibs", "runtime/fnalibs"},
-                                           {"assets/fna-kickstart", "runtime/fna-kickstart"}};
-    static const char* const archives[] = {"mono-arm64", "mono-x86", "faudio"};
+    static const char* const trees[][2] = {{"assets/goldberg", "runtime/goldberg"}, {"assets/shims", "runtime/shims"}};
+    static const char* const archives[] = {"faudio"};
     char contents[PATH_MAX], share[PATH_MAX];
     bool ok = ms_wine_app_contents(home, contents, sizeof(contents)) &&
               snprintf(share, sizeof(share), "%s/share/metalsharp", contents) < (int)sizeof(share);
@@ -2466,7 +2317,7 @@ static void report_steam_prefix_step(void* context, const char* part, const char
     const char* home = context;
     char current[128];
     snprintf(current, sizeof(current), "Steam Prefix · %s", part);
-    write_install_progress(home, 18, 18, current, "installing", message, NULL);
+    write_install_progress(home, 14, 14, current, "installing", message, NULL);
 }
 
 static void install_metalsharp_wine_steps(const char* home, unsigned total) {
@@ -2562,8 +2413,8 @@ static void install_graphics_lane_steps(const char* home, unsigned total) {
 
 static void run_install_all_worker(const char* home) {
     pthread_t parent_monitor;
-    /* The fex build adds the Steam prefix's setup as step 18. */
-    const unsigned total = ms_wine_is_fex() ? 18 : 17;
+    /* The fex build adds the Steam prefix's setup as step 14. */
+    const unsigned total = ms_wine_is_fex() ? 14 : 13;
     if (pthread_create(&parent_monitor, NULL, install_parent_monitor, NULL) == 0)
         pthread_detach(parent_monitor);
     char missing[256] = {0};
@@ -2598,8 +2449,8 @@ static void run_install_all_worker(const char* home) {
     }
 
     /* Neither runtime's setup needs a compiler (Xcode's Command Line Tools): the x86_64 runtime brings its native
-     * shims prebuilt, and the FNA shims are built only where a compiler already is (precompile_fna_shims). The FEX
-     * build used to wait here for them to install, and a Mac without them never got to MetalSharp Wine. */
+     * shims prebuilt. The FEX build used to wait here for them to install, and a Mac without them never got to
+     * MetalSharp Wine. */
     write_install_progress(home, 2, total, "System Tools", "done",
                            "The runtime brings its tools; Xcode's Command Line Tools are not needed", NULL);
     if (ms_wine_is_fex())
@@ -2646,18 +2497,13 @@ static void run_install_all_worker(const char* home) {
     }
     write_install_progress(home, 8, total, "Host Runtime ABI", "done", "Host runtime ABI ready", NULL);
     {
-        const char* const mapping[][2] = {{"assets/mono-x86", "runtime/mono-x86"},
-                                          {"assets/mono-arm64", "runtime/mono-arm64"},
-                                          {"assets/dxvk-1.10.3", "runtime/dxvk-1.10.3"},
+        const char* const mapping[][2] = {{"assets/dxvk-1.10.3", "runtime/dxvk-1.10.3"},
                                           {"assets/goldberg", "runtime/goldberg"},
                                           {"assets/shims", "runtime/shims"},
-                                          {"assets/fnalibs", "runtime/fnalibs"},
-                                          {"assets/fna-kickstart", "runtime/fna-kickstart"},
                                           {"assets/wine/etc", "runtime/wine/etc"},
                                           {"assets/faudio", "runtime/faudio"},
                                           {"assets/shader-cache", "shader-cache"}};
-        const char* support_dirs[] = {"runtime/mono-x86", "runtime/mono-arm64", "runtime/shims", "runtime/fnalibs",
-                                      "runtime/fna-kickstart"};
+        const char* support_dirs[] = {"runtime/shims"};
         write_install_progress(home, 9, total, "Support Assets", "installing", "Staging support assets...", NULL);
         bool from_app = !ms_wine_is_fex() && x86_64_runtime_from_app(home);
         char* support_archive =
@@ -2724,15 +2570,6 @@ static void run_install_all_worker(const char* home) {
     }
     write_install_progress(home, 12, total, "Goldberg Steam Emulator", "done", "Goldberg Steam emulator ready", NULL);
     {
-        char* source = join_path(home, "runtime/shims/libsteam_api.dylib");
-        char* destination = join_path(home, "runtime/steam-bridge/libsteam_api.dylib");
-        if (source && destination && file_nonempty(source) && !file_nonempty(destination))
-            (void)copy_file_path(source, destination);
-        free(source);
-        free(destination);
-    }
-    write_install_progress(home, 13, total, "Steam Bridge Shim", "done", "Steam bridge check complete", NULL);
-    {
         /* This build's rule set: mtsp-rules.toml, or mtsp-rules-fex.toml on the fex build. */
         char rules[64], local[96];
         snprintf(rules, sizeof(rules), "configs/%s", ms_wine_rules_file());
@@ -2748,37 +2585,11 @@ static void run_install_all_worker(const char* home) {
         free(source);
         free(destination);
     }
-    write_install_progress(home, 14, total, "Pipeline Rules", "done", "Pipeline rules staged", NULL);
-    {
-        const char* names[] = {"terraria-mono.config", "celeste-x86-mono.config", "stardew-mono.config",
-                               "generic-fna-mono.config"};
-        for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
-            char* source_dir = join_path(home, "scripts/tools/configs");
-            char* source = source_dir ? join_path(source_dir, names[i]) : NULL;
-            char* destination_dir = join_path(home, "configs");
-            char* destination = destination_dir ? join_path(destination_dir, names[i]) : NULL;
-            if (source && destination && file_nonempty(source))
-                (void)copy_file_path(source, destination);
-            free(source_dir);
-            free(source);
-            free(destination_dir);
-            free(destination);
-        }
-    }
-    write_install_progress(home, 15, total, "Mono Configs", "done", "Mono configuration staged", NULL);
-    if (!home_required_files_ready(home, (const char*[]){"runtime/mono-arm64/bin/mono"}, 1) &&
-        !command_available("mono")) {
-        write_install_progress(home, 16, total, "Runtime Support", "error", "Mono arm64 runtime is incomplete",
-                               "missing runtime/mono-arm64/bin/mono");
-        _exit(0);
-    }
-    write_install_progress(home, 16, total, "Runtime Support", "done", "Runtime support ready", NULL);
-    precompile_fna_shims(home);
-    write_install_progress(home, 17, total, "FNA Shim Precompile", "done", "FNA shim precompile complete", NULL);
+    write_install_progress(home, 13, total, "Pipeline Rules", "done", "Pipeline rules staged", NULL);
     if (ms_wine_is_fex()) {
         char prefix_error[512] = "";
         char* prefix = join_path(home, "prefix-steam");
-        write_install_progress(home, 18, total, "Steam Prefix", "installing",
+        write_install_progress(home, 14, total, "Steam Prefix", "installing",
                                "Preparing the Steam prefix: Windows, VC++ 2022 and core fonts...", NULL);
         /* A 0.80.0 Steam prefix is backed up before MetalSharp Wine touches it. */
         char* registry = prefix ? join_path(prefix, "system.reg") : NULL;
@@ -2799,13 +2610,13 @@ static void run_install_all_worker(const char* home) {
             free(pending);
         }
         if (!prepared) {
-            write_install_progress(home, 18, total, "Steam Prefix", "error", "The Steam prefix could not be prepared",
+            write_install_progress(home, 14, total, "Steam Prefix", "error", "The Steam prefix could not be prepared",
                                    prefix_error);
             free(prefix);
             _exit(0);
         }
         free(prefix);
-        write_install_progress(home, 18, total, "Steam Prefix", "done", "Steam prefix ready", NULL);
+        write_install_progress(home, 14, total, "Steam Prefix", "done", "Steam prefix ready", NULL);
     }
     write_install_progress(home, total, total, "Complete", "complete", "All assets installed!", NULL);
     _exit(0);

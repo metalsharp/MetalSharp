@@ -35,7 +35,7 @@ char* ms_steam_stop_json(const char*, int*);
 const char* ms_steam_retina_session_for(const char* home, const char* provider, const char* id, bool* wanted);
 /* Starts the Wine Steam client unless it is running: NULL once it is up, else an error result (with *status). */
 char* ms_steam_ensure_running_json(const char* home, int* status);
-/* Migration-time guarantee: verify/restore steamwebhelper wrapper, bridge shim and Goldberg payloads. */
+/* Migration-time guarantee: verify/restore steamwebhelper wrapper and Goldberg payloads. */
 bool ms_steam_wrappers_ensure(const char* home);
 bool ms_steam_usability_ensure(const char* home);
 char* ms_steam_ensure_launch_ready_json(const char*, int*);

@@ -46,8 +46,6 @@ VALID_PIPELINES = {
     "d3d9_32",
     "d3dmetal",
     "m13",
-    "fna_arm64",
-    "fna_x86",
     "wine_bare",
     "steam",
     "mac_steam",
@@ -56,8 +54,8 @@ VALID_PIPELINES = {
     "managed",
 }
 
-# The lanes MetalSharp Wine has (Mullion, VKD3D-Proton, DXVK, OpenGL and Mono/FNA).
-FEX_PIPELINES = {"dxmt", "dxmt_32", "vkd3d", "dxvk", "wine_bare", "fna_x86", "fna_arm64"}
+# The lanes MetalSharp Wine has (Mullion, VKD3D-Proton, DXVK and OpenGL).
+FEX_PIPELINES = {"dxmt", "dxmt_32", "vkd3d", "dxvk", "wine_bare"}
 
 VALID_SUB_KEYS = {"dependencies", "env", "diagnostics"}
 

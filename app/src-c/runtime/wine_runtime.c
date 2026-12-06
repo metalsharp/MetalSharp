@@ -106,8 +106,7 @@ bool ms_wine_routes_lane(const char* pipeline) {
     if (!x86_64_app_runtime())
         return false;
     return pipeline && (!strcmp(pipeline, "dxmt") || !strcmp(pipeline, "dxmt_32") || !strcmp(pipeline, "vkd3d") ||
-                        !strcmp(pipeline, "dxvk") ||
-                        !strcmp(pipeline, "d3dmetal") || !strcmp(pipeline, "wine_bare") || !strcmp(pipeline, "m32"));
+                        !strcmp(pipeline, "dxvk") || !strcmp(pipeline, "d3dmetal") || !strcmp(pipeline, "wine_bare"));
 }
 
 bool ms_wine_metalsharp_launch_model(void) {
@@ -238,6 +237,12 @@ bool ms_wine_app_contents(const char* home, char* out, size_t out_size) {
 const char* ms_wine_route_pipeline(const char* pipeline) {
     if (!pipeline)
         return pipeline;
+    /* Lanes that are gone, on either runtime: XNA/FNA games ran on a native Mono and now run as Windows programs on
+     * Mullion, and the 32-bit Wine fallback was plain Wine. */
+    if (!strcmp(pipeline, "fna_arm64") || !strcmp(pipeline, "fna_x86"))
+        return "dxmt";
+    if (!strcmp(pipeline, "m32"))
+        return "wine_bare";
     /* The x86_64 runtime's lanes are D3DMetal, VKD3D-Proton (D3D12 to D3D8, with DXVK), Mullion (64- and 32-bit) and
      * OpenGL, as MetalSharp Wine's are: Game Porting Toolkit's own Wine gives way to D3DMetal, the D3D9 route to the
      * VKD3D lane's DXVK. */
@@ -253,8 +258,6 @@ const char* ms_wine_route_pipeline(const char* pipeline) {
             return "vkd3d";
         if (!strcmp(pipeline, "dxmt_32"))
             return "dxmt";
-        if (!strcmp(pipeline, "m32"))
-            return "wine_bare";
         return pipeline;
     }
     /* One VKD3D / DXVK lane, as on x86_64: MetalSharp Wine's VKD3D lane (since 9.0) runs VKD3D-Proton's D3D12 with the full
@@ -263,14 +266,11 @@ const char* ms_wine_route_pipeline(const char* pipeline) {
     if (!strcmp(pipeline, "d3dmetal") || !strcmp(pipeline, "m13") || !strcmp(pipeline, "d3d9") ||
         !strcmp(pipeline, "m9") || !strcmp(pipeline, "dxvk") || !strcmp(pipeline, "dxvk_32"))
         return "vkd3d";
-    /* FNA games run as Windows programs under FEX; the native Mono lane is the regular build's. */
-    if (!strcmp(pipeline, "fna_arm64"))
-        return "dxmt";
     return pipeline;
 }
 
 const char* ms_wine_fex_graphics_backend(const char* pipeline) {
-    if (pipeline && (!strcmp(pipeline, "m32") || !strcmp(pipeline, "wine_bare")))
+    if (pipeline && !strcmp(pipeline, "wine_bare"))
         return "wine";
     /* the x86_64 runtime's D3DMetal lane (MetalSharp Wine runs D3DMetal's games on VKD3D-Proton) */
     if (pipeline && !ms_wine_is_fex() && !strcmp(pipeline, "d3dmetal"))

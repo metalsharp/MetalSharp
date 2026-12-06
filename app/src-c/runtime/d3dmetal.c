@@ -47,8 +47,9 @@ const char* ms_d3dmetal_runtime(const char* home) {
     return D3DMETAL_RUNTIME_BETA2;
 }
 typedef struct dstate {
+    /* step: the bundled payload ("installed" or "missing"), then the DLLs beside the game ("seeded" or "missing") */
     char id[129], name[256], game_dir[1024], game_exe[1024], error[256], last_launch_log[1024], last_launch_status[32],
-        step[9][20];
+        step[2][20];
     unsigned appid;
     unsigned last_launch_pid;
     bool ready;
@@ -235,12 +236,11 @@ static dstate* load_state(const char* home, const char* id) {
     copy_field(s->game_dir, sizeof(s->game_dir), j, "game_dir", "");
     copy_field(s->game_exe, sizeof(s->game_exe), j, "game_exe", "");
     copy_field(s->error, sizeof(s->error), j, "last_error", "");
-    copy_field(s->step[0], 20, j, "gptk_homebrew", "missing");
-    copy_field(s->step[1], 20, j, "rosetta", "missing");
-    copy_field(s->step[2], 20, j, "gptk_payload", "missing");
-    copy_field(s->step[3], 20, j, "x64_redist", "missing");
-    copy_field(s->step[4], 20, j, "seed", "missing");
-    copy_field(s->step[5], 20, j, "gptk3", "missing");
+    /* A state file from before these two steps had five others (gptk_homebrew, rosetta, gptk_payload, x64_redist,
+     * seed, gptk3), which are not read: both steps are worked out again from what is on disk
+     * (refresh_d3dmetal_state). */
+    copy_field(s->step[0], 20, j, "bundled_payload", "missing");
+    copy_field(s->step[1], 20, j, "game_local_dlls", "missing");
     copy_field(s->last_launch_log, sizeof(s->last_launch_log), j, "last_launch_log", "");
     copy_field(s->last_launch_status, sizeof(s->last_launch_status), j, "last_launch_status", "");
     {
@@ -277,12 +277,8 @@ static void state_json(ms_json_writer* w, const dstate* s) {
         ms_json_writer_string(w, s->game_exe);
     else
         ms_json_writer_null(w);
-    step(w, "gptk_homebrew", s->step[0]);
-    step(w, "rosetta", s->step[1]);
-    step(w, "gptk_payload", s->step[2]);
-    step(w, "x64_redist", s->step[3]);
-    step(w, "seed", s->step[4]);
-    step(w, "gptk3", s->step[5]);
+    step(w, "bundled_payload", s->step[0]);
+    step(w, "game_local_dlls", s->step[1]);
     ms_json_writer_key(w, "play_ready");
     ms_json_writer_bool(w, s->ready);
     ms_json_writer_key(w, "last_error");
@@ -841,13 +837,11 @@ char* ms_d3dmetal_json(const char* home, const char* action, const unsigned char
             ms_json_free(j);
             return bad("The bundled D3DMetal payload is incomplete; repair the MetalSharp runtime installation");
         }
-        snprintf(st->step[0], 20, "installed");
     } else if (!strcmp(action, "seed-prefix")) {
         if (!d3dmetal_runtime_ready(home) || !stage_d3dmetal_game_local(home, st)) {
             ms_json_free(j);
             return bad("Could not stage the bundled D3DMetal DLLs beside the game executable");
         }
-        snprintf(st->step[1], 20, "seeded");
     } else if (!strcmp(action, "play")) {
         /* Refresh game-local payloads on every launch, so runtime updates take
          * effect without leaving a stale GPTK/Homebrew dependency behind. */
@@ -898,8 +892,7 @@ char* ms_d3dmetal_json(const char* home, const char* action, const unsigned char
         free(j);
         return bad("unknown D3DMetal action");
     }
-    st->ready = !strcmp(st->step[0], "installed") && !strcmp(st->step[1], "installed") &&
-                !strcmp(st->step[2], "updated") && !strcmp(st->step[3], "installed") && !strcmp(st->step[4], "seeded");
+    refresh_d3dmetal_state(home, st);
     st->updated = now_ms();
     save_state(home, st);
     persist_d3dmetal_manifest(home, st);

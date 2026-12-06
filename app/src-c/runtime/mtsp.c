@@ -59,15 +59,15 @@ static void mtsp_catalog_entry(ms_json_writer* writer, unsigned long long appid,
                                const char* label, const char* exe, bool offline);
 
 /* The FEX lane a regular pipeline runs on, as MetalSharp Wine's routes take it
- * (ms_wine_route_pipeline): D3DMetal and GPTK games take VKD3D-Proton, the D3D9 route DXVK, and FNA
- * games on arm64 Mono run as Windows programs on Mullion. tools/rules/generate-fex-rules.py
- * translates the regular rules into configs/mtsp-rules-fex.toml the same way. */
+ * (ms_wine_route_pipeline): D3DMetal and GPTK games take VKD3D-Proton, and the D3D9 route DXVK. A rule
+ * on a lane that is gone (fna_arm64, fna_x86: XNA/FNA games run as Windows programs) takes Mullion.
+ * tools/rules/generate-fex-rules.py translates the regular rules into configs/mtsp-rules-fex.toml the same way. */
 const char* ms_mtsp_fex_lane(const char* regular) {
     static const char* const lanes[][2] = {
-        {"m11", "dxmt"},          {"m10", "dxmt"},      {"dxmt", "dxmt"},         {"fna_arm64", "dxmt"},
-        {"m11_32", "dxmt_32"},    {"m10_32", "dxmt_32"}, {"dxmt_32", "dxmt_32"},  {"auto", "vkd3d"},
-        {"vkd3d", "vkd3d"},       {"d3dmetal", "vkd3d"}, {"m13", "vkd3d"},        {"m9", "dxvk"},
-        {"d3d9", "dxvk"},         {"d3d9_32", "dxvk"},   {"dxvk", "dxvk"},        {"dxvk_32", "dxvk"},
+        {"m11", "dxmt"},      {"m10", "dxmt"},       {"dxmt", "dxmt"},      {"fna_arm64", "dxmt"},  {"fna_x86", "dxmt"},
+        {"m32", "wine_bare"}, {"m11_32", "dxmt_32"}, {"m10_32", "dxmt_32"}, {"dxmt_32", "dxmt_32"}, {"auto", "vkd3d"},
+        {"vkd3d", "vkd3d"},   {"d3dmetal", "vkd3d"}, {"m13", "vkd3d"},      {"m9", "dxvk"},         {"d3d9", "dxvk"},
+        {"d3d9_32", "dxvk"},  {"dxvk", "dxvk"},      {"dxvk_32", "dxvk"},
     };
     for (size_t i = 0; regular && i < sizeof(lanes) / sizeof(lanes[0]); i++)
         if (!strcmp(regular, lanes[i][0]))
@@ -86,8 +86,6 @@ static const char* fex_lane_label(const char* lane) {
         return "DXVK";
     if (!strcmp(lane, "wine_bare"))
         return "OpenGL";
-    if (!strcmp(lane, "fna_x86"))
-        return "Mono/FNA (x86)";
     return lane;
 }
 
@@ -303,8 +301,6 @@ static const char* mtsp_pipeline_name(const char* id) {
         return "DXMT";
     if (!strcmp(id, "dxmt_32"))
         return "DXMT(32)";
-    if (!strcmp(id, "fna_arm64") || !strcmp(id, "fna_x86"))
-        return "Mono/FNA";
     if (!strcmp(id, "wine_bare"))
         return "Wine bare";
     if (!strcmp(id, "vkd3d"))
@@ -319,8 +315,6 @@ static const char* mtsp_pipeline_name(const char* id) {
         return "DXMT(32)";
     if (!strcmp(id, "d3dmetal") || !strcmp(id, "m13"))
         return "D3DMetal";
-    if (!strcmp(id, "m32"))
-        return "M32";
     if (!strcmp(id, "steam"))
         return "Steam";
     if (!strcmp(id, "mac_steam") || !strcmp(id, "macos_steam"))

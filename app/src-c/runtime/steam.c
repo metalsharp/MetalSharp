@@ -1355,14 +1355,14 @@ static const char* pipeline_display_name(const char* pipeline) {
     if (!strcmp(pipeline, "d3d9") || !strcmp(pipeline, "d3d9_32") || !strcmp(pipeline, "m9") ||
         !strcmp(pipeline, "dxvk") || !strcmp(pipeline, "dxvk_32"))
         return "D3D9";
-    if (!strcmp(pipeline, "dxmt") || !strcmp(pipeline, "m10") || !strcmp(pipeline, "m11"))
+    /* fna_arm64, fna_x86, m32: saved on lanes that are gone, named as the lane they launch on */
+    if (!strcmp(pipeline, "dxmt") || !strcmp(pipeline, "m10") || !strcmp(pipeline, "m11") ||
+        !strcmp(pipeline, "fna_arm64") || !strcmp(pipeline, "fna_x86"))
         return "DXMT";
     if (!strcmp(pipeline, "dxmt_32") || !strcmp(pipeline, "m10_32") || !strcmp(pipeline, "m11_32"))
         return "DXMT(32)";
-    if (!strcmp(pipeline, "wine_bare"))
+    if (!strcmp(pipeline, "wine_bare") || !strcmp(pipeline, "m32"))
         return "Wine";
-    if (!strcmp(pipeline, "fna_arm64") || !strcmp(pipeline, "fna_x86"))
-        return "Mono/FNA";
     if (!strcmp(pipeline, "mac_steam"))
         return "Native macOS";
     if (!strcmp(pipeline, "steam"))
@@ -1488,7 +1488,7 @@ static void write_library_game(ms_json_writer* w, const char* home, const steam_
     ms_json_writer_key(w, "available_pipelines");
     ms_json_writer_array_begin(w);
     if (!native_build) {
-        static const char* pipeline_ids[] = {"d3dmetal", "vkd3d", "d3d9", "dxmt", "dxmt_32", "fna_arm64"};
+        static const char* pipeline_ids[] = {"d3dmetal", "vkd3d", "d3d9", "dxmt", "dxmt_32"};
         for (size_t i = 0; i < sizeof(pipeline_ids) / sizeof(pipeline_ids[0]); i++) {
             ms_json_writer_object_begin(w);
             ms_json_writer_key(w, "id");

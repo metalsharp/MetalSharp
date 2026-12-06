@@ -111,10 +111,8 @@ static const char* profile_arch(const char* profile) {
         !strcmp(profile, "m10_32") ||
         !strcmp(profile, "m11_32") || !strcmp(profile, "win32_dotnet"))
         return "win32";
-    if (!strcmp(profile, "dxmt") || !strcmp(profile, "m10") ||
-        !strcmp(profile, "m11") || !strcmp(profile, "vkd3d") ||
-        !strcmp(profile, "d3dmetal") || !strcmp(profile, "dotnet") || !strcmp(profile, "fna_arm64") ||
-        !strcmp(profile, "fna_x86"))
+    if (!strcmp(profile, "dxmt") || !strcmp(profile, "m10") || !strcmp(profile, "m11") || !strcmp(profile, "vkd3d") ||
+        !strcmp(profile, "d3dmetal") || !strcmp(profile, "dotnet"))
         return "win64";
     return "wow64";
 }
@@ -131,8 +129,6 @@ static const char* pipeline_profile(const char* pipeline) {
         return "vkd3d";
     if (!strcmp(pipeline, "d3dmetal"))
         return "d3dmetal";
-    if (!strcmp(pipeline, "fna_arm64"))
-        return "fna_arm64";
     return "plain";
 }
 static char* rewrite_manifest(const char* home, const char* id, const ms_json* request) {

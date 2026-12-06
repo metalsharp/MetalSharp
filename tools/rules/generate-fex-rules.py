@@ -3,8 +3,8 @@
 
 The regular x86_64 build reads `configs/mtsp-rules.toml` (its backend compiles the same rules into
 `app/src-c/runtime/mtsp_catalog.c`). The FEX build runs on MetalSharp Wine, whose lanes are Mullion
-(`dxmt`, `dxmt_32`), VKD3D-Proton (`vkd3d`), DXVK (`dxvk`, which also takes the D3D9 route), OpenGL
-(`wine_bare`) and the x86 Mono/FNA lane (`fna_x86`). Each regular rule is translated the way the FEX
+(`dxmt`, `dxmt_32`), VKD3D-Proton (`vkd3d`), DXVK (`dxvk`, which also takes the D3D9 route) and OpenGL
+(`wine_bare`). Each regular rule is translated the way the FEX
 backend translated it at launch before the FEX build had a rule set of its own
 (`ms_mtsp_default_rules_json`, `canonical_mtsp_pipeline` and `ms_wine_route_pipeline`), starting from
 the pipeline the regular backend actually uses (its compiled catalog), so a game's default lane does
@@ -42,7 +42,7 @@ REGULAR_ALIASES = {
 
 # The FEX lane each regular pipeline ran on (app/src-c/runtime/wine_runtime.c ms_wine_route_pipeline):
 # D3DMetal and GPTK are Apple's x86_64 runtimes, so their D3D12 games take VKD3D-Proton; DXVK takes the
-# D3D9 route; FNA games on arm64 Mono run as Windows programs on Mullion.
+# D3D9 route.
 FEX_LANES = {
     "dxmt": "dxmt",
     "dxmt_32": "dxmt_32",
@@ -50,8 +50,6 @@ FEX_LANES = {
     "d3dmetal": "vkd3d",
     "m13": "vkd3d",
     "d3d9": "dxvk",
-    "fna_arm64": "dxmt",
-    "fna_x86": "fna_x86",
     "wine_bare": "wine_bare",
 }
 
@@ -74,7 +72,6 @@ HEADER = f"""# MTSP Pipeline Override Rules: the Arm64 FEX build (MetalSharp {VE
 # - vkd3d: VKD3D-Proton, D3D12 on Vulkan through MoltenVK (the regular build's D3DMetal and GPTK titles).
 # - dxvk: DXVK, D3D9/D3D10/D3D11 on Vulkan through MoltenVK (the regular build's D3D9 route).
 # - wine_bare: Wine's own Direct3D over WineMetalGL (OpenGL), and Vulkan-native titles.
-# - fna_x86: x86 XNA/FNA/Mono titles.
 #
 # Verified on MetalSharp Wine:
 """

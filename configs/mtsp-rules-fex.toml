@@ -9,7 +9,6 @@
 # - vkd3d: VKD3D-Proton, D3D12 on Vulkan through MoltenVK (the regular build's D3DMetal and GPTK titles).
 # - dxvk: DXVK, D3D9/D3D10/D3D11 on Vulkan through MoltenVK (the regular build's D3D9 route).
 # - wine_bare: Wine's own Direct3D over WineMetalGL (OpenGL), and Vulkan-native titles.
-# - fna_x86: x86 XNA/FNA/Mono titles.
 #
 # Verified on MetalSharp Wine:
 # - 1174180 Red Dead Redemption 2: runs best on Mullion.
@@ -432,8 +431,8 @@ name = "Hollow Knight"
 check_dlls = ["d3d11.dll", "dxgi.dll", "winemetal.dll"]
 
 [overrides.413150]
-# Stardew Valley 1.6+ is a .NET 6 (self-contained) MonoGame build. The
-# Mono/FNA route hands its own runtime to Wine after restoring Steamworks.NET.
+# Stardew Valley 1.6+ is a .NET 6 (self-contained) MonoGame build; it runs as a
+# Windows program on Mullion.
 pipeline = "dxmt"
 name = "Stardew Valley"
 
@@ -459,8 +458,8 @@ name = "Dome Keeper"
 [overrides.1562430]
 pipeline = "dxmt"
 name = "DREDGE"
-# Unity-Mono (Unity 2021.3.5f1, MonoBleedingEdge, x86 PE32) — discovered and
-# validated by the backend; the FNA lane deploys the version-matched Mono runtime.
+# Unity (Unity 2021.3.5f1, MonoBleedingEdge, x86 PE32): a 32-bit executable takes
+# Mullion's 32-bit lane at launch.
 
 [overrides.1092790]
 pipeline = "dxmt_32"

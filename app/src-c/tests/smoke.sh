@@ -361,6 +361,25 @@ d3d_save=$(curl --silent --fail --request POST --header 'Content-Type: applicati
 printf '%s' "$d3d_save" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["state"]["name"] == "Smoke D3DMetal"'
 d3d_status=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"appid":1234}' --unix-socket "$sock" "http://localhost/d3dmetal/bottles/steam_1234/status")
 printf '%s' "$d3d_status" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["state"]["appid"] == 1234'
+# A state file from before the two-step state (five steps, with gptk_homebrew and gptk3) still loads; "ready" is
+# worked out the same way after every action, and the old step keys are not written back.
+mkdir -p "$home/d3dmetal-gptk/bottles/steam_4321"
+printf '%s' '{"schema":1,"bottle_id":"steam_4321","appid":4321,"name":"Old D3DMetal","game_dir":"'$home'/d3d-game","game_exe":null,"gptk_homebrew":"installed","rosetta":"installed","gptk_payload":"updated","x64_redist":"installed","seed":"seeded","gptk3":"installed","play_ready":true,"last_error":null}' > "$home/d3dmetal-gptk/bottles/steam_4321/state.json"
+d3d_old=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"bottleId":"steam_4321"}' --unix-socket "$sock" "http://localhost/d3dmetal/bottles/steam_4321/status")
+printf '%s' "$d3d_old" | python3 -c '
+import json, sys
+v = json.load(sys.stdin)
+s = v["state"]
+assert v["ok"] and s["name"] == "Old D3DMetal" and s["appid"] == 4321
+assert "gptk_homebrew" not in s and "gptk3" not in s
+assert s["bundled_payload"] == "missing" and s["game_local_dlls"] == "missing" and s["play_ready"] is False
+assert [a["state"] for a in v["actions"]] == ["missing", "missing", "missing"]
+'
+python3 -c '
+import json, sys
+s = json.load(open(sys.argv[1]))
+assert "gptk_homebrew" not in s and "gptk3" not in s and s["play_ready"] is False
+' "$home/d3dmetal-gptk/bottles/steam_4321/state.json"
 mkdir -p "$home/games/777" "$home/assets/goldberg/x64"
 printf 'goldberg-dll' > "$home/assets/goldberg/x64/steam_api64.dll"
 goldberg_toggle=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"appid":777}' --unix-socket "$sock" "http://localhost/goldberg/toggle")
@@ -373,8 +392,8 @@ import json, sys
 v = json.load(sys.stdin)
 assert v["ok"] is True
 assert v["platform"] == "macos"
-assert len(v["dependencies"]) == 9
-assert {d["id"] for d in v["dependencies"]} == {"homebrew", "xcode_cli", "rosetta", "metalsharp_wine", "metalsharp_host_runtime", "dxmt_runtime", "mono", "moltenvk", "steam"}
+assert len(v["dependencies"]) == 7
+assert {d["id"] for d in v["dependencies"]} == {"homebrew", "xcode_cli", "rosetta", "metalsharp_wine", "metalsharp_host_runtime", "dxmt_runtime", "moltenvk"}
 '
 device=$(curl --silent --fail --unix-socket "$sock" "http://localhost/setup/device-name")
 printf '%s' "$device" | python3 -c '

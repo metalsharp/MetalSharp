@@ -1496,8 +1496,20 @@ int main(int argc, char** argv) {
     assert(strstr(getenv("WINEDLLOVERRIDES"), "d3d9,dxgi"));
     assert(!getenv("D3DMETAL_FRAMEWORK_PATH"));
     assert(!getenv("VK_DRIVER_FILES"));
-    ms_steam_apply_graphics_route(home, "fna_arm64");
-    assert(!strcmp(getenv("MS_GRAPHICS_BACKEND"), "fna_arm64"));
+    /* Lanes that are gone: a game saved on Mono/FNA runs on Mullion, one saved on the 32-bit Wine fallback on OpenGL */
+    {
+        static const char* const fna_ids[] = {"fna_arm64", "fna_x86", "fna_mono_xna", "mono_fna_xna"};
+        for (size_t i = 0; i < sizeof(fna_ids) / sizeof(fna_ids[0]); i++) {
+            ms_steam_apply_graphics_route(home, "wine_bare");
+            ms_steam_apply_graphics_route(home, fna_ids[i]);
+            assert(!strcmp(getenv("METALSHARP_PIPELINE"), "dxmt"));
+            assert(strstr(getenv("WINEDLLPATH"), "runtime/wine/lib/dxmt/x86_64-windows"));
+            assert(strstr(getenv("WINEDLLOVERRIDES"), "winemetal,dxgi,d3d11"));
+        }
+        ms_steam_apply_graphics_route(home, "m32");
+        assert(!strcmp(getenv("METALSHARP_PIPELINE"), "wine_bare"));
+        assert(!getenv("WINEDLLOVERRIDES"));
+    }
     assert(!getenv("DXMT_CONFIG_FILE"));
     {
         /* A Game Jolt game is named by Game Jolt's own title, saved with its art; without it, by its folder, with
