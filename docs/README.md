@@ -13,7 +13,7 @@
 
 | Doc | What it covers |
 | --- | --- |
-| [Development](development.md) | Build, run, test, package, build a DMG |
+| [Development](development.md) | Build, run, test, translate, package, build a DMG |
 | [Architecture](architecture.md) | Builds and runtimes, launch flow, graphics lanes, Wine runtime, logs, stores and launchers, packaging |
 | [Updates](updates.md) | How the app updates itself with Sparkle, and how update files are built and released |
 | [D3D12 Metal SDK](../tools/d3d12-metal-sdk/README.md) | Contracts, probes and scripts for Direct3D 12 on Metal work |

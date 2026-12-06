@@ -2,12 +2,14 @@
 
 ## v1.10.0 — Unreleased
 
-MetalSharp 1.10.0 lets you hide games from their store pages, gives every game its own Retina setting on every store page, and adds **Choose EXE** to Windows programs and Game Jolt games. Report a problem now finds the launch logs of Game Jolt games and Windows programs, and launch logs are named after the game.
+MetalSharp 1.10.0 lets you hide games from their store pages, gives every game its own Retina setting on every store page, and adds **Choose EXE** to Windows programs and Game Jolt games. The whole app is now translated into 20 languages. Report a problem now finds the launch logs of Game Jolt games and Windows programs, and launch logs are named after the game.
 
 ### Added
 
 - **Hide a game from its store page** — Game Settings > Presentation > **Hide from library** takes a game off its page, on every store page and in the Collection views, and the choice is saved. **Settings > General > Show hidden games** lists hidden games again (and says how many there are), where the same switch brings one back.
 - **Choose EXE for Windows programs and Game Jolt games** — Game Settings > Runtime > **Launch executable** is now on the Windows Programs and Game Jolt pages, which did not have it. A Windows program's entry now takes the program you choose (and its folder, when the program is somewhere else), and a Game Jolt game starts the program you choose in its folder instead of the one MetalSharp found (`/sharp-library/save-executable`, `/gamejolt/save-executable`). A Game Jolt game that is a Mac app has none to choose.
+
+- **The whole app in 20 languages** — the language you choose now covers the library, every store page, Game Settings, Logs, the Process Manager, dialogs, toasts and the menu bar, not only the setup wizard and part of Settings. It can be changed in Settings > General, in the setup wizard, and from the library's theme menu, and applies at once. The translations were made by machine and have not been reviewed by native speakers; a text a language lacks shows in English. In Settings, the eight texts that existed only in English are translated, and the game-services row no longer shows its old name in other languages.
 
 ### Changed
 
@@ -16,6 +18,13 @@ MetalSharp 1.10.0 lets you hide games from their store pages, gives every game i
 ### Fixed
 
 - **Report a problem finds Game Jolt games' and Windows programs' launch logs, and launch logs are named after the game** (#834) — the zip had no launch logs for a Game Jolt game or a Windows program: MetalSharp looked for them by the game's folder, which it didn't know for either, and a Game Jolt game's log names its program through the Steam prefix's `Z:` drive. The report now finds a Windows program's logs by its executable and a Game Jolt game's by its folder, with their Mullion logs, and the Mac user's name is left out of them as it is for Steam games. In `~/.metalsharp/logs/launches`, a log's name now ends with the game's name: a Steam game's (`…-1245620-vkd3d-ELDEN-RING.log`, not its executable's), a Windows program's as the Sharp Library names it, a GOG game's folder, and what a launcher is (`…-7-dxmt-Steam-client.log`).
+
+- **Open launch log opens the log** — on a Windows program whose last launch exited, **Open launch log** asked the backend for a route it never had and showed "Failed to open launch log". It now opens the program's newest launch log.
+- **The Logs page groups crashes by the routes there are** — D3DMetal, VKD3D / DXVK, Mullion (DXMT), MetalVR and OpenGL (then System and Other). MetalVR was missing, and a report from a route of an older version is listed under the route it became.
+
+### Removed
+
+- **Code nothing used** — about 17,000 lines of the backend (the kernel-translation, diagnostics and Wine Mono routes, the unused MTSP, setup, Steam and bottle routes, and the Homebrew GPTK installer and `m13` launch path), 1,500 lines of the app (its typed backend client, the Sharp Library source picker, three launch flags), and the scripts, workflow and assets of the runtime archives the apps no longer carry. A game saved on `m13` runs on D3DMetal. `make asan-test`, which no longer ran, is gone.
 
 ## v1.9.0 — 2026-12-04
 

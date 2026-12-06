@@ -36,11 +36,11 @@ app/
 │   └── Makefile                Backend build and test entry point
 ├── native/                     Native helpers packaged into the app
 ├── tools/                      Bundled CLI tools (zstd, unar, wrestool, ...)
-├── bundles/                    CEF wrapper sources; downloaded runtime archives
+├── bundles/                    CEF and Steam web helper wrappers; downloaded `bundles` archives
 ├── updater/                    Updater scripts (update.sh)
 └── tests/                      Node source-contract tests for the backend
 
-app-gpui/                       GPUI desktop app: UI, backend supervision, packaging
+app-gpui/                       GPUI desktop app: UI, translations, backend supervision, packaging
 
 src/                            Host runtime, FNA shims, Wine shims, and the ntdll hook
 include/                        Host runtime ABI header
@@ -57,7 +57,8 @@ The C backend is the only backend. Packaging builds it from `app/src-c` and inst
 
 - Steam games use `steam_<appid>` bottles in the shared Steam prefix. Wine Steam stays running as the background client.
 - The backend writes each game's route to `<game>/.metalsharp/launch.env`. MetalSharp Wine applies it however the game starts.
-- Lanes on both runtimes: Mullion (`dxmt`), VKD3D / DXVK (`vkd3d`), OpenGL (`wine_bare`), MetalVR (`metalvr`). The x86_64 runtime adds D3DMetal (`d3dmetal`) and Mono/FNA.
+- Lanes on both runtimes: Mullion (`dxmt`), VKD3D / DXVK (`vkd3d`), OpenGL (`wine_bare`), MetalVR (`metalvr`). The x86_64 runtime adds D3DMetal (`d3dmetal`). A saved `m13` or `gptk` lane means `d3dmetal`.
+- The rule set can also send a Steam game to Mono/FNA (`fna_arm64`, `fna_x86`): native Mono, without Wine. The app does not offer it as a choice.
 - Rule sets: `configs/mtsp-rules.toml` (x86_64) and `configs/mtsp-rules-fex.toml` (FEX). `tools/rules/generate-fex-rules.py` generates the FEX file. Do not edit it by hand.
 - Details: [Architecture](docs/architecture.md).
 
@@ -99,7 +100,7 @@ Representative endpoints:
 - `GET /ubisoft/library`, `POST /ubisoft/launch`, `POST /ubisoft/stop`
 - `GET /rockstar/status`, `GET /rockstar/library`, `POST /rockstar/launch`, `POST /rockstar/launch-game` (the same under `/battlenet/` and `/epiclauncher/`)
 - `GET /sharp-library`, `POST /sharp-library/save-executable`, `POST /gamejolt/save-executable`
-- `GET /bottles`, `POST /bottles/doctor`, `POST /bottles/prepare`
+- `GET /bottles`, `POST /bottles/edit`
 - `GET`/`POST /game-tuning`
 - `GET /setup/dependencies`, `POST /setup/install-all`
 - `GET /logs`
@@ -123,12 +124,13 @@ The FEX build needs its own `BUILD_DIR`: make does not rebuild objects when only
 ```bash
 cd app-gpui
 cargo fmt --check && cargo test
+python3 i18n-catalog.py --check
 ACTOOL=/path/to/Xcode.app/Contents/Developer/usr/bin/actool ./package-app.sh
 ```
 
 `package-app.sh` builds the C backend and the release app into `app-gpui/target/MetalSharp.app` (bundle id `com.metalsharp.app`).
 
-- `METALSHARP_WINE_X86_64_APP=/path/to/MetalSharp-Wine-x86_64.app` makes the x86_64 build carry its Wine app, as releases do. Without it, packaging expects the old runtime archives in `app/bundles` (`METALSHARP_GPUI_REQUIRE_BUNDLES=0` skips that check).
+- `METALSHARP_WINE_X86_64_APP=/path/to/MetalSharp-Wine-x86_64.app` makes the x86_64 build carry its Wine app, as releases do. Without it the app carries no runtime, and setup downloads the Wine app.
 - `METALSHARP_VARIANT=fex METALSHARP_WINE_APP=/path/to/MetalSharp-Wine.app` packages the Arm64 FEX build.
 - Release builds need a `CARGO_TARGET_DIR` on the internal disk.
 - See [Development](docs/development.md).
@@ -155,7 +157,9 @@ METALSHARP_VARIANT=fex tools/dmg/package-gpui-dmg.sh app-gpui/target/MetalSharp.
 tools/dmg/verify-fex-dmg.sh dist/gpui-fex/MetalSharp-*-arm64-FEX.dmg
 ```
 
-Release DMGs carry the Wine app and no runtime bundles. Do not rebuild the runtime archives unless explicitly requested.
+`tools/dmg/build-dmg.sh` runs all three steps (package, DMG, verify) for the build named by `METALSHARP_VARIANT`.
+
+DMGs carry the Wine app and no runtime archives. The archives of the `bundles` release are only the source of the D3D12 developer SDK. Do not rebuild them unless explicitly requested.
 
 ## CI
 
@@ -163,7 +167,7 @@ Release DMGs carry the Wine app and no runtime bundles. Do not rebuild the runti
 |---|---|
 | `pr-ci.yml` | Shell checks, both rule sets, doc freshness, DMG and Sparkle tooling tests, C backend tests for both builds, source contracts, clang-format, host runtime build and tests |
 | `ci.yml` | The same on `main`, with the x86_64 backend tests only |
-| `gpui-preview.yml` | Rust format, route inventory check, `cargo test`, backend smoke test, preview packaging |
+| `gpui-preview.yml` | Rust format, route inventory check, translation catalog check, `cargo test`, backend smoke test, preview packaging |
 | `tag-release.yml` | Tags a version bump merged to `main` and starts Release CI |
 | `release.yml` | Developer SDK bundle, then the x86_64 DMG (`build`) and the FEX DMG (`build-fex`): each downloads its Wine app from the pinned MetalSharp-Wine release, packages, signs, notarizes, verifies and publishes |
 
@@ -186,6 +190,7 @@ A release also needs a `CHANGELOG.md` section for the version.
 - Package and atomically install backend/frontend changes before final validation.
 - Do not preview the GPUI app against a temporary `METALSHARP_HOME` except with `--connected-validation`.
 - Never log or persist launcher secrets.
+- User-visible text in the app goes through `t!("English text")` (`app-gpui/src/i18n.rs`). After adding or changing a text, run `python3 app-gpui/i18n-catalog.py`. See [Translations](docs/development.md#translations).
 - Never use AppleScript to quit a possibly closed MetalSharp app; addressing it launches it first.
 - Leave `/Applications/MetalSharp.app` closed after final validation unless the user requests otherwise.
 - Validate C formatting, C tests, Rust formatting/tests, packaging, hashes, and deep code signing for release-facing changes.
