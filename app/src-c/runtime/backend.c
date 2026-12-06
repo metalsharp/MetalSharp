@@ -1,36 +1,22 @@
 #include "metalsharp_backend/backend.h"
 
-#include "metalsharp_backend/antidebug.h"
 #include "metalsharp_backend/battlenet.h"
 #include "metalsharp_backend/bottle_actions.h"
 #include "metalsharp_backend/bottles.h"
 #include "metalsharp_backend/cache.h"
 #include "metalsharp_backend/config.h"
 #include "metalsharp_backend/d3dmetal.h"
-#include "metalsharp_backend/diagnostics.h"
 #include "metalsharp_backend/epic_launcher.h"
-#include "metalsharp_backend/es_bridge.h"
 #include "metalsharp_backend/frame_rate.h"
 #include "metalsharp_backend/game.h"
 #include "metalsharp_backend/gamejolt.h"
 #include "metalsharp_backend/gog.h"
-#include "metalsharp_backend/integration.h"
 #include "metalsharp_backend/json.h"
-#include "metalsharp_backend/json_writer.h"
-#include "metalsharp_backend/kernel_apc.h"
-#include "metalsharp_backend/kernel_driver.h"
-#include "metalsharp_backend/kernel_extra.h"
-#include "metalsharp_backend/kernel_handles.h"
-#include "metalsharp_backend/kernel_integrity.h"
 #include "metalsharp_backend/launcher_uninstall.h"
 #include "metalsharp_backend/library_locations.h"
-#include "metalsharp_backend/local_socket.h"
 #include "metalsharp_backend/logs.h"
 #include "metalsharp_backend/metalfx.h"
 #include "metalsharp_backend/migration.h"
-#include "metalsharp_backend/mono.h"
-#include "metalsharp_backend/mtsp.h"
-#include "metalsharp_backend/ob_callbacks.h"
 #include "metalsharp_backend/metalvr.h"
 #include "metalsharp_backend/packed_app.h"
 #include "metalsharp_backend/process.h"
@@ -43,7 +29,6 @@
 #include "metalsharp_backend/steam_actions.h"
 #include "metalsharp_backend/steamcmd.h"
 #include "metalsharp_backend/streaming.h"
-#include "metalsharp_backend/thread.h"
 #include "metalsharp_backend/ubisoft.h"
 #include "metalsharp_backend/updater.h"
 #include "metalsharp_backend/wine_runtime.h"
@@ -133,52 +118,7 @@ static char* make_json(const char* version, const char* home, bool dev_mode) {
     return body;
 }
 
-static char* host_abi_json(const char* home) {
-    static const char* const services[] = {"process",  "paths", "logging", "steam",
-                                           "graphics", "audio", "input",   "managed_runtime"};
-    static const char* const managed_env[] = {"METALSHARP_MONO_LIB", "METALSHARP_MONO_ROOT",
-                                              "METALSHARP_MONO_ASSEMBLY_DIR", "METALSHARP_MONO_CONFIG_DIR"};
-    char bridge_socket[128];
-    ms_json_writer w;
-    if (!ms_local_socket_path(home, MS_LOCAL_SOCKET_STEAM_BRIDGE, bridge_socket, sizeof(bridge_socket)))
-        bridge_socket[0] = '\0';
-    ms_json_writer_init(&w);
-    ms_json_writer_object_begin(&w);
-    ms_json_writer_key(&w, "ok");
-    ms_json_writer_bool(&w, true);
-    ms_json_writer_key(&w, "magic");
-    ms_json_writer_string(&w, "MSAB");
-    ms_json_writer_key(&w, "version");
-    ms_json_writer_object_begin(&w);
-    ms_json_writer_key(&w, "major");
-    ms_json_writer_u64(&w, 2);
-    ms_json_writer_key(&w, "minor");
-    ms_json_writer_u64(&w, 0);
-    ms_json_writer_object_end(&w);
-    ms_json_writer_key(&w, "services");
-    ms_json_writer_array_begin(&w);
-    for (size_t i = 0; i < sizeof(services) / sizeof(services[0]); i++)
-        ms_json_writer_string(&w, services[i]);
-    ms_json_writer_array_end(&w);
-    ms_json_writer_key(&w, "steam_bridge");
-    ms_json_writer_object_begin(&w);
-    ms_json_writer_key(&w, "socket");
-    ms_json_writer_string(&w, bridge_socket);
-    ms_json_writer_object_end(&w);
-    ms_json_writer_key(&w, "managed_runtime_env");
-    ms_json_writer_array_begin(&w);
-    for (size_t i = 0; i < sizeof(managed_env) / sizeof(managed_env[0]); i++)
-        ms_json_writer_string(&w, managed_env[i]);
-    ms_json_writer_array_end(&w);
-    ms_json_writer_object_end(&w);
-    return ms_json_writer_take(&w);
-}
-
-static _Thread_local const char* ms_current_request_path;
-
 static void set_json_response(ms_http_response* response, int status, char* body) {
-    if (ms_current_request_path && strncmp(ms_current_request_path, "/kernel-translation/", 20) == 0)
-        status = 200;
     response->status = status;
     response->content_type = "application/json";
     response->body = (const unsigned char*)body;
@@ -479,8 +419,6 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
     char* body;
     if (request == NULL || response == NULL || context == NULL)
         return false;
-    ms_current_request_path = request->path;
-    ms_bottle_poll();
     memset(response, 0, sizeof(*response));
     if (strcmp(request->method, "GET") != 0 && strcmp(request->method, "POST") != 0) {
         body = strdup("{\"ok\":false,\"error\":\"method not allowed\"}");
@@ -569,13 +507,6 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
         set_json_response(response, 200, body);
         return true;
     }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/runtime/host-abi") == 0) {
-        body = host_abi_json(context->metalsharp_home);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
     if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/config") == 0) {
         body = ms_config_get_json(context->metalsharp_home);
         if (body == NULL)
@@ -650,33 +581,11 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
         set_json_response(response, 200, body);
         return true;
     }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/setup/installing") == 0) {
-        body = ms_setup_installing_json();
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
     if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/setup/dependencies") == 0) {
         body = ms_setup_dependencies_json(context->metalsharp_home);
         if (body == NULL)
             return false;
         set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/setup/agility-versions") == 0) {
-        body = ms_setup_agility_versions_json();
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/setup/install-deps") == 0) {
-        int status = 500;
-        body = ms_setup_install_dependencies_json(request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
         return true;
     }
     if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/setup/install-all") == 0) {
@@ -685,13 +594,6 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
         if (body == NULL)
             return false;
         set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/setup/vcpp-status") == 0) {
-        body = ms_setup_vcpp_status_json(context->metalsharp_home);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
         return true;
     }
     if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/streaming/status") == 0) {
@@ -739,337 +641,6 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
         if (body == NULL)
             return false;
         set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/setup/install-vcpp-x64") == 0) {
-        int status = 500;
-        body = ms_setup_install_vcpp_json(context->metalsharp_home, false, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/setup/install-vcpp-x86") == 0) {
-        int status = 500;
-        body = ms_setup_install_vcpp_json(context->metalsharp_home, true, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/kernel-translation/handle/create") == 0) {
-        body = ms_kernel_handle_create((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/kernel-translation/handle/close") == 0) {
-        body = ms_kernel_handle_close((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/kernel-translation/handle/duplicate") == 0) {
-        body = ms_kernel_handle_duplicate((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/kernel-translation/handle/query") == 0) {
-        body = ms_kernel_handle_query((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/kernel-translation/handle/enumerate") == 0) {
-        body = ms_kernel_handle_enumerate((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/kernel-translation/handle/system-info") == 0) {
-        body = ms_kernel_handle_system_info((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/kernel-translation/handle/table-status") == 0) {
-        body = ms_kernel_handle_table_status((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/kernel-translation/handle/seed-demo") == 0) {
-        body = ms_kernel_handle_seed_demo((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/kernel-translation/apc/queue") == 0) {
-        body = ms_kernel_apc_queue((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/kernel-translation/apc/test-alert") == 0) {
-        body = ms_kernel_apc_test_alert((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/kernel-translation/apc/wait-alertable") == 0) {
-        body = ms_kernel_apc_wait_alertable((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 &&
-        strcmp(request->path, "/kernel-translation/apc/allocate-trampoline") == 0) {
-        body = ms_kernel_apc_allocate_trampoline((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/kernel-translation/apc/suspend-thread") == 0) {
-        body = ms_kernel_apc_suspend_thread((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 &&
-        strcmp(request->path, "/kernel-translation/apc/get-thread-context") == 0) {
-        body = ms_kernel_apc_get_context((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 &&
-        strcmp(request->path, "/kernel-translation/apc/set-thread-context") == 0) {
-        body = ms_kernel_apc_set_context((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/kernel-translation/apc/inject-sequence") == 0) {
-        body = ms_kernel_apc_inject((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/kernel-translation/apc/queue-status") == 0) {
-        body = ms_kernel_apc_queue_status((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 &&
-        strcmp(request->path, "/kernel-translation/apc/trampoline-status") == 0) {
-        body = ms_kernel_apc_trampoline_status((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 &&
-        strcmp(request->path, "/kernel-translation/integrity/query-signing-level") == 0) {
-        body = ms_integrity_query_signing_level((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 &&
-        strcmp(request->path, "/kernel-translation/integrity/query-process-signing") == 0) {
-        body = ms_integrity_query_process_signing((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 &&
-        strcmp(request->path, "/kernel-translation/integrity/register-pe-module") == 0) {
-        body = ms_integrity_register_pe((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 &&
-        strcmp(request->path, "/kernel-translation/integrity/register-macho-module") == 0) {
-        body = ms_integrity_register_macho((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 &&
-        strcmp(request->path, "/kernel-translation/integrity/set-cached-signing-level") == 0) {
-        body = ms_integrity_set_cached_level((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 &&
-        strcmp(request->path, "/kernel-translation/integrity/list-modules") == 0) {
-        body = ms_integrity_list_modules((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/kernel-translation/integrity/seed-demo") == 0) {
-        body = ms_integrity_seed_demo((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/kernel-translation/driver/load") == 0) {
-        body = ms_driver_load((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/kernel-translation/driver/unload") == 0) {
-        body = ms_driver_unload((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/kernel-translation/driver/list") == 0) {
-        body = ms_driver_list((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 &&
-        strcmp(request->path, "/kernel-translation/driver/create-device") == 0) {
-        body = ms_driver_create_device((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/kernel-translation/driver/list-devices") == 0) {
-        body = ms_driver_list_devices((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/kernel-translation/driver/dispatch-irp") == 0) {
-        body = ms_driver_dispatch_irp((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/kernel-translation/driver/list-irps") == 0) {
-        body = ms_driver_list_irps((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 &&
-        strcmp(request->path, "/kernel-translation/driver/register-ioctl") == 0) {
-        body = ms_driver_register_ioctl((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/kernel-translation/driver/decode-ioctl") == 0) {
-        body = ms_driver_decode_ioctl((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/kernel-translation/driver/list-ioctls") == 0) {
-        body = ms_driver_list_ioctls((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 &&
-        strcmp(request->path, "/kernel-translation/driver/type-mapping-survey") == 0) {
-        body = ms_driver_type_survey((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 &&
-        strcmp(request->path, "/kernel-translation/driver/extension-template") == 0) {
-        body = ms_driver_extension_template((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/kernel-translation/driver/seed-demo") == 0) {
-        body = ms_driver_seed_demo((const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/setup/agility-versions") == 0) {
-        body = ms_setup_agility_versions_json();
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/setup/dependencies") == 0) {
-        body = ms_setup_dependencies_json(context->metalsharp_home);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/mtsp/default-rules") == 0) {
-        body = ms_mtsp_default_rules_json();
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/mtsp/launch-shape") == 0) {
-        body = ms_mtsp_launch_shape_json(request->query);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/mtsp/pipelines") == 0) {
-        body = ms_mtsp_pipelines_json(request->query);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
         return true;
     }
     if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/cache/clear") == 0) {
@@ -1142,13 +713,6 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
         set_json_response(response, 200, body);
         return true;
     }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/update/migrate/report") == 0) {
-        body = ms_migration_report_json(context->metalsharp_home);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
     /* The FEX build's one-time welcome after an x86_64 install moved to it. */
     if (ms_wine_is_fex() && strcmp(request->method, "GET") == 0 && strcmp(request->path, "/welcome/fex") == 0) {
         body = ms_migration_fex_welcome_json(context->metalsharp_home);
@@ -1173,12 +737,11 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
         return true;
     }
     if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/update/dmg-path") == 0) {
-        body = ms_update_dmg_path_json(
-            context->metalsharp_home,
-            request->query == NULL                     ? ms_wine_app_variant()
-            : strcmp(request->query, "variant=fex") == 0 ? "fex"
-            : strcmp(request->query, "variant=regular") == 0 ? "regular"
-                                                             : ms_wine_app_variant());
+        body = ms_update_dmg_path_json(context->metalsharp_home, request->query == NULL ? ms_wine_app_variant()
+                                                                 : strcmp(request->query, "variant=fex") == 0 ? "fex"
+                                                                 : strcmp(request->query, "variant=regular") == 0
+                                                                     ? "regular"
+                                                                     : ms_wine_app_variant());
         if (body == NULL)
             return false;
         set_json_response(response, 200, body);
@@ -1223,8 +786,8 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
     }
     if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/library-locations/set") == 0) {
         int status = 500;
-        body = ms_library_locations_set_json(context->metalsharp_home, (const char*)request->body,
-                                             request->body_length, &status);
+        body = ms_library_locations_set_json(context->metalsharp_home, (const char*)request->body, request->body_length,
+                                             &status);
         if (body == NULL)
             return false;
         set_json_response(response, status, body);
@@ -1322,86 +885,11 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
         set_json_response(response, 200, body);
         return true;
     }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/steam/is-running") == 0) {
-        body = ms_steam_is_running_json(context->metalsharp_home);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/steam/bridge-status") == 0) {
-        body = ms_steam_bridge_status_json(context->metalsharp_home);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
     if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/steam/watch-steamapps") == 0) {
         body = ms_steam_watch_json(context->metalsharp_home);
         if (body == NULL)
             return false;
         set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/mtsp/pipelines") == 0) {
-        body = ms_mtsp_pipelines_json(request->query);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/mtsp/default-rules") == 0) {
-        body = ms_mtsp_default_rules_json();
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/mtsp/launch-shape") == 0) {
-        body = ms_mtsp_launch_shape_json(request->query);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/mtsp/prepare") == 0) {
-        int status = 500;
-        body = ms_mtsp_prepare_json(request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/mtsp/recipe") == 0) {
-        int status = 500;
-        body = ms_mtsp_recipe_json(request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/mtsp/doctor") == 0) {
-        int status = 500;
-        body = ms_mtsp_doctor_json(request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/game/resolve-routing") == 0) {
-        int status = 500;
-        body = ms_game_resolve_json(context->metalsharp_home, request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/game/dual-info") == 0) {
-        int status = 500;
-        body = ms_game_dual_json(context->metalsharp_home, request->query, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
         return true;
     }
     /* Game Settings > Advanced: a game's variables, DLL overrides, Windows version, CPU cores and priority. */
@@ -1475,209 +963,6 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
         set_json_response(response, status, body);
         return true;
     }
-    if (strcmp(request->method, "POST") == 0 &&
-        strcmp(request->path, "/kernel-translation/anti-debug/simulate-check") == 0) {
-        int status = 500;
-        body = ms_antidebug_json("simulate-check", request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 &&
-        strcmp(request->path, "/kernel-translation/anti-debug/run-all-checks") == 0) {
-        int status = 500;
-        body = ms_antidebug_json("run-all-checks", request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 &&
-        strcmp(request->path, "/kernel-translation/anti-debug/check-results") == 0) {
-        int status = 500;
-        body = ms_antidebug_json("check-results", request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 &&
-        strcmp(request->path, "/kernel-translation/anti-debug/hw-breakpoint-map") == 0) {
-        int status = 500;
-        body = ms_antidebug_json("hw-breakpoint-map", request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 &&
-        strcmp(request->path, "/kernel-translation/anti-debug/full-breakpoint-map") == 0) {
-        int status = 500;
-        body = ms_antidebug_json("full-breakpoint-map", request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 &&
-        strcmp(request->path, "/kernel-translation/anti-debug/module-sanitize") == 0) {
-        int status = 500;
-        body = ms_antidebug_json("module-sanitize", request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 &&
-        strcmp(request->path, "/kernel-translation/anti-debug/add-sanitize-rule") == 0) {
-        int status = 500;
-        body = ms_antidebug_json("add-sanitize-rule", request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 &&
-        strcmp(request->path, "/kernel-translation/anti-debug/timing-analysis") == 0) {
-        int status = 500;
-        body = ms_antidebug_json("timing-analysis", request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 &&
-        strcmp(request->path, "/kernel-translation/anti-debug/filesystem-check") == 0) {
-        int status = 500;
-        body = ms_antidebug_json("filesystem-check", request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 &&
-        strcmp(request->path, "/kernel-translation/anti-debug/status-survey") == 0) {
-        int status = 500;
-        body = ms_antidebug_json("status-survey", request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 &&
-        strcmp(request->path, "/kernel-translation/anti-debug/seed-demo") == 0) {
-        int status = 500;
-        body = ms_antidebug_json("seed-demo", request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/diagnostics/cache-doctor") == 0) {
-        int status = 500;
-        body = ms_diagnostics_json("cache-doctor", request->query, request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/diagnostics/fna/classify") == 0) {
-        int status = 500;
-        body = ms_diagnostics_json("fna-classify", request->query, request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/diagnostics/fna/explain") == 0) {
-        int status = 500;
-        body = ms_diagnostics_json("fna-explain", request->query, request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/diagnostics/fna/signals") == 0) {
-        int status = 500;
-        body = ms_diagnostics_json("fna-signals", request->query, request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/diagnostics/launch") == 0) {
-        int status = 500;
-        body = ms_diagnostics_json("launch", request->query, request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/diagnostics/launch/timing") == 0) {
-        int status = 500;
-        body = ms_diagnostics_json("launch-timing", request->query, request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/diagnostics/pipeline/dry-run") == 0) {
-        int status = 500;
-        body = ms_diagnostics_json("pipeline-dry-run", request->query, request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/diagnostics/pso-manifests") == 0) {
-        int status = 500;
-        body = ms_diagnostics_json("pso-manifests", request->query, request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/diagnostics/runtime-artifacts") == 0) {
-        int status = 500;
-        body = ms_diagnostics_json("runtime-artifacts", request->query, request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/diagnostics/wineboot-state") == 0) {
-        int status = 500;
-        body = ms_diagnostics_json("wineboot-state", request->query, request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/diagnostics/binding-contract/validate") == 0) {
-        int status = 500;
-        body = ms_diagnostics_json("binding-contract", request->query, request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/diagnostics/command-replay/validate") == 0) {
-        int status = 500;
-        body = ms_diagnostics_json("command-replay", request->query, request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/launcher/evidence") == 0) {
-        int status = 500;
-        body = ms_diagnostics_json("launcher-evidence", request->query, request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
     if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/steamcmd/status") == 0) {
         body = ms_steamcmd_status_json(context->metalsharp_home);
         if (body == NULL)
@@ -1734,13 +1019,6 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
         set_json_response(response, 200, body);
         return true;
     }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/steamcmd/stop-all") == 0) {
-        body = ms_steamcmd_stop_all_json();
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
     if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/sharp-library/gog/status") == 0) {
         body = ms_gog_status_json(context->metalsharp_home);
         if (body == NULL)
@@ -1776,13 +1054,6 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
         set_json_response(response, 200, body);
         return true;
     }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/sharp-library/gog/remove-prefix") == 0) {
-        body = ms_gog_action_json(context->metalsharp_home, "remove-prefix", request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
     if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/sharp-library/gog/sync") == 0) {
         body = ms_gog_action_json(context->metalsharp_home, "sync", request->body, request->body_length);
         if (body == NULL)
@@ -1805,13 +1076,6 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
         }
         body = ms_gog_action_json(context->metalsharp_home, "install", (const unsigned char*)install, install_length);
         free(install);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/sharp-library/gog/import") == 0) {
-        body = ms_gog_action_json(context->metalsharp_home, "import", request->body, request->body_length);
         if (body == NULL)
             return false;
         set_json_response(response, 200, body);
@@ -1952,13 +1216,6 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
         set_json_response(response, status, body);
         return true;
     }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/gamejolt/status") == 0) {
-        body = ms_gamejolt_pid_status_json(request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
     if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/gamejolt/cover") == 0) {
         const char* query = request->query == NULL ? "" : request->query;
         const char* q = strstr(query, "id=");
@@ -2077,20 +1334,6 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
         set_json_response(response, status, body);
         return true;
     }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/sharp-library/import-bottle-app") == 0) {
-        body = ms_sharp_action_json(context->metalsharp_home, request->body, request->body_length, "import");
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/bottles/relaunch-installer") == 0) {
-        body = ms_bottle_relaunch_installer_json(context->metalsharp_home, request->body, request->body_length, NULL);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
     if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/sharp-library/uninstall") == 0) {
         body = ms_sharp_action_json(context->metalsharp_home, request->body, request->body_length, "uninstall");
         if (body == NULL)
@@ -2162,59 +1405,8 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
         set_json_response(response, 200, body);
         return true;
     }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/wine-mono/status") == 0) {
-        const char* kind = strstr(request->query, "prefix=steam") != NULL ? "steam" : "gog";
-        body = ms_mono_status_json(context->metalsharp_home, kind);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/wine-mono/install") == 0) {
-        body = ms_mono_install_json(context->metalsharp_home, (const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/wine-mono/reset") == 0) {
-        body = ms_mono_reset_json(context->metalsharp_home, (const char*)request->body, request->body_length);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
     if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/bottles") == 0) {
-        ms_bottle_poll();
         body = ms_bottles_list_json(context->metalsharp_home);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/bottles/profiles") == 0) {
-        body = ms_bottles_profiles_json();
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/bottles/compatibility-matrix") == 0) {
-        body = ms_bottles_matrix_json(context->metalsharp_home);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/bottles/redist-sources") == 0) {
-        body = ms_bottles_redist_json(context->metalsharp_home);
-        if (body == NULL)
-            return false;
-        set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/bottles/route-contracts") == 0) {
-        body = ms_bottles_contracts_json();
         if (body == NULL)
             return false;
         set_json_response(response, 200, body);
@@ -2236,60 +1428,10 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
         set_json_response(response, status, body);
         return true;
     }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/steam/bridge-start") == 0) {
-        int status = 500;
-        body = ms_steam_misc_json("bridge-start", request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/steam/compatdata") == 0) {
-        int status = 500;
-        body = ms_steam_misc_json("compatdata", request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
     if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/steam/install-game") == 0) {
         int status = 500;
         body = ms_steam_install_game_json(context->metalsharp_home, (const char*)request->body, request->body_length,
                                           &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/steam/uninstall-game") == 0) {
-        int status = 500;
-        body = ms_steam_uninstall_game_json(context->metalsharp_home, (const char*)request->body, request->body_length,
-                                            &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/steam/launch-offline") == 0) {
-        int status = 500;
-        body = ms_steam_launch_offline_json(context->metalsharp_home, (const char*)request->body, request->body_length,
-                                            &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/steam/runtime-doctor") == 0) {
-        int status = 500;
-        body = ms_steam_misc_json("runtime-doctor", request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/steam/d3d12-runtime-doctor") == 0) {
-        int status = 500;
-        body = ms_steam_misc_json("d3d12-runtime-doctor", request->body, request->body_length, &status);
         if (body == NULL)
             return false;
         set_json_response(response, status, body);
@@ -2544,15 +1686,6 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
         set_json_response(response, status, body);
         return true;
     }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/steam/view-game") == 0) {
-        int status = 500;
-        body = ms_steam_view_game_json(context->metalsharp_home, (const char*)request->body, request->body_length,
-                                       &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
     if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/steam/save-api-key") == 0) {
         int status = 500;
         ms_log_event(context->metalsharp_home, "Steam API key saved");
@@ -2561,24 +1694,6 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
             return false;
         if (status < 400)
             ms_log_event(context->metalsharp_home, "Steam API key sync loaded 0 games");
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/game/prepare") == 0) {
-        int status = 500;
-        body = ms_process_prepare_json(context->metalsharp_home, (const char*)request->body, request->body_length,
-                                       &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/launch") == 0) {
-        int status = 500;
-        body =
-            ms_process_launch_json(context->metalsharp_home, (const char*)request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
         set_json_response(response, status, body);
         return true;
     }
@@ -2680,14 +1795,6 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
         set_json_response(response, status, body);
         return true;
     }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/steam/install-recipe-deps") == 0) {
-        int status = 500;
-        body = ms_steam_misc_json("install-recipe-deps", request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
     if (strcmp(request->method, "POST") == 0 && strncmp(request->path, "/bottles/", 9) == 0) {
         const char* action = strrchr(request->path, '/');
         int status = 200;
@@ -2706,71 +1813,6 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
         if (body == NULL)
             return false;
         set_json_response(response, 200, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strncmp(request->path, "/kernel-translation/integration/", 32) == 0) {
-        const char* action = strrchr(request->path, '/');
-        int status = 500;
-        body = ms_integration_json(action == NULL ? "integration" : action + 1, request->body, request->body_length,
-                                   &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strncmp(request->path, "/kernel-translation/thread/", 27) == 0) {
-        const char* action = strrchr(request->path, '/');
-        int status = 500;
-        body = ms_thread_json(action == NULL ? "thread" : action + 1, request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if ((strcmp(request->method, "GET") == 0 || strcmp(request->method, "POST") == 0) &&
-        strncmp(request->path, "/kernel-translation/es-live/", 28) == 0) {
-        const char* action = strrchr(request->path, '/');
-        int status = 500;
-        char live_action[64];
-        if (action == NULL)
-            snprintf(live_action, sizeof(live_action), "live-status");
-        else
-            snprintf(live_action, sizeof(live_action), "live-%s", action + 1);
-        body = ms_es_bridge_json(live_action, request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strncmp(request->path, "/kernel-translation/es/", 23) == 0) {
-        const char* action = strrchr(request->path, '/');
-        int status = 500;
-        body =
-            ms_es_bridge_json(action == NULL ? "es-status" : action + 1, request->body, request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strncmp(request->path, "/kernel-translation/ob/", 23) == 0) {
-        const char* action = strrchr(request->path, '/');
-        int status = 500;
-        body = ms_ob_callback_json(action == NULL ? "object-callback" : action + 1, request->body, request->body_length,
-                                   &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
-        return true;
-    }
-    if (strcmp(request->method, "POST") == 0 && strncmp(request->path, "/kernel-translation/", 20) == 0 &&
-        strncmp(request->path, "/kernel-translation/ipc/", 24) != 0) {
-        const char* action = strrchr(request->path, '/');
-        int status = 500;
-        body = ms_kernel_extra_json(action == NULL ? "kernel-translation" : action + 1, request->body,
-                                    request->body_length, &status);
-        if (body == NULL)
-            return false;
-        set_json_response(response, status, body);
         return true;
     }
     body = strdup("{\"ok\":false,\"error\":\"not found\"}");

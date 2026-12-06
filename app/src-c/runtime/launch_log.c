@@ -220,11 +220,6 @@ unsigned ms_launch_log_program_id(const char* name) {
     return (unsigned)hash | 0x80000000u;
 }
 
-bool ms_launch_log_begin(const char* home, unsigned appid, const char* route, const char* runtime, char* path,
-                         size_t path_size) {
-    return ms_launch_log_begin_program(home, appid, NULL, route, runtime, NULL, NULL, path, path_size);
-}
-
 static bool launch_log_begin(const char* home, unsigned appid, const char* program, const char* route,
                              const char* runtime, const char* prefix_path, const char* bottle, const char* title,
                              const char* executable, char* path, size_t path_size);

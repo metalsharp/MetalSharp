@@ -18,15 +18,6 @@
 #include <time.h>
 #include <unistd.h>
 
-#define GPTK_APP             "/Applications/Game Porting Toolkit.app"
-#define GPTK_ROOT            GPTK_APP "/Contents/Resources/wine"
-#define GPTK_WINE            GPTK_ROOT "/bin/wine64"
-#define GPTK_PE              GPTK_ROOT "/lib/wine/x86_64-windows"
-#define GPTK_FRAMEWORK       GPTK_ROOT "/lib/external/D3DMetal.framework"
-#define GPTK3_DMG_NAME       "Game_Porting_Toolkit_3.0.dmg"
-#define GPTK3_INNER_DMG_NAME "Evaluation environment for Windows games 3.0.dmg"
-#define GPTK3_MSC_PKG_NAME   "Metal Shader Converter 3.0.pkg"
-#define GPTK3_MIN_DMG_SIZE   (80ULL * 1024ULL * 1024ULL)
 /* GPTK 4.0 beta 3's D3DMetal (MetalSharp-Wine-x86_64.app) on macOS 27 and later, GPTK 3.0's (the same app) below
  * macOS 27; beta 2's from the bundles before them */
 #define D3DMETAL_RUNTIME_GPTK3 "runtime/d3dmetal-gptk3"
@@ -55,20 +46,6 @@ const char* ms_d3dmetal_runtime(const char* home) {
         return D3DMETAL_RUNTIME_BETA3;
     return D3DMETAL_RUNTIME_BETA2;
 }
-static const char* gptk_vc_dlls[] = {"concrt140.dll",
-                                     "msvcp140.dll",
-                                     "msvcp140_1.dll",
-                                     "msvcp140_2.dll",
-                                     "msvcp140_atomic_wait.dll",
-                                     "msvcp140_codecvt_ids.dll",
-                                     "vcomp140.dll",
-                                     "vcruntime140.dll",
-                                     "vcruntime140_1.dll"};
-static const char* gptk3_route_dlls[] = {
-    "d3d10.dll", "d3d11.dll", "d3d12.dll", "dxgi.dll", "nvapi64.dll", "nvngx-on-metalfx.dll", "atidxx64.dll"};
-static const char* gptk3_route_unix[] = {
-    "d3d10.so", "d3d11.so", "d3d12.so", "dxgi.so", "nvapi64.so", "nvngx-on-metalfx.so", "atidxx64.so"};
-static char gptk3_overlay_error[PATH_MAX * 2];
 typedef struct dstate {
     char id[129], name[256], game_dir[1024], game_exe[1024], error[256], last_launch_log[1024], last_launch_status[32],
         step[9][20];
@@ -80,9 +57,6 @@ typedef struct dstate {
 } dstate;
 static dstate* states;
 static void refresh_d3dmetal_state(const char* home, dstate* s);
-static bool homebrew_gptk_ready(void);
-static bool seed_gptk_prefix(const char* home);
-static char* gptk_prefix(const char* home);
 static bool framework_ready(const char* framework);
 static void step(ms_json_writer* w, const char* key, const char* value);
 static unsigned long long now_ms(void) {
@@ -194,559 +168,6 @@ done:
     return ok;
 }
 
-static bool run_process(const char* executable, char* const argv[], const char* prefix, const char* dyld) {
-    pid_t pid = fork();
-    int wait_status = 0;
-    if (pid < 0)
-        return false;
-    if (pid == 0) {
-        if (prefix)
-            setenv("WINEPREFIX", prefix, 1);
-        if (dyld)
-            setenv("DYLD_FALLBACK_LIBRARY_PATH", dyld, 1);
-        setenv("WINEDEBUG", "-all", 1);
-        execv(executable, argv);
-        _exit(127);
-    }
-    while (waitpid(pid, &wait_status, 0) < 0 && errno == EINTR)
-        ;
-    return WIFEXITED(wait_status) && WEXITSTATUS(wait_status) == 0;
-}
-
-static bool run_dittoo(const char* source, const char* target) {
-    char* const argv[] = {(char*)"/usr/bin/ditto", (char*)source, (char*)target, NULL};
-    return run_process("/usr/bin/ditto", argv, NULL, NULL);
-}
-
-static bool replace_framework(const char* source, const char* target) {
-    char temp[PATH_MAX];
-    char backup[PATH_MAX];
-    char* const temp_remove[] = {(char*)"/bin/rm", (char*)"-rf", temp, NULL};
-    char* const backup_remove[] = {(char*)"/bin/rm", (char*)"-rf", backup, NULL};
-    char* const target_remove[] = {(char*)"/bin/rm", (char*)"-rf", (char*)target, NULL};
-    bool had_target = access(target, F_OK) == 0;
-    bool moved_target = false;
-    snprintf(temp, sizeof(temp), "%s.metalsharp-tmp", target);
-    snprintf(backup, sizeof(backup), "%s.metalsharp-backup", target);
-    (void)run_process("/bin/rm", temp_remove, NULL, NULL);
-    (void)run_process("/bin/rm", backup_remove, NULL, NULL);
-    if (!run_dittoo(source, temp) || !framework_ready(temp)) {
-        (void)run_process("/bin/rm", temp_remove, NULL, NULL);
-        return false;
-    }
-    if (had_target) {
-        if (rename(target, backup) != 0) {
-            (void)run_process("/bin/rm", temp_remove, NULL, NULL);
-            return false;
-        }
-        moved_target = true;
-    }
-    if (rename(temp, target) != 0) {
-        if (moved_target)
-            (void)rename(backup, target);
-        (void)run_process("/bin/rm", temp_remove, NULL, NULL);
-        return false;
-    }
-    if (!framework_ready(target)) {
-        (void)run_process("/bin/rm", target_remove, NULL, NULL);
-        if (moved_target)
-            (void)rename(backup, target);
-        return false;
-    }
-    if (moved_target)
-        (void)run_process("/bin/rm", backup_remove, NULL, NULL);
-    return true;
-}
-
-static char* shell_quote(const char* value) {
-    size_t length = 2;
-    char* result;
-    char* out;
-    if (!value)
-        return NULL;
-    for (const char* p = value; *p; p++)
-        length += *p == '\'' ? 4 : 1;
-    result = malloc(length + 1);
-    if (!result)
-        return NULL;
-    out = result;
-    *out++ = '\'';
-    for (const char* p = value; *p; p++) {
-        if (*p == '\'') {
-            memcpy(out, "'\\''", 4);
-            out += 4;
-        } else
-            *out++ = *p;
-    }
-    *out++ = '\'';
-    *out = 0;
-    return result;
-}
-
-static char* capture_command(const char* command, int* exit_code) {
-    FILE* pipe;
-    char buffer[4096];
-    char* output = NULL;
-    size_t length = 0;
-    int status = -1;
-    if (!command || !(pipe = popen(command, "r")))
-        return NULL;
-    while (fgets(buffer, sizeof(buffer), pipe)) {
-        size_t count = strlen(buffer);
-        char* next = realloc(output, length + count + 1);
-        if (!next) {
-            free(output);
-            pclose(pipe);
-            return NULL;
-        }
-        output = next;
-        memcpy(output + length, buffer, count);
-        length += count;
-        output[length] = 0;
-    }
-    status = pclose(pipe);
-    if (exit_code)
-        *exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : 1;
-    return output ? output : strdup("");
-}
-
-static char* gptk3_download_path(void) {
-    const char* user_home = getenv("HOME");
-    char* downloads = user_home ? path_join(user_home, "Downloads") : NULL;
-    char* candidate = downloads ? path_join(downloads, GPTK3_DMG_NAME) : NULL;
-    struct stat info;
-    bool ready = candidate && stat(candidate, &info) == 0 && S_ISREG(info.st_mode) &&
-                 (unsigned long long)info.st_size >= GPTK3_MIN_DMG_SIZE;
-    free(downloads);
-    if (!ready) {
-        free(candidate);
-        return NULL;
-    }
-    return candidate;
-}
-
-static char* parse_hdiutil_mount(const char* output) {
-    char* copy;
-    char* line;
-    char* line_save = NULL;
-    if (!output || !(copy = strdup(output)))
-        return NULL;
-    for (line = strtok_r(copy, "\n", &line_save); line; line = strtok_r(NULL, "\n", &line_save)) {
-        char* token_save = NULL;
-        char* device = strtok_r(line, " \t", &token_save);
-        char* kind = strtok_r(NULL, " \t", &token_save);
-        char* mount = strtok_r(NULL, "\r\n", &token_save);
-        struct stat info;
-        while (mount && isspace((unsigned char)*mount))
-            mount++;
-        if (device && kind && mount && !strncmp(device, "/dev/", 5) && stat(mount, &info) == 0 &&
-            S_ISDIR(info.st_mode)) {
-            char* result = strdup(mount);
-            free(copy);
-            return result;
-        }
-    }
-    free(copy);
-    return NULL;
-}
-
-static char* attach_dmg(const char* path) {
-    char* quoted = shell_quote(path);
-    char* command;
-    char* output;
-    int code = 1;
-    if (!quoted)
-        return NULL;
-    command = malloc(strlen(quoted) + 80);
-    if (command)
-        snprintf(command, strlen(quoted) + 80, "/usr/bin/hdiutil attach -nobrowse -readonly %s 2>&1", quoted);
-    free(quoted);
-    output = command ? capture_command(command, &code) : NULL;
-    free(command);
-    if (!output || code != 0) {
-        free(output);
-        return NULL;
-    }
-    {
-        char* mount = parse_hdiutil_mount(output);
-        free(output);
-        return mount;
-    }
-}
-
-static void detach_dmg(const char* mount) {
-    char* const argv[] = {(char*)"/usr/bin/hdiutil", (char*)"detach", (char*)"-force", (char*)mount, NULL};
-    if (mount)
-        (void)run_process("/usr/bin/hdiutil", argv, NULL, NULL);
-}
-
-static bool install_msc_pkg(const char* pkg) {
-    char* installer_args[] = {
-        (char*)"/usr/sbin/installer", (char*)"-pkg", (char*)pkg, (char*)"-target", (char*)"/", NULL};
-    bool installed = run_process("/usr/sbin/installer", installer_args, NULL, NULL);
-    if (!installed) {
-        char* quoted = shell_quote(pkg);
-        char* command;
-        char* escaped;
-        char* script;
-        char* osascript_args[4];
-        size_t escaped_length = 0;
-        if (!quoted)
-            return false;
-        command = malloc(strlen(quoted) + 32);
-        if (command)
-            snprintf(command, strlen(quoted) + 32, "installer -pkg %s -target /", quoted);
-        free(quoted);
-        if (!command)
-            return false;
-        for (const char* p = command; *p; p++)
-            escaped_length += (*p == '\\' || *p == '"') ? 2 : 1;
-        escaped = malloc(escaped_length + 1);
-        if (!escaped) {
-            free(command);
-            return false;
-        }
-        {
-            char* out = escaped;
-            for (const char* p = command; *p; p++) {
-                if (*p == '\\' || *p == '"')
-                    *out++ = '\\';
-                *out++ = *p;
-            }
-            *out = 0;
-        }
-        free(command);
-        script = malloc(strlen(escaped) + 64);
-        if (!script) {
-            free(escaped);
-            return false;
-        }
-        snprintf(script, strlen(escaped) + 64, "do shell script \"%s\" with administrator privileges", escaped);
-        osascript_args[0] = (char*)"/usr/bin/osascript";
-        osascript_args[1] = (char*)"-e";
-        osascript_args[2] = script;
-        osascript_args[3] = NULL;
-        installed = run_process("/usr/bin/osascript", osascript_args, NULL, NULL);
-        free(script);
-        free(escaped);
-    }
-    if (!installed)
-        return false;
-    {
-        const char* tools[] = {"/usr/local/bin/metal-shaderconverter", "/opt/homebrew/bin/metal-shaderconverter",
-                               "/opt/metal-shaderconverter/bin/metal-shaderconverter"};
-        for (size_t i = 0; i < sizeof(tools) / sizeof(tools[0]); i++)
-            if (access(tools[i], X_OK) == 0) {
-                char* const args[] = {(char*)tools[i], (char*)"--version", NULL};
-                return run_process(tools[i], args, NULL, NULL);
-            }
-    }
-    return false;
-}
-
-static bool overlay_gptk3_redist(const char* redist) {
-    char source[PATH_MAX], target[PATH_MAX];
-    char* framework_source = NULL;
-    char* framework_target = NULL;
-    bool ok = true;
-    gptk3_overlay_error[0] = 0;
-    for (size_t i = 0; i < sizeof(gptk3_route_dlls) / sizeof(gptk3_route_dlls[0]); i++) {
-        snprintf(source, sizeof(source), "%s/lib/wine/x86_64-windows/%s", redist, gptk3_route_dlls[i]);
-        snprintf(target, sizeof(target), "%s/%s", GPTK_PE, gptk3_route_dlls[i]);
-        if (!file_ready(source)) {
-            snprintf(gptk3_overlay_error, sizeof(gptk3_overlay_error), "GPTK 3 Windows payload missing: %s", source);
-            return false;
-        }
-        if (!mkdirs(GPTK_PE) || !copy_file_checked(source, target)) {
-            snprintf(gptk3_overlay_error, sizeof(gptk3_overlay_error), "could not copy GPTK 3 Windows payload: %s",
-                     target);
-            return false;
-        }
-    }
-    for (size_t i = 0; i < sizeof(gptk3_route_unix) / sizeof(gptk3_route_unix[0]); i++) {
-        snprintf(source, sizeof(source), "%s/lib/wine/x86_64-unix/%s", redist, gptk3_route_unix[i]);
-        snprintf(target, sizeof(target), "%s/lib/wine/x86_64-unix/%s", GPTK_ROOT, gptk3_route_unix[i]);
-        if (!file_ready(source)) {
-            snprintf(gptk3_overlay_error, sizeof(gptk3_overlay_error), "GPTK 3 Unix payload missing: %s", source);
-            return false;
-        }
-        if (!mkdirs(GPTK_ROOT "/lib/wine/x86_64-unix") || !copy_file_checked(source, target)) {
-            snprintf(gptk3_overlay_error, sizeof(gptk3_overlay_error), "could not copy GPTK 3 Unix payload: %s",
-                     target);
-            return false;
-        }
-    }
-    framework_source = path_join(redist, "lib/external/D3DMetal.framework");
-    framework_target = strdup(GPTK_FRAMEWORK);
-    if (ok && framework_source && framework_target) {
-        ok = framework_ready(framework_source) && replace_framework(framework_source, framework_target);
-        if (!ok)
-            snprintf(gptk3_overlay_error, sizeof(gptk3_overlay_error), "could not replace GPTK 3 framework: %s",
-                     framework_target);
-    } else
-        ok = false;
-    {
-        char* source_file = path_join(redist, "lib/external/libd3dshared.dylib");
-        char* target_file = path_join(GPTK_ROOT, "lib/external/libd3dshared.dylib");
-        if (ok && source_file && target_file) {
-            if (!file_ready(source_file) || !mkdirs(GPTK_ROOT "/lib/external") ||
-                !copy_file_checked(source_file, target_file)) {
-                snprintf(gptk3_overlay_error, sizeof(gptk3_overlay_error), "could not copy GPTK 3 external payload: %s",
-                         target_file);
-                ok = false;
-            }
-        } else if (ok) {
-            snprintf(gptk3_overlay_error, sizeof(gptk3_overlay_error),
-                     "GPTK 3 external payload paths could not be built");
-            ok = false;
-        }
-        free(source_file);
-        free(target_file);
-    }
-    free(framework_source);
-    free(framework_target);
-    return ok;
-}
-
-static bool stage_gptk3_route_into_prefix(const char* home) {
-    char* prefix = gptk_prefix(home);
-    char* system32 = prefix ? path_join(prefix, "drive_c/windows/system32") : NULL;
-    bool ok = prefix && system32 && mkdirs(system32);
-    for (size_t i = 0; ok && i < sizeof(gptk_route_dlls) / sizeof(gptk_route_dlls[0]); i++) {
-        char source[PATH_MAX];
-        char* target;
-        snprintf(source, sizeof(source), "%s/%s", GPTK_PE, gptk_route_dlls[i]);
-        target = path_join(system32, gptk_route_dlls[i]);
-        ok = file_ready(source) && target && copy_file_checked(source, target);
-        free(target);
-    }
-    free(prefix);
-    free(system32);
-    return ok;
-}
-
-static char* repair_gptk3_overlay(const char* home) {
-    char* dmg = gptk3_download_path();
-    char* outer = NULL;
-    char* inner = NULL;
-    char* error = NULL;
-    char* pkg;
-    char* inner_dmg;
-    char* redist;
-    if (!dmg)
-        return strdup("Download Game Porting Toolkit 3.0 into ~/Downloads, then run Repair again");
-    outer = attach_dmg(dmg);
-    if (!outer) {
-        error = strdup("Could not mount the GPTK 3.0 DMG");
-        goto done;
-    }
-    pkg = path_join(outer, GPTK3_MSC_PKG_NAME);
-    inner_dmg = path_join(outer, GPTK3_INNER_DMG_NAME);
-    if (!pkg || !inner_dmg || access(pkg, R_OK) != 0) {
-        error = strdup("Metal Shader Converter 3.0.pkg was not found in the GPTK 3.0 DMG");
-        free(pkg);
-        free(inner_dmg);
-        goto detach_outer;
-    }
-    if (!install_msc_pkg(pkg)) {
-        error = strdup("Metal Shader Converter installation failed");
-        free(pkg);
-        free(inner_dmg);
-        goto detach_outer;
-    }
-    inner = attach_dmg(inner_dmg);
-    free(pkg);
-    free(inner_dmg);
-    if (!inner) {
-        error = strdup("Could not mount the GPTK 3.0 evaluation environment DMG");
-        goto detach_outer;
-    }
-    redist = path_join(inner, "redist");
-    if (!redist || access(redist, R_OK) != 0 || !overlay_gptk3_redist(redist))
-        error = strdup(gptk3_overlay_error[0] ? gptk3_overlay_error : "GPTK 3.0 redist overlay is incomplete");
-    free(redist);
-    detach_dmg(inner);
-detach_outer:
-    detach_dmg(outer);
-done:
-    free(dmg);
-    free(outer);
-    free(inner);
-    if (!error && (!homebrew_gptk_ready() || !stage_gptk3_route_into_prefix(home)))
-        error = strdup("GPTK 3.0 was overlaid, but the GPTK prefix could not be reseeded");
-    if (!error) {
-        char* marker = path_join(home, ".gptk3-installed");
-        FILE* file = marker ? fopen(marker, "wb") : NULL;
-        if (!file)
-            error = strdup("Could not write the GPTK 3.0 installation marker");
-        else {
-            fputs(GPTK3_DMG_NAME "\n", file);
-            fclose(file);
-        }
-        free(marker);
-    }
-    return error;
-}
-
-static bool homebrew_gptk_ready(void) {
-    char path[PATH_MAX];
-    if (access(GPTK_WINE, X_OK) != 0 || access(GPTK_FRAMEWORK, R_OK) != 0)
-        return false;
-    for (size_t i = 0; i < sizeof(gptk_route_dlls) / sizeof(gptk_route_dlls[0]); i++) {
-        snprintf(path, sizeof(path), "%s/%s", GPTK_PE, gptk_route_dlls[i]);
-        if (!file_ready(path))
-            return false;
-    }
-    return true;
-}
-
-static bool rosetta_ready(void) {
-    return access("/Library/Apple/System/Library/LaunchDaemons/com.apple.oahd.plist", F_OK) == 0 ||
-           access("/usr/libexec/rosetta/oahd", X_OK) == 0;
-}
-
-static char* gptk_prefix(const char* home) {
-    return path_join(home, "prefix-gptk");
-}
-
-static bool gptk_prefix_route_ready(const char* home) {
-    char* prefix = gptk_prefix(home);
-    char* system32 = prefix ? path_join(prefix, "drive_c/windows/system32") : NULL;
-    char* marker = prefix ? path_join(prefix, ".gptk-ready") : NULL;
-    char* steam = prefix ? path_join(prefix, "drive_c/Program Files (x86)/Steam/Steam.exe") : NULL;
-    char* dosdevices = prefix ? path_join(prefix, "dosdevices") : NULL;
-    char path[PATH_MAX];
-    bool ok = marker && system32 && steam && dosdevices && access(marker, F_OK) == 0 && access(steam, F_OK) == 0 &&
-              access(dosdevices, F_OK) == 0;
-    for (size_t i = 0; ok && i < sizeof(gptk_route_dlls) / sizeof(gptk_route_dlls[0]); i++) {
-        snprintf(path, sizeof(path), "%s/%s", system32, gptk_route_dlls[i]);
-        ok = file_ready(path);
-    }
-    free(prefix);
-    free(system32);
-    free(marker);
-    free(steam);
-    free(dosdevices);
-    return ok;
-}
-
-static bool gptk_vcpp_ready(const char* home) {
-    char* prefix = gptk_prefix(home);
-    char* system32 = prefix ? path_join(prefix, "drive_c/windows/system32") : NULL;
-    char* syswow64 = prefix ? path_join(prefix, "drive_c/windows/syswow64") : NULL;
-    const char* required64[] = {"vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll"};
-    const char* required32[] = {"vcruntime140.dll", "msvcp140.dll"};
-    bool ok = prefix && system32 && syswow64;
-    for (size_t i = 0; ok && i < sizeof(required64) / sizeof(required64[0]); i++) {
-        char* p = path_join(system32, required64[i]);
-        ok = file_ready(p);
-        free(p);
-    }
-    for (size_t i = 0; ok && i < sizeof(required32) / sizeof(required32[0]); i++) {
-        char* p = path_join(syswow64, required32[i]);
-        ok = file_ready(p);
-        free(p);
-    }
-    free(prefix);
-    free(system32);
-    free(syswow64);
-    return ok;
-}
-
-static __attribute__((unused)) bool install_homebrew_gptk(void) {
-    const char* brew = access("/opt/homebrew/bin/brew", X_OK) == 0 ? "/opt/homebrew/bin/brew" : "/usr/local/bin/brew";
-    char* tap[] = {NULL, (char*)"tap", (char*)"gcenx/wine", NULL};
-    char* trust[] = {NULL, (char*)"trust", (char*)"--cask", (char*)"gcenx/wine/game-porting-toolkit", NULL};
-    char* install[] = {NULL, (char*)"install", (char*)"--cask", (char*)"gcenx/wine/game-porting-toolkit", NULL};
-    if (access(brew, X_OK) != 0)
-        return false;
-    tap[0] = (char*)brew;
-    trust[0] = (char*)brew;
-    install[0] = (char*)brew;
-    return run_process(brew, tap, NULL, NULL) && run_process(brew, trust, NULL, NULL) &&
-           run_process(brew, install, NULL, NULL) && homebrew_gptk_ready();
-}
-
-static __attribute__((unused)) bool install_rosetta(void) {
-    char* const argv[] = {(char*)"softwareupdate", (char*)"--install-rosetta", (char*)"--agree-to-license", NULL};
-    return run_process("/usr/sbin/softwareupdate", argv, NULL, NULL) && rosetta_ready();
-}
-
-static __attribute__((unused)) bool seed_gptk_prefix(const char* home) {
-    char* prefix = gptk_prefix(home);
-    char* system32 = prefix ? path_join(prefix, "drive_c/windows/system32") : NULL;
-    char* syswow64 = prefix ? path_join(prefix, "drive_c/windows/syswow64") : NULL;
-    char* steam_source = path_join(home, "prefix-steam/drive_c/Program Files (x86)/Steam");
-    char* steam_target = prefix ? path_join(prefix, "drive_c/Program Files (x86)/Steam") : NULL;
-    char* users_source = path_join(home, "prefix-steam/drive_c/users");
-    char* users_target = prefix ? path_join(prefix, "drive_c/users") : NULL;
-    char* dyld = path_join(GPTK_ROOT, "lib");
-    char dyld_value[PATH_MAX * 3];
-    bool ok = prefix && system32 && syswow64 && mkdirs(system32) && mkdirs(syswow64);
-    snprintf(dyld_value, sizeof(dyld_value), "%s:%s/lib/wine/x86_64-unix:%s/lib/external", GPTK_ROOT, GPTK_ROOT,
-             GPTK_ROOT);
-    if (ok) {
-        char* const wineboot[] = {(char*)GPTK_WINE, (char*)"wineboot", (char*)"--init", NULL};
-        ok = run_process(GPTK_WINE, wineboot, prefix, dyld_value);
-    }
-    for (size_t i = 0; ok && i < sizeof(gptk_route_dlls) / sizeof(gptk_route_dlls[0]); i++) {
-        char source[PATH_MAX], target[PATH_MAX];
-        snprintf(source, sizeof(source), "%s/%s", GPTK_PE, gptk_route_dlls[i]);
-        snprintf(target, sizeof(target), "%s/%s", system32, gptk_route_dlls[i]);
-        ok = file_ready(source) && copy_file_checked(source, target);
-    }
-    if (ok && !gptk_vcpp_ready(home)) {
-        char x64_source[PATH_MAX], x86_source[PATH_MAX];
-        snprintf(x64_source, sizeof(x64_source), "%s/runtime/wine/lib/wine/x86_64-windows", home);
-        snprintf(x86_source, sizeof(x86_source), "%s/runtime/wine/lib/wine/i386-windows", home);
-        for (size_t i = 0; ok && i < sizeof(gptk_vc_dlls) / sizeof(gptk_vc_dlls[0]); i++) {
-            char source[PATH_MAX], target[PATH_MAX];
-            snprintf(source, sizeof(source), "%s/%s", x64_source, gptk_vc_dlls[i]);
-            snprintf(target, sizeof(target), "%s/%s", system32, gptk_vc_dlls[i]);
-            if (file_ready(source))
-                ok = copy_file_checked(source, target);
-        }
-        for (size_t i = 0; ok && i < sizeof(gptk_vc_dlls) / sizeof(gptk_vc_dlls[0]); i++) {
-            char source[PATH_MAX], target[PATH_MAX];
-            snprintf(source, sizeof(source), "%s/%s", x86_source, gptk_vc_dlls[i]);
-            snprintf(target, sizeof(target), "%s/%s", syswow64, gptk_vc_dlls[i]);
-            if (file_ready(source))
-                ok = copy_file_checked(source, target);
-        }
-    }
-    if (ok && steam_source && access(steam_source, F_OK) == 0)
-        ok = run_dittoo(steam_source, steam_target);
-    if (ok && users_source && access(users_source, F_OK) == 0)
-        ok = run_dittoo(users_source, users_target);
-    if (ok) {
-        char* dosdevices = path_join(prefix, "dosdevices");
-        char* c_link = dosdevices ? path_join(dosdevices, "c:") : NULL;
-        mkdirs(dosdevices);
-        if (c_link && access(c_link, F_OK) != 0)
-            (void)symlink("../drive_c", c_link);
-        free(dosdevices);
-        free(c_link);
-        char* marker = path_join(prefix, ".gptk-ready");
-        if (marker) {
-            FILE* f = fopen(marker, "wb");
-            if (f) {
-                fputs("ready\n", f);
-                fclose(f);
-            } else
-                ok = false;
-        }
-        free(marker);
-    }
-    free(prefix);
-    free(system32);
-    free(syswow64);
-    free(steam_source);
-    free(steam_target);
-    free(users_source);
-    free(users_target);
-    free(dyld);
-    return ok && gptk_prefix_route_ready(home);
-}
 static char* read_file(const char* path) {
     FILE* f = fopen(path, "rb");
     long n;
@@ -1175,13 +596,6 @@ done:
     return ok;
 }
 
-static bool gptk3_installed(const char* home) {
-    char* marker = path_join(home, ".gptk3-installed");
-    bool ready = marker && access(marker, F_OK) == 0;
-    free(marker);
-    return ready;
-}
-
 static bool d3dmetal_runtime_ready(const char* home) {
     char framework_relative[PATH_MAX];
     char* framework;
@@ -1317,8 +731,6 @@ done:
 }
 
 char* ms_d3dmetal_json(const char* home, const char* action, const unsigned char* body, size_t len, int* status) {
-    if (!strcmp(action, "repair-gptk3"))
-        return bad("GPTK 3 overlay staging is retired; MetalSharp uses its bundled GPTK 4 D3DMetal payload");
     ms_json* j = parse(body, len);
     char id[129] = {0}, *s, *game;
     unsigned long long appid = 0;
@@ -1424,29 +836,18 @@ char* ms_d3dmetal_json(const char* home, const char* action, const unsigned char
         ms_json_free(j);
         goto respond_state;
     }
-    if (!strcmp(action, "install-homebrew-gptk") || !strcmp(action, "repair-gptk-payload")) {
+    if (!strcmp(action, "repair-gptk-payload")) {
         if (!d3dmetal_runtime_ready(home)) {
             ms_json_free(j);
             return bad("The bundled D3DMetal payload is incomplete; repair the MetalSharp runtime installation");
         }
         snprintf(st->step[0], 20, "installed");
-    } else if (!strcmp(action, "install-rosetta") || !strcmp(action, "install-x64-redist") ||
-               !strcmp(action, "seed-prefix")) {
+    } else if (!strcmp(action, "seed-prefix")) {
         if (!d3dmetal_runtime_ready(home) || !stage_d3dmetal_game_local(home, st)) {
             ms_json_free(j);
             return bad("Could not stage the bundled D3DMetal DLLs beside the game executable");
         }
         snprintf(st->step[1], 20, "seeded");
-    } else if (!strcmp(action, "repair-gptk3")) {
-        char* repair_error = repair_gptk3_overlay(home);
-        if (repair_error) {
-            ms_json_free(j);
-            o = bad(repair_error);
-            free(repair_error);
-            return o;
-        }
-        snprintf(st->step[5], 20, "installed");
-        snprintf(st->step[2], 20, "updated");
     } else if (!strcmp(action, "play")) {
         /* Refresh game-local payloads on every launch, so runtime updates take
          * effect without leaving a stale GPTK/Homebrew dependency behind. */
@@ -1512,16 +913,6 @@ respond_state:
     state_json(&w, st);
     ms_json_writer_key(&w, "actions");
     actions_json(&w, st);
-    ms_json_writer_key(&w, "gptk3_installed");
-    ms_json_writer_bool(&w, gptk3_installed(home));
-    ms_json_writer_key(&w, "gptk3_dmg_found");
-    {
-        const char* user_home = getenv("HOME");
-        char* downloads = user_home ? path_join(user_home, "Downloads/Game_Porting_Toolkit_3.0.dmg") : NULL;
-        struct stat dmg;
-        ms_json_writer_bool(&w, downloads && stat(downloads, &dmg) == 0 && dmg.st_size >= 80 * 1024 * 1024);
-        free(downloads);
-    }
     ms_json_writer_object_end(&w);
     o = ms_json_writer_take(&w);
     return o;

@@ -3,13 +3,11 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <sys/types.h>
-char* ms_process_launch_json(const char*, const char*, size_t, int*);
 char* ms_process_launch_auto_json(const char*, const char*, size_t, int*);
 char* ms_process_running_json(const char*);
 char* ms_process_kill_json(const char*, const char*, size_t, int*);
 char* ms_process_force_quit_json(const char*, int*);
 char* ms_process_force_kill_json(const char*, int*);
-char* ms_process_prepare_json(const char*, const char*, size_t, int*);
 void ms_process_register_game(unsigned, pid_t);
 /* a Windows program other than Steam's own runs in the Steam prefix */
 bool ms_process_wine_program_running(const char* home);
@@ -24,10 +22,6 @@ void ms_process_set_launch_log(unsigned appid, const char* home, const char* pat
 /* Game Settings' low priority: lowers the Wine process running `executable` (a file name) to nice 10
  * once it is seen, whoever started it, for the next ten minutes. */
 void ms_process_watch_game_priority(const char* home, const char* executable);
-unsigned long ms_process_background_task_generation(void);
-bool ms_process_background_task_cancelled(unsigned long);
-bool ms_process_background_task_begin(unsigned long);
-void ms_process_background_task_end(void);
 bool ms_process_background_shutdown_requested(void);
 void ms_process_cancel_background_tasks(void);
 void ms_process_request_background_shutdown(void);

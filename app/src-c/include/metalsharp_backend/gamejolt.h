@@ -9,7 +9,6 @@ char* ms_gamejolt_set_name_json(const char* home, const unsigned char* body, siz
 /* Game Settings > Runtime > Choose EXE: `{id, executablePath}` makes a Windows program in the game's folder the one
  * the game starts (gamejolt/executables.json), in place of the one found for it. */
 char* ms_gamejolt_save_executable_json(const char* home, const unsigned char* body, size_t length);
-char* ms_gamejolt_pid_status_json(const unsigned char* body, size_t length);
 char* ms_gamejolt_set_engine_json(const char* home, const unsigned char* body, size_t length);
 char* ms_gamejolt_uninstall_json(const char* home, const unsigned char* body, size_t length);
 char* ms_gamejolt_set_storage_json(const char* home, const unsigned char* body, size_t length);

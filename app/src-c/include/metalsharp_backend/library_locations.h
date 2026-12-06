@@ -58,8 +58,6 @@ size_t ms_library_volumes(ms_library_volume* volumes, size_t max);
 /* The eligible external volume with the most free space (malloc'd), or NULL. */
 char* ms_library_best_external_volume(void);
 
-/* "MetalSharp GOG Games" for "gog"; NULL for an unknown launcher. */
-const char* ms_library_folder_name(const char* launcher);
 /* Whether path (resolved) is <user home>/Games or a launcher folder: never something to delete. */
 bool ms_library_is_managed_root(const char* path);
 

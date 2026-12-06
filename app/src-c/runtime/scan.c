@@ -15,7 +15,6 @@
 
 typedef struct {
     char* path;
-    unsigned depth;
     bool preferred;
 } exe_candidate;
 

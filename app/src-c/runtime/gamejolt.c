@@ -1701,34 +1701,3 @@ char* ms_gamejolt_launch_json(const char* home, const unsigned char* body, size_
     ms_json_free(request);
     return ms_json_writer_take(&writer);
 }
-
-char* ms_gamejolt_pid_status_json(const unsigned char* body, size_t length) {
-    char error[96];
-    ms_json* request =
-        ms_json_parse((const char*)(body ? body : (const unsigned char*)"{}"), body ? length : 2, error, sizeof(error));
-    long long pid_value = 0;
-    bool running = false;
-    ms_json_writer writer;
-    if (!request || !ms_json_as_i64(ms_json_object_get(request, "pid"), &pid_value) || pid_value <= 0 ||
-        pid_value > INT_MAX) {
-        ms_json_free(request);
-        return error_json("a valid process id is required");
-    }
-    {
-        pid_t pid = (pid_t)pid_value;
-        pid_t child_state = waitpid(pid, NULL, WNOHANG);
-        bool group_running = kill(-pid, 0) == 0 || errno == EPERM;
-        bool leader_running =
-            child_state == 0 || (child_state < 0 && errno == ECHILD && (kill(pid, 0) == 0 || errno == EPERM));
-        running = group_running || leader_running;
-    }
-    ms_json_free(request);
-    ms_json_writer_init(&writer);
-    ms_json_writer_object_begin(&writer);
-    ms_json_writer_key(&writer, "ok");
-    ms_json_writer_bool(&writer, true);
-    ms_json_writer_key(&writer, "running");
-    ms_json_writer_bool(&writer, running);
-    ms_json_writer_object_end(&writer);
-    return ms_json_writer_take(&writer);
-}

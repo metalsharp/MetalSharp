@@ -17,8 +17,4 @@ test('advertises Rosetta AVX to Steam and direct Wine game launches', () => {
     routes,
     /static void set_route_paths\(const char\* home, const char\* pipeline\)\s*\{[^}]*set_rosetta_avx_env\(\);/s,
   );
-  assert.match(
-    routes,
-    /static void set_pipeline_runtime_env\(const char\* home, const char\* pipeline\)\s*\{[^}]*set_rosetta_avx_env\(\);/s,
-  );
 });

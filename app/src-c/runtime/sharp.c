@@ -1904,8 +1904,7 @@ char* ms_sharp_action_json(const char* home, const unsigned char* body, size_t l
     bool needs_id = !strcmp(action, "uninstall") || !strcmp(action, "rename") || !strcmp(action, "set-cover") ||
                     !strcmp(action, "set-cover-position") || !strcmp(action, "set-launch-args") ||
                     !strcmp(action, "set-engine") || !strcmp(action, "launch") || !strcmp(action, "doctor") ||
-                    !strcmp(action, "relaunch") || !strcmp(action, "set-preferences") ||
-                    !strcmp(action, "save-executable");
+                    !strcmp(action, "set-preferences") || !strcmp(action, "save-executable");
     if (!j || ms_json_type_of(j) != MS_JSON_OBJECT) {
         ms_json_free(j);
         return failure("invalid JSON body");
@@ -2260,7 +2259,7 @@ char* ms_sharp_action_json(const char* home, const unsigned char* body, size_t l
                 return failure(error);
             }
         }
-        if (!strcmp(action, "launch") || !strcmp(action, "relaunch")) {
+        if (!strcmp(action, "launch")) {
             const ms_json* app = NULL;
             char *exe_path = NULL, *work_dir = NULL, *bottle_id = NULL, *prefix = NULL, *engine = NULL;
             for (size_t i = 0; i < ms_json_array_length(a); i++) {
@@ -2454,19 +2453,12 @@ char* ms_sharp_action_json(const char* home, const unsigned char* body, size_t l
             ms_json_writer_bool(&w, true);
             ms_json_writer_key(&w, "pid");
             ms_json_writer_u64(&w, (unsigned long long)pid);
-            if (!strcmp(action, "relaunch")) {
-                ms_json_writer_key(&w, "installing");
-                ms_json_writer_bool(&w, true);
-                ms_json_writer_key(&w, "message");
-                ms_json_writer_string(&w, "Bottle installer relaunched");
-            } else {
-                ms_json_writer_key(&w, "gameType");
-                ms_json_writer_string(&w, "native");
-                ms_json_writer_key(&w, "installing_webview2");
-                ms_json_writer_bool(&w, installing_webview2);
-                ms_json_writer_key(&w, "pipeline");
-                ms_json_writer_string(&w, reported_pipeline);
-            }
+            ms_json_writer_key(&w, "gameType");
+            ms_json_writer_string(&w, "native");
+            ms_json_writer_key(&w, "installing_webview2");
+            ms_json_writer_bool(&w, installing_webview2);
+            ms_json_writer_key(&w, "pipeline");
+            ms_json_writer_string(&w, reported_pipeline);
             ms_json_writer_object_end(&w);
             o = ms_json_writer_take(&w);
             free(engine);

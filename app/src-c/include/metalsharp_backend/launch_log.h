@@ -10,18 +10,15 @@
  * and how the game ended closes it. */
 
 /* Creates the launch's log and writes its header; when the game's last launch was on another route, says how that one
- * ended, there and in the day's log. `path` receives the log's path. Called before the game is started. */
-bool ms_launch_log_begin(const char* home, unsigned appid, const char* route, const char* runtime, char* path,
-                         size_t path_size);
-
-/* As ms_launch_log_begin, for a launch that is not a Steam or store game's: `program` names it in the first line
- * ("Windows program", "Steam client", "Battle.net"), and the Wine settings are read from `prefix` (NULL for the Steam
- * prefix). `bottle`, when not NULL, is the bottle the program runs in, for Report a problem to find that bottle's
- * logs. */
-/* As ms_launch_log_begin, with the executable's name (no folder or .exe) at the end of the file's name (#834):
+ * ended, there and in the day's log. `path` receives the log's path. Called before the game is started. The
+ * executable's name (no folder or .exe) ends the file's name (#834):
  * logs/launches/<time>-<appid>-<route>-<name>.log. */
 bool ms_launch_log_begin_named(const char* home, unsigned appid, const char* executable, const char* route,
                                const char* runtime, char* path, size_t path_size);
+/* For a launch that is not a Steam or store game's: `program` names it in the first line ("Windows program",
+ * "Steam client", "Battle.net"; NULL for a game), and the Wine settings are read from `prefix` (NULL for the Steam
+ * prefix). `bottle`, when not NULL, is the bottle the program runs in, for Report a problem to find that bottle's
+ * logs. */
 bool ms_launch_log_begin_program(const char* home, unsigned appid, const char* program, const char* route,
                                  const char* runtime, const char* prefix, const char* bottle, char* path,
                                  size_t path_size);

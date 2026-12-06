@@ -1679,15 +1679,6 @@ char* ms_migration_progress_json(const char* home) {
     free(p);
     return out;
 }
-char* ms_migration_report_json(const char* home) {
-    char *p = path_join(home, "logs/migration-report-latest.json"), *out;
-    if (!p)
-        return NULL;
-    out = raw_or(p, "{\"schema_version\":1,\"status\":\"idle\",\"version\":\"1.10.0\",\"entries\":[],\"summary\":\"No "
-                    "migration has run yet.\"}");
-    free(p);
-    return out;
-}
 
 char* ms_migration_check_json(const char* home) {
     char *setup_path = path_join(home, "setup.json"), *marker_path = path_join(home, ".post-update-migration"),

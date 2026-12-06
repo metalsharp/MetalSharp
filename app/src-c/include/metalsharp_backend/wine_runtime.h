@@ -34,10 +34,6 @@ const char* ms_wine_route_pipeline(const char* pipeline);
 /* GRAPHICS_BACKEND for a canonical pipeline on MetalSharp Wine: dxmt, dxvk, vkd3d or wine. */
 const char* ms_wine_fex_graphics_backend(const char* pipeline);
 
-/* Whether a process's executable is the Wine MetalSharp runs: the x86_64 runtime's
- * (runtime/wine/bin/wine, lib/wine/x86_64-unix/wine) or MetalSharp-Wine.app's
- * (Contents/MacOS/wine, Contents/lib/wine/aarch64-unix/wine). */
-bool ms_wine_is_runtime_wine_path(const char* home, const char* path);
 /* Whether a path the kernel reports for a process (its executable from proc_pidpath, its working directory) is root or
  * under it. Such paths are resolved, and the data folder can be a link to a folder on another drive
  * (~/.metalsharp -> /Volumes/<Drive>/MetalSharp), so root is compared resolved, or as written when it does not
@@ -116,7 +112,6 @@ bool ms_wine_fex_prefix_ready(const char* prefix);
  * MetalSharp-Wine-x86_64.app installed it (DXMT 0.80 from the bundles before). */
 bool ms_wine_dxmt_lane_is_mullion(const char* home);
 bool ms_wine_graphics_conf_path(const char* home, char* out, size_t out_size);
-const char* ms_wine_graphics_conf_env(void);
 
 /* The fex build's VKD3D-Proton and DXVK lanes read the same MetalFX lines from their own files:
  * runtime/wine/etc/vkd3d.conf (VKD3D_CONFIG_FILE, VKD3D-Proton's Direct3D 12) and runtime/wine/etc/dxvk.conf
@@ -178,14 +173,6 @@ bool ms_wine_routes_lane(const char* pipeline);
  * take their lane from launch.env, launcher clients keep theirs, and a game is tracked by its process group, which
  * outlives the store tool (gogdl) that started it. */
 bool ms_wine_metalsharp_launch_model(void);
-/* The Linux engine: MetalSharp Wine's second Wine, built for x86-64 Linux, which voile-lkd runs in native macOS
- * processes, for games whose anti-cheat supports Linux. The FEX build carries it (Contents/lib/linuxhost, wine
- * -linuxhost): Contents/MacOS/wine-linuxhost stands where a Wine would on a command line (WINEPREFIX names its own
- * prefix). A runtime installed on its own (<home>/linux-engine/runtime, bin/metalsharp-linux-engine) is used while the
- * installed MetalSharp Wine has none. Its lane (linux_engine) is the FEX build's, offered while that program is
- * executable. */
-bool ms_linux_engine_path(const char* home, char* out, size_t out_size);
-bool ms_linux_engine_available(const char* home);
 /* LinuxHost, the runtime toggle's third place: on the FEX runtime, every launch goes to MetalSharp Wine's Linux engine
  * (wine-linuxhost), through the facade, which reads <home>/config/linuxhost. Available when the installed MetalSharp
  * Wine carries the engine; on only while FEX is the active runtime. POST /runtime/linuxhost {"on": bool}. */
@@ -196,7 +183,6 @@ bool ms_wine_linuxhost_handoff_available(const char* home);
 bool ms_wine_linuxhost_on(const char* home);
 bool ms_wine_set_linuxhost(const char* home, bool on, char* error, size_t error_size);
 char* ms_wine_linuxhost_json(const char* home, const char* body, size_t body_length);
-void ms_wine_reload_active_runtime(void);
 /* The backend (main) follows config/active-runtime; other programs (the tests) keep the build's runtime */
 void ms_wine_use_active_runtime_setting(void);
 bool ms_wine_runtime_installed(const char* home, const char* variant);

@@ -15,9 +15,6 @@ typedef struct {
     const char* value; /* REG_SZ */
 } ms_game_registry_value;
 
-/* appid's values (count in *count), or NULL when it needs none. */
-const ms_game_registry_value* ms_game_registry_values(unsigned appid, size_t* count);
-
 /* Before a launch of appid: writes its values into prefix with home's runtime Wine (home/runtime/wine/bin/wine), once
  * per prefix and revision of them. Returns whether the prefix has them (true for a game that needs none). */
 bool ms_game_registry_apply(const char* home, const char* prefix, unsigned appid);

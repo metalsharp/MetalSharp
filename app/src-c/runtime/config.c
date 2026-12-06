@@ -129,46 +129,6 @@ static bool json_boolish(const ms_json* value, bool* out) {
     return false;
 }
 
-static bool file_exists(const char* path) {
-    return path != NULL && access(path, F_OK) == 0;
-}
-
-static bool native_available(const char* metalsharp_home) {
-    const char* home = getenv("HOME");
-    char* candidate;
-    const char* fixed[] = {
-        "/Applications/MetalSharp.app/Contents/Resources/metalsharp",
-        "/usr/local/bin/metalsharp",
-        "/opt/homebrew/bin/metalsharp",
-    };
-    size_t i;
-    for (i = 0; i < sizeof(fixed) / sizeof(fixed[0]); ++i) {
-        if (file_exists(fixed[i]))
-            return true;
-    }
-    candidate = join_path(metalsharp_home, "metalsharp");
-    if (candidate != NULL) {
-        bool found = file_exists(candidate);
-        free(candidate);
-        if (found)
-            return true;
-    }
-    if (home != NULL) {
-        candidate = join_path(home, "metalsharp/build/metalsharp");
-        if (candidate != NULL) {
-            bool found = file_exists(candidate);
-            free(candidate);
-            if (found)
-                return true;
-        }
-    }
-    return false;
-}
-
-static bool mono_available(void) {
-    return file_exists("/opt/homebrew/bin/mono") || file_exists("/usr/local/bin/mono");
-}
-
 static char* controller_input(const ms_json* config) {
     const ms_json* value = ms_json_object_get(config, "controllerInput");
     char* string = NULL;
@@ -373,10 +333,6 @@ char* ms_config_get_json(const char* metalsharp_home) {
     ms_json_writer_object_begin(&writer);
     ms_json_writer_key(&writer, "ok");
     ms_json_writer_bool(&writer, true);
-    ms_json_writer_key(&writer, "native_available");
-    ms_json_writer_bool(&writer, native_available(metalsharp_home));
-    ms_json_writer_key(&writer, "mono_available");
-    ms_json_writer_bool(&writer, mono_available());
     ms_json_writer_key(&writer, "graphicsRuntimeLogs");
     ms_json_writer_bool(&writer, logs);
     ms_json_writer_key(&writer, "graphics_runtime_logs");

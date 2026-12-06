@@ -79,8 +79,6 @@ migration_check=$(curl --silent --fail --unix-socket "$sock" "http://localhost/u
 printf '%s' "$migration_check" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v == {"ok": True, "needed": False, "reason": "fresh_install"}'
 migration_progress=$(curl --silent --fail --unix-socket "$sock" "http://localhost/update/migrate/progress")
 printf '%s' "$migration_progress" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["status"] == "idle" and v["total"] == 0'
-migration_report=$(curl --silent --fail --unix-socket "$sock" "http://localhost/update/migrate/report")
-printf '%s' "$migration_report" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["status"] == "idle" and v["entries"] == []'
 dmg=$(curl --silent --fail --unix-socket "$sock" "http://localhost/update/dmg-path")
 printf '%s' "$dmg" | python3 -c 'import json, sys; assert json.load(sys.stdin)["ok"] is False'
 cleanup_updates=$(curl --silent --fail --request POST --unix-socket "$sock" "http://localhost/update/cleanup")
@@ -113,10 +111,6 @@ assert v["runtimeMigrationRequired"] is True
 '
 install_progress=$(curl --silent --fail --unix-socket "$sock" "http://localhost/setup/install-progress")
 printf '%s' "$install_progress" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["status"] == "idle" and v["step"] == 0 and v["total"] == 0'
-installing=$(curl --silent --fail --unix-socket "$sock" "http://localhost/setup/installing")
-printf '%s' "$installing" | python3 -c 'import json, sys; assert json.load(sys.stdin) == {"installing": False}'
-mtsp=$(curl --silent --request POST --header 'Content-Type: application/json' --data '{"appid":1234,"pipeline":"vkd3d"}' --unix-socket "$sock" "http://localhost/mtsp/prepare")
-printf '%s' "$mtsp" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] is False and v["appid"] == 1234'
 bottles=$(curl --silent --fail --unix-socket "$sock" "http://localhost/bottles")
 printf '%s' "$bottles" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and isinstance(v["bottles"], list)'
 mkdir -p "$home/smoke-input"
@@ -163,8 +157,6 @@ printf 'smoke' > "$home/GameJolt/Smoke Windows Game/bin/game.exe"
 printf 'cover' > "$home/GameJolt/Smoke Windows Game/cover.png"
 gamejolt=$(curl --silent --fail --unix-socket "$sock" "http://localhost/gamejolt")
 printf '%s' "$gamejolt" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and len(v["games"]) == 2 and any(g["native"] for g in v["games"]) and any(g["cover_path"] for g in v["games"])'
-gog_import=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"productId":"smoke-gog","title":"Smoke GOG"}' --unix-socket "$sock" "http://localhost/sharp-library/gog/import")
-printf '%s' "$gog_import" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["game"]["productId"] == "smoke-gog"'
 mkdir -p "$home/tools" "$home/gog-play/Game" "$home/gog"
 printf '{}' > "$home/gog-play/Game/goggame-424242.info"
 cat > "$home/tools/gogdl" <<'EOF'
@@ -369,45 +361,12 @@ d3d_save=$(curl --silent --fail --request POST --header 'Content-Type: applicati
 printf '%s' "$d3d_save" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["state"]["name"] == "Smoke D3DMetal"'
 d3d_status=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"appid":1234}' --unix-socket "$sock" "http://localhost/d3dmetal/bottles/steam_1234/status")
 printf '%s' "$d3d_status" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["state"]["appid"] == 1234'
-game_route=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"appid":4321}' --unix-socket "$sock" "http://localhost/game/resolve-routing")
-printf '%s' "$game_route" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["pipeline"] == "vkd3d" and v["graphics_backend"] == "vkd3d-proton"'
-mkdir -p "$home/games/4321/Smoke.app"
-printf 'smoke' > "$home/games/4321/game.exe"
-dual_info=$(curl --silent --fail --unix-socket "$sock" "http://localhost/game/dual-info?appid=4321")
-printf '%s' "$dual_info" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["has_native_build"] and v["wine_dir"]'
 mkdir -p "$home/games/777" "$home/assets/goldberg/x64"
 printf 'goldberg-dll' > "$home/assets/goldberg/x64/steam_api64.dll"
 goldberg_toggle=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"appid":777}' --unix-socket "$sock" "http://localhost/goldberg/toggle")
 printf '%s' "$goldberg_toggle" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["goldberg_active"]'
 goldberg_status=$(curl --silent --fail --unix-socket "$sock" "http://localhost/goldberg/status?appid=777")
 printf '%s' "$goldberg_status" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["persisted_active"]'
-dependency_validation=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"ids":["unknown-smoke-dependency"]}' --unix-socket "$sock" "http://localhost/setup/install-deps")
-printf '%s' "$dependency_validation" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert not v["ok"] and v["results"][0]["error"] == "unknown dependency"'
-redist_sources=$(curl --silent --fail --unix-socket "$sock" "http://localhost/bottles/redist-sources")
-printf '%s' "$redist_sources" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and len(v["sources"]) == 11'
-compatibility_matrix=$(curl --silent --fail --unix-socket "$sock" "http://localhost/bottles/compatibility-matrix")
-printf '%s' "$compatibility_matrix" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and len(v["cases"]) == 8'
-compatibility_record=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"id":"minecraft-installer","installerOpens":"smoke","notes":"smoke evidence"}' --unix-socket "$sock" "http://localhost/bottles/record-compatibility")
-printf '%s' "$compatibility_record" | python3 -c 'import json, sys; v=json.load(sys.stdin); c=next(c for c in v["cases"] if c["id"] == "minecraft-installer"); assert v["ok"] and c["installer_opens"] == "smoke"'
-bottle_sync=$(curl --silent --fail --request POST --unix-socket "$sock" "http://localhost/bottles/sync-steam")
-printf '%s' "$bottle_sync" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["count"] == len(v["bottles"])'
-mkdir -p "$home/bottles/doctor" "$home/doctor-prefix" "$home/doctor-game"
-printf '{"id":"doctor","name":"Doctor","prefix_path":"%s/doctor-prefix","installed_components":[{"id":"x","state":"installed"}],"installed_app_detections":[{"name":"game"}],"game_install_path":"%s/doctor-game"}' "$home" "$home" > "$home/bottles/doctor/bottle.json"
-bottle_doctor=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"id":"doctor"}' --unix-socket "$sock" "http://localhost/bottles/doctor")
-printf '%s' "$bottle_doctor" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["report"]["ready"]'
-directx_verify=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"id":"doctor"}' --unix-socket "$sock" "http://localhost/bottles/verify-directx")
-printf '%s' "$directx_verify" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["missing_count"] > 0 and not v["complete"]'
-mkdir -p "$home/runtime/wine/bin"
-printf '#!/bin/sh\nexit 0\n' > "$home/runtime/wine/bin/metalsharp-wine"
-chmod +x "$home/runtime/wine/bin/metalsharp-wine"
-bottle_font=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"id":"doctor"}' --unix-socket "$sock" "http://localhost/bottles/apply-font-subs")
-printf '%s' "$bottle_font" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["pid"] > 0'
-bottle_prepare=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"id":"doctor"}' --unix-socket "$sock" "http://localhost/bottles/prepare")
-printf '%s' "$bottle_prepare" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and "report" in v'
-bottle_repair=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"id":"doctor","component":"wine-mono","dryRun":true}' --unix-socket "$sock" "http://localhost/bottles/repair-component")
-printf '%s' "$bottle_repair" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["repair"]["status"] == "available"'
-agility=$(curl --silent --fail --unix-socket "$sock" "http://localhost/setup/agility-versions")
-printf '%s' "$agility" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["default"] == "1.619.3" and len(v["retail"]) == 13 and len(v["preview"]) == 11'
 dependencies=$(curl --silent --fail --unix-socket "$sock" "http://localhost/setup/dependencies")
 printf '%s' "$dependencies" | python3 -c '
 import json, sys
@@ -454,14 +413,6 @@ printf '%s' "$crashes" | python3 -c 'import json, sys; assert json.load(sys.stdi
 
 scan=$(curl --silent --fail --unix-socket "$sock" "http://localhost/scan")
 printf '%s' "$scan" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] is True and isinstance(v["data"]["games"], list) and "steam" in v["data"]'
-pipelines=$(curl --silent --fail --unix-socket "$sock" "http://localhost/mtsp/pipelines?appid=620")
-printf '%s' "$pipelines" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] is True and v["appid"] == 620 and len(v["pipelines"]) == 6 and v["recommended"] == "vkd3d"'
-dxmt_pipelines=$(curl --silent --fail --unix-socket "$sock" "http://localhost/mtsp/pipelines?appid=440")
-printf '%s' "$dxmt_pipelines" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["recommended"] == "dxmt" and v["recommended_name"] == "DXMT"'
-shape=$(curl --silent --fail --unix-socket "$sock" "http://localhost/mtsp/launch-shape?appid=620")
-printf '%s' "$shape" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] is True and v["appid"] == 620 and v["pipeline"] == "vkd3d"'
-rules=$(curl --silent --fail --unix-socket "$sock" "http://localhost/mtsp/default-rules")
-printf '%s' "$rules" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] is True and isinstance(v["rules"], list)'
 
 steam_status=$(curl --silent --fail --unix-socket "$sock" "http://localhost/steam/status")
 printf '%s' "$steam_status" | python3 -c '
@@ -580,67 +531,6 @@ assert v["conf_factor"] == 1.5
 curl --silent --fail --request POST --header 'Content-Type: application/json' \
     --data '{"enabled":false}' \
     --unix-socket "$sock" "http://localhost/metalfx/toggle" >/dev/null
-
-handle_created=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"pid":4242,"object_type":"File","name":"\\\\Device\\\\test"}' --unix-socket "$sock" "http://localhost/kernel-translation/handle/create")
-handle_raw=$(printf '%s' "$handle_created" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["entry"]["object_type"] == "File"; print(v["handle_raw"])')
-handle_query=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data "{\"pid\":4242,\"handle\":$handle_raw}" --unix-socket "$sock" "http://localhost/kernel-translation/handle/query")
-printf '%s' "$handle_query" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["TypeName"] == "File"'
-handle_dup=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data "{\"pid\":4242,\"source_handle\":$handle_raw,\"access_mask\":2}" --unix-socket "$sock" "http://localhost/kernel-translation/handle/duplicate")
-printf '%s' "$handle_dup" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["entry"]["access_mask"] == 2'
-handle_seed=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"pid":99,"count":2}' --unix-socket "$sock" "http://localhost/kernel-translation/handle/seed-demo")
-printf '%s' "$handle_seed" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["created"] == 2 and v["totalHandles"] == 2'
-apc=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"thread_handle":256,"target_thread_id":300,"apc_routine":"0xDEAD"}' --unix-socket "$sock" "http://localhost/kernel-translation/apc/queue")
-printf '%s' "$apc" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["entry"]["status"] == "Pending"'
-apc_alert=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"thread_id":300}' --unix-socket "$sock" "http://localhost/kernel-translation/apc/test-alert")
-printf '%s' "$apc_alert" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["pendingCount"] == 1 and v["remainingInQueue"] == 0'
-apc_wait=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"thread_id":301}' --unix-socket "$sock" "http://localhost/kernel-translation/apc/wait-alertable")
-printf '%s' "$apc_wait" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["status"] == "STATUS_WAIT_0"'
-apc_context=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"thread_id":302,"pc":"0xDEADBEEF","sp":"0x12340000","x0":"0xAAAAAAAA","x1":"0xBBBBBBBB"}' --unix-socket "$sock" "http://localhost/kernel-translation/apc/set-thread-context")
-printf '%s' "$apc_context" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["newContext"]["pc"] == "0xDEADBEEF"'
-integrity=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"pid":123,"count":2}' --unix-socket "$sock" "http://localhost/kernel-translation/integrity/seed-demo")
-printf '%s' "$integrity" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["created"] == 16'
-drivers=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"name":"SmokeDriver"}' --unix-socket "$sock" "http://localhost/kernel-translation/driver/load")
-printf '%s' "$drivers" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["driver"]["status"] == "Loaded"; print(v["driver_id"])' >/tmp/metalsharp-smoke-driver-id.$$
-driver_id=$(cat /tmp/metalsharp-smoke-driver-id.$$); rm -f /tmp/metalsharp-smoke-driver-id.$$
-device=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data "{\"driver_id\":$driver_id,\"device_name\":\"SmokeDevice\"}" --unix-socket "$sock" "http://localhost/kernel-translation/driver/create-device")
-printf '%s' "$device" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["device"]["device_type"] == 34'
-ob_registration=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"operation":"open_process"}' --unix-socket "$sock" "http://localhost/kernel-translation/ob/register-callback")
-printf '%s' "$ob_registration" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["registration"]["active"] is True'
-ob_protected=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"pid":9001,"name":"SmokeGame"}' --unix-socket "$sock" "http://localhost/kernel-translation/ob/protect-process")
-printf '%s' "$ob_protected" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["protected"]["pid"] == 9001'
-ob_operation=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"source_pid":1,"target_pid":9001,"operation":"open_process"}' --unix-socket "$sock" "http://localhost/kernel-translation/ob/simulate-operation")
-printf '%s' "$ob_operation" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["operation_id"] > 0'
-es_registration=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"callback_type":"process_notify"}' --unix-socket "$sock" "http://localhost/kernel-translation/es/register-callback")
-printf '%s' "$es_registration" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["registration"]["active"] is True'
-es_event=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"parent_pid":1,"child_pid":2,"action":"created","image_name":"smoke.exe"}' --unix-socket "$sock" "http://localhost/kernel-translation/es/fire-process-event")
-printf '%s' "$es_event" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["event_id"] > 0'
-es_ipc=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"direction":"outbound","message_type":"process"}' --unix-socket "$sock" "http://localhost/kernel-translation/es/create-ipc-channel")
-printf '%s' "$es_ipc" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["channel"]["direction"] == "outbound"'
-es_channels=$(curl --silent --fail --request POST --unix-socket "$sock" "http://localhost/kernel-translation/es/ipc-channels")
-printf '%s' "$es_channels" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["count"] == 1'
-thread_snapshot=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"pid":123}' --unix-socket "$sock" "http://localhost/kernel-translation/thread/snapshot")
-printf '%s' "$thread_snapshot" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["thread_count"] == 1'
-thread_watcher=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"pid":123}' --unix-socket "$sock" "http://localhost/kernel-translation/thread/create-watcher")
-printf '%s' "$thread_watcher" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["watcher"]["active"] is True'
-integration_install=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{}' --unix-socket "$sock" "http://localhost/kernel-translation/integration/extension-install")
-printf '%s' "$integration_install" | python3 -c 'import json, sys; assert json.load(sys.stdin)["ok"] is True'
-integration_log=$(curl --silent --fail --request POST --header 'Content-Type: application/json' --data '{"pid":123,"nt_syscall":"NtOpenProcess"}' --unix-socket "$sock" "http://localhost/kernel-translation/integration/log-translation")
-printf '%s' "$integration_log" | python3 -c 'import json, sys; v=json.load(sys.stdin); assert v["ok"] and v["log"]["pid"] == 123'
-abi=$(curl --silent --fail --unix-socket "$sock" "http://localhost/runtime/host-abi")
-printf '%s' "$abi" | python3 -c '
-import json, os, sys
-v = json.load(sys.stdin)
-assert v["ok"] is True
-assert v["magic"] == "MSAB"
-assert v["version"] == {"major": 2, "minor": 0}
-assert v["steam_bridge"] == {"socket": os.environ["METALSHARP_HOME"] + "/run/steam-bridge.sock"}
-'
-bridge_status=$(curl --silent --fail --unix-socket "$sock" "http://localhost/steam/bridge-status")
-printf '%s' "$bridge_status" | python3 -c '
-import json, os, sys
-v = json.load(sys.stdin)
-assert v == {"ok": True, "running": False, "socket": os.environ["METALSHARP_HOME"] + "/run/steam-bridge.sock"}, v
-'
 
 status=$(curl --silent --output /dev/null --write-out '%{http_code}' --unix-socket "$sock" "http://localhost/not-a-route")
 [ "$status" = 404 ]

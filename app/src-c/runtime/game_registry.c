@@ -39,13 +39,6 @@ static size_t game_index(unsigned appid) {
     return (size_t)-1;
 }
 
-const ms_game_registry_value* ms_game_registry_values(unsigned appid, size_t* count) {
-    size_t i = game_index(appid);
-    if (count)
-        *count = i == (size_t)-1 ? 0 : games[i].count;
-    return i == (size_t)-1 ? NULL : games[i].values;
-}
-
 static bool marker_has(const char* marker, const char* revision) {
     char line[32] = {0};
     FILE* file = fopen(marker, "r");

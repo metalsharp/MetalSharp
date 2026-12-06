@@ -74,37 +74,6 @@ static unsigned long long process_monotonic_millis(void) {
     return (unsigned long long)now.tv_sec * 1000ULL + (unsigned long long)now.tv_nsec / 1000000ULL;
 }
 
-unsigned long ms_process_background_task_generation(void) {
-    unsigned long generation;
-    pthread_mutex_lock(&g_background_task_mutex);
-    generation = g_background_task_generation;
-    pthread_mutex_unlock(&g_background_task_mutex);
-    return generation;
-}
-
-bool ms_process_background_task_cancelled(unsigned long generation) {
-    bool cancelled;
-    if (g_background_shutdown_requested)
-        return true;
-    pthread_mutex_lock(&g_background_task_mutex);
-    cancelled = generation != g_background_task_generation;
-    pthread_mutex_unlock(&g_background_task_mutex);
-    return cancelled;
-}
-
-bool ms_process_background_task_begin(unsigned long generation) {
-    pthread_mutex_lock(&g_background_task_mutex);
-    if (g_background_shutdown_requested || generation != g_background_task_generation) {
-        pthread_mutex_unlock(&g_background_task_mutex);
-        return false;
-    }
-    return true;
-}
-
-void ms_process_background_task_end(void) {
-    pthread_mutex_unlock(&g_background_task_mutex);
-}
-
 bool ms_process_background_shutdown_requested(void) {
     return g_background_shutdown_requested != 0;
 }
@@ -117,15 +86,6 @@ void ms_process_cancel_background_tasks(void) {
 
 void ms_process_request_background_shutdown(void) {
     g_background_shutdown_requested = 1;
-}
-
-static char* join_path(const char* a, const char* b) {
-    size_t x = strlen(a), y = strlen(b);
-    bool slash = x > 0 && a[x - 1] != '/';
-    char* p = malloc(x + y + (slash ? 2 : 1));
-    if (p)
-        snprintf(p, x + y + (slash ? 2 : 1), "%s%s%s", a, slash ? "/" : "", b);
-    return p;
 }
 
 typedef struct wine_process_list {
@@ -352,36 +312,6 @@ static size_t kill_non_steam_wine_executables(const char* home, wine_process_lis
     return count;
 }
 
-static char* runtime_missing_error(const char* home) {
-    char* wine = join_path(home, "runtime/wine/bin/wine");
-    bool missing = !wine || access(wine, X_OK) != 0;
-    if (!missing) {
-        free(wine);
-        return NULL;
-    }
-    const char* candidates[] = {"/opt/homebrew/bin/wine64", "/usr/bin/wine", "/usr/local/bin/wine"};
-    char found[256];
-    size_t used = 0;
-    found[used++] = '[';
-    for (size_t i = 0; i < sizeof(candidates) / sizeof(candidates[0]); i++) {
-        if (access(candidates[i], F_OK) == 0) {
-            int n = snprintf(found + used, sizeof(found) - used, "%s\"%s\"", used > 1 ? "," : "", candidates[i]);
-            if (n > 0 && (size_t)n < sizeof(found) - used)
-                used += (size_t)n;
-        }
-    }
-    if (used < sizeof(found))
-        found[used++] = ']';
-    if (used < sizeof(found))
-        found[used] = '\0';
-    char msg[768];
-    snprintf(msg, sizeof(msg),
-             "MetalSharp Wine runtime missing at %s — run setup. System/third-party Wine is intentionally not used "
-             "(found: %s)",
-             wine ? wine : "", found);
-    free(wine);
-    return strdup(msg);
-}
 static ms_json* parse_root(const char* body, size_t len) {
     char e[128];
     ms_json* v = ms_json_parse(body ? body : "", len, e, sizeof(e));
@@ -397,11 +327,6 @@ static bool u64(const ms_json* r, const char* key, unsigned long long* out) {
         return false;
     *out = (unsigned long long)n;
     return true;
-}
-static char* str(const ms_json* r, const char* key) {
-    char* s = NULL;
-    (void)ms_json_as_string(ms_json_object_get(r, key), &s);
-    return s;
 }
 static char* error_json(const char* s) {
     ms_json_writer w;
@@ -658,135 +583,6 @@ static void prune(void) {
         } else
             p = &(*p)->next;
     }
-}
-static char* find_exe(const char* root, unsigned depth) {
-    DIR* d;
-    struct dirent* e;
-    if (depth > 4)
-        return NULL;
-    d = opendir(root);
-    if (!d)
-        return NULL;
-    while ((e = readdir(d)) != NULL) {
-        char *p, *found;
-        struct stat st;
-        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
-            continue;
-        p = join_path(root, e->d_name);
-        if (!p)
-            continue;
-        if (stat(p, &st) == 0 && S_ISREG(st.st_mode) && strlen(e->d_name) > 4 &&
-            strcasecmp(e->d_name + strlen(e->d_name) - 4, ".exe") == 0) {
-            if (!strstr(e->d_name, "setup") && !strstr(e->d_name, "redist") && !strstr(e->d_name, "uninstall")) {
-                closedir(d);
-                return p;
-            }
-        }
-        if (stat(p, &st) == 0 && S_ISDIR(st.st_mode)) {
-            found = find_exe(p, depth + 1);
-            if (found) {
-                free(p);
-                closedir(d);
-                return found;
-            }
-        }
-        free(p);
-    }
-    closedir(d);
-    return NULL;
-}
-static char* appid_exe(const char* home, unsigned appid) {
-    char id[64];
-    char *dir, *exe;
-    snprintf(id, sizeof(id), "games/%u", appid);
-    dir = join_path(home, id);
-    if (!dir)
-        return NULL;
-    exe = find_exe(dir, 0);
-    free(dir);
-    return exe;
-}
-static char* spawn_exe(const char* home, const char* exe, pid_t* pid_out) {
-    bool windows = strlen(exe) > 4 && strcasecmp(exe + strlen(exe) - 4, ".exe") == 0;
-    char* wine = join_path(home, "runtime/wine/bin/metalsharp-wine");
-    if (wine && access(wine, X_OK) != 0) {
-        free(wine);
-        wine = join_path(home, "runtime/wine/bin/wine");
-    }
-    pid_t pid = fork();
-    if (pid < 0) {
-        free(wine);
-        return strdup(strerror(errno));
-    }
-    if (pid == 0) {
-        if (windows && wine && access(wine, X_OK) == 0) {
-            char* prefix = join_path(home, "prefix-steam");
-            if (prefix)
-                setenv("WINEPREFIX", prefix, 1);
-            execl(wine, wine, exe, (char*)NULL);
-            free(prefix);
-        } else
-            execl(exe, exe, (char*)NULL);
-        _exit(127);
-    }
-    free(wine);
-    *pid_out = pid;
-    return NULL;
-}
-
-char* ms_process_launch_json(const char* home, const char* body, size_t len, int* status) {
-    ms_json* r = parse_root(body, len);
-    char *exe = NULL, *err;
-    unsigned long long aid = 0;
-    pid_t pid = 0;
-    ms_json_writer w;
-    char* out;
-    if (status)
-        *status = 500;
-    if (!r) {
-        return error_json("invalid JSON object");
-    }
-    exe = str(r, "exePath");
-    (void)u64(r, "steamAppId", &aid);
-    if ((!exe || exe[0] == '\0') && aid > 0) {
-        free(exe);
-        exe = appid_exe(home, (unsigned)aid);
-    }
-    if (!exe || exe[0] == '\0') {
-        char* runtime_error = runtime_missing_error(home);
-        free(exe);
-        ms_json_free(r);
-        if (runtime_error) {
-            char* out = error_json(runtime_error);
-            free(runtime_error);
-            return out;
-        }
-        return error_json("executable path required");
-    }
-    err = spawn_exe(home, exe, &pid);
-    if (err) {
-        char msg[256];
-        snprintf(msg, sizeof(msg), "%s", err);
-        free(err);
-        free(exe);
-        ms_json_free(r);
-        return error_json(msg);
-    }
-    if (aid > 0)
-        ms_process_register_game((unsigned)aid, pid);
-    ms_json_writer_init(&w);
-    ms_json_writer_object_begin(&w);
-    ms_json_writer_key(&w, "ok");
-    ms_json_writer_bool(&w, true);
-    ms_json_writer_key(&w, "pid");
-    ms_json_writer_u64(&w, (unsigned)pid);
-    ms_json_writer_object_end(&w);
-    out = ms_json_writer_take(&w);
-    if (status)
-        *status = 200;
-    free(exe);
-    ms_json_free(r);
-    return out;
 }
 
 char* ms_process_launch_auto_json(const char* home, const char* body, size_t len, int* status) {
@@ -1229,68 +1025,5 @@ char* ms_process_force_kill_json(const char* home, int* status) {
     out = ms_json_writer_take(&w);
     if (status)
         *status = 200;
-    return out;
-}
-char* ms_process_prepare_json(const char* home, const char* body, size_t len, int* status) {
-    ms_json* r = parse_root(body, len);
-    unsigned long long aid;
-    char id[64], *dir, *marker, *appid_file;
-    FILE* f;
-    ms_json_writer w;
-    char* out;
-    if (status)
-        *status = 400;
-    if (!r || !u64(r, "appid", &aid) || aid == 0) {
-        ms_json_free(r);
-        return error_json("appid required");
-    }
-    snprintf(id, sizeof(id), "games/%llu", aid);
-    if (status)
-        *status = 500;
-    dir = join_path(home, id);
-    if (!dir || access(dir, F_OK) != 0) {
-        free(dir);
-        ms_json_free(r);
-        ms_json_writer_init(&w);
-        ms_json_writer_object_begin(&w);
-        ms_json_writer_key(&w, "ok");
-        ms_json_writer_bool(&w, false);
-        ms_json_writer_key(&w, "error");
-        ms_json_writer_string(&w, "game directory not found");
-        ms_json_writer_key(&w, "canonical_endpoint");
-        ms_json_writer_string(&w, "/mtsp/prepare");
-        ms_json_writer_object_end(&w);
-        return ms_json_writer_take(&w);
-    }
-    appid_file = join_path(dir, "steam_appid.txt");
-    marker = join_path(dir, ".metalsharp_prepared");
-    f = appid_file ? fopen(appid_file, "wb") : NULL;
-    if (f) {
-        fprintf(f, "%llu", aid);
-        fclose(f);
-    }
-    f = marker ? fopen(marker, "wb") : NULL;
-    if (f) {
-        fputs("prepared: game_type=dxmt", f);
-        fclose(f);
-    }
-    ms_json_writer_init(&w);
-    ms_json_writer_object_begin(&w);
-    ms_json_writer_key(&w, "ok");
-    ms_json_writer_bool(&w, true);
-    ms_json_writer_key(&w, "alreadyPrepared");
-    ms_json_writer_bool(&w, false);
-    ms_json_writer_key(&w, "gameType");
-    ms_json_writer_string(&w, "dxmt");
-    ms_json_writer_key(&w, "appid");
-    ms_json_writer_u64(&w, aid);
-    ms_json_writer_object_end(&w);
-    out = ms_json_writer_take(&w);
-    if (status)
-        *status = 200;
-    free(dir);
-    free(marker);
-    free(appid_file);
-    ms_json_free(r);
     return out;
 }

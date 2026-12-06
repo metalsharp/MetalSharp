@@ -1054,29 +1054,17 @@ static void test_aoe2_no_mode_emulation(const char* home) {
     assert(!getenv("WINEMETALGL_EMULATE_MODES"));
 }
 
-/* A Windows version change in a bottle waits for its own child only: the backend keeps no process-wide SIGCHLD reaper
- * afterwards, which would take the children popen waits for. MetalSharp Wine's version is read that way, so with a
- * reaper the switch to FEX found no runtime to install ("this MetalSharp does not carry MetalSharp-Wine.app") though
- * one was downloaded (issue 811). The change's result still reaches the bottle. */
-static void test_bottle_action_keeps_child_waits(const char* root) {
-    char home[PATH_MAX], path[PATH_MAX], downloaded[PATH_MAX], body[PATH_MAX + 64];
+/* The backend keeps no process-wide SIGCHLD reaper, which would take the children popen waits for. MetalSharp Wine's
+ * version is read that way, so with a reaper the switch to FEX found no runtime to install ("this MetalSharp does not
+ * carry MetalSharp-Wine.app") though one was downloaded (issue 811). */
+static void test_no_sigchld_reaper(const char* root) {
+    char home[PATH_MAX], path[PATH_MAX], downloaded[PATH_MAX];
     struct sigaction action;
-    char *reply, *found, *manifest_text = NULL;
-    int status = 0;
+    char* found;
     FILE* file;
     snprintf(home, sizeof(home), "%s/bottle-child-waits", root);
-    snprintf(path, sizeof(path),
-             "mkdir -p '%s/bottles/b1' '%s/pfx' '%s/runtime/wine/bin' "
-             "'%s/downloads/MetalSharp-Wine.app/Contents' '%s/resources'",
-             home, home, home, home, home);
+    snprintf(path, sizeof(path), "mkdir -p '%s/downloads/MetalSharp-Wine.app/Contents' '%s/resources'", home, home);
     assert(system(path) == 0);
-    snprintf(path, sizeof(path), "%s/runtime/wine/bin/wine", home);
-    assert((file = fopen(path, "w")) && fputs("#!/bin/sh\nexit 0\n", file) >= 0 && fclose(file) == 0);
-    assert(chmod(path, 0755) == 0);
-    snprintf(path, sizeof(path), "%s/bottles/b1/bottle.json", home);
-    assert((file = fopen(path, "w")));
-    fprintf(file, "{\"id\":\"b1\",\"name\":\"b1\",\"prefix_path\":\"%s/pfx\"}", home);
-    assert(fclose(file) == 0);
     snprintf(downloaded, sizeof(downloaded), "%s/downloads/MetalSharp-Wine.app", home);
     snprintf(path, sizeof(path), "%s/Contents/Info.plist", downloaded);
     assert((file = fopen(path, "w")));
@@ -1085,24 +1073,6 @@ static void test_bottle_action_keeps_child_waits(const char* root) {
             "<key>CFBundleShortVersionString</key><string>%s</string></dict></plist>\n",
             ms_wine_release_version());
     assert(fclose(file) == 0);
-
-    snprintf(body, sizeof(body), "{\"id\":\"b1\",\"version\":\"win10\"}");
-    reply = ms_bottle_action_json(home, "set-windows-version", (const unsigned char*)body, strlen(body), &status);
-    assert(reply && strstr(reply, "\"started\""));
-    free(reply);
-    /* its result reaches the bottle at the next bottle action, once the child has exited */
-    snprintf(path, sizeof(path), "%s/bottles/b1/bottle.json", home);
-    for (int i = 0; i < 100; i++) {
-        free(manifest_text);
-        reply = ms_bottle_action_json(home, "get", (const unsigned char*)body, strlen(body), &status);
-        free(reply);
-        manifest_text = read_text(path, 65536);
-        if (manifest_text && strstr(manifest_text, "\"last_launch_status\":\"exited\""))
-            break;
-        usleep(50000);
-    }
-    assert(manifest_text && strstr(manifest_text, "\"last_launch_status\":\"exited\""));
-    free(manifest_text);
 
     assert(sigaction(SIGCHLD, NULL, &action) == 0 && action.sa_handler == SIG_DFL);
     assert(setenv("METALSHARP_HOME", home, 1) == 0);
@@ -1243,7 +1213,7 @@ static void test_launch_logs(const char* home) {
 
     /* the last launch was on another route: the new one says how that ended */
     fixture(home, "logs/launches/last/4115450", "route=vkd3d\nended=exit code 1 after 12s; it looks like a crash\n");
-    assert(ms_launch_log_begin(home, 4115450, "dxmt", "fex", path, sizeof(path)));
+    assert(ms_launch_log_begin_program(home, 4115450, NULL, "dxmt", "fex", NULL, NULL, path, sizeof(path)));
     assert(strstr(path, "/logs/launches/") && strstr(path, "-4115450-dxmt.log"));
     text = slurp(path);
     assert(text && strstr(text, "appid 4115450, route dxmt, fex runtime"));
@@ -1331,7 +1301,7 @@ static void test_relaunch_keeps_exit_code(const char* home) {
     char path[PATH_MAX];
     char* text = NULL;
     pid_t first, second;
-    assert(ms_launch_log_begin(home, 4115451, "dxmt", "fex", path, sizeof(path)));
+    assert(ms_launch_log_begin_program(home, 4115451, NULL, "dxmt", "fex", NULL, NULL, path, sizeof(path)));
     first = fork();
     assert(first >= 0);
     if (first == 0)
@@ -1407,7 +1377,7 @@ static void test_store_output_launch_log(const char* home) {
     char* text;
     char* argv[] = {"gogdl", "launch", NULL};
     unsigned id = ms_launch_log_program_id("gog:1207658924");
-    assert(ms_launch_log_begin(home, id, "dxmt", "fex", path, sizeof(path)));
+    assert(ms_launch_log_begin_program(home, id, NULL, "dxmt", "fex", NULL, NULL, path, sizeof(path)));
     ms_launch_log_child_summary(path, "stamp", "fex", id, "dxmt", "/Games/GOG/Game/game.exe", "/Games/GOG/Game", argv,
                                 "/logs/gog/launch-1207658924-1.log");
     text = slurp(path);
@@ -1726,16 +1696,10 @@ int main(int argc, char** argv) {
             assert(setpgid(child, child) == 0 || errno == EACCES || errno == ESRCH);
             ms_process_register_game(987654321U, child);
             snprintf(status_body, sizeof(status_body), "{\"pid\":%ld}", (long)child);
-            response = ms_gamejolt_pid_status_json((const unsigned char*)status_body, strlen(status_body));
-            assert(response && strstr(response, "\"running\":true"));
-            free(response);
             response = ms_process_kill_json(home, status_body, strlen(status_body), &process_status);
             assert(response && process_status == 200 && strstr(response, "\"ok\":true"));
             free(response);
             assert(waitpid(child, NULL, 0) == child);
-            response = ms_gamejolt_pid_status_json((const unsigned char*)status_body, strlen(status_body));
-            assert(response && strstr(response, "\"running\":false"));
-            free(response);
         }
         {
             pid_t child = fork();
@@ -2638,7 +2602,7 @@ int main(int argc, char** argv) {
         assert(strstr(overrides, "ncrypt=b"));
         /* The Steam overlay loads in games Steam launches: no route disables
          * GameOverlayRenderer. */
-        const char* pipelines[] = {"vkd3d", "d3d9", "dxmt", "dxmt_32", "m13", "d3dmetal", "wine_bare"};
+        const char* pipelines[] = {"vkd3d", "d3d9", "dxmt", "dxmt_32", "d3dmetal", "wine_bare"};
         for (size_t i = 0; i < sizeof(pipelines) / sizeof(pipelines[0]); i++) {
             assert(format_steam_pipeline_overrides(overrides, sizeof(overrides), pipelines[i]));
             assert(!strstr(overrides, "gameoverlayrenderer"));
@@ -3530,7 +3494,7 @@ int main(int argc, char** argv) {
     free(dosdevices);
     legacy_ntdll_hook_refresh_test(home);
     launch_summary_test(home);
-    test_bottle_action_keeps_child_waits(home);
+    test_no_sigchld_reaper(home);
     test_uninstall_downloaded_runtime(home);
     puts("runtime routing regressions passed");
     return 0;
