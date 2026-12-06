@@ -6,7 +6,7 @@
 
 </p>
 
-<a href="https://github.com/metalsharp/MetalSharp/releases/tag/v1.9.0"><img src="https://img.shields.io/github/v/release/metalsharp/MetalSharp?filter=v1.9.0&style=for-the-badge" alt="Release"></a>
+<a href="https://github.com/metalsharp/MetalSharp/releases/tag/v1.10.0"><img src="https://img.shields.io/github/v/release/metalsharp/MetalSharp?filter=v1.10.0&style=for-the-badge" alt="Release"></a>
 <a href="https://github.com/metalsharp/MetalSharp/releases"><img src="https://img.shields.io/github/downloads/metalsharp/MetalSharp/total?style=for-the-badge" alt="Downloads"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-purple.svg?style=for-the-badge" alt="License"></a>
 <a href="https://discord.gg/H3YrTQ9ZJU"><img src="https://img.shields.io/badge/Discord-Join%20Chat-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
@@ -24,24 +24,46 @@
 
 ## Quick start: 
 
-Install with [Homebrew](https://brew.sh):
+Install with [Homebrew](https://brew.sh), choosing your build:
+
+```bash
+# x86_64 build (Arm64.dmg): x86_64 Wine under Rosetta 2
+brew install --cask metalsharp/tap/metalsharp-x86_64
+```
+
+```bash
+# FEX build (Arm64-FEX.dmg): arm64 Wine with FEX
+brew install --cask metalsharp/tap/metalsharp-fex
+```
+
+Or let Homebrew pick the build your Mac already uses (x86_64 on a Mac that never had MetalSharp):
 
 ```bash
 brew install --cask metalsharp/tap/metalsharp
 ```
 
-Or install a specific version (1.0.0 and newer):
+Update with Homebrew, keeping the build you have:
 
 ```bash
-brew install --cask metalsharp/tap/metalsharp@1.9.0
+brew upgrade --cask --greedy
 ```
 
-Homebrew installs the x86_64 build (`Arm64.dmg`). For the FEX build, download `Arm64-FEX.dmg` from [Releases](https://github.com/metalsharp/MetalSharp/releases/latest).
+Or install a specific version (1.0.0 and newer), in either build:
 
-MetalSharp 1.9.0 ships two different runtimes, both [MetalSharp Wine 12.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v12.0) and both using the same graphics engines; 
+```bash
+brew install --cask metalsharp/tap/metalsharp@1.10.0
+```
 
-- X86_64 Wine 11.22 under Rosetta 2, for MacOS 15+
-- Arm64/Arm64EC/Linux Wine 11.22 with FEX, for MacOS 26.4+
+```bash
+brew install --cask metalsharp/tap/metalsharp-fex@1.10.0
+```
+
+These are all the same `MetalSharp.app`, so install one of them; to change build, `brew uninstall --cask` the one you have and install the other. You can also download either DMG from [Releases](https://github.com/metalsharp/MetalSharp/releases/latest).
+
+MetalSharp 1.10.0 ships two different runtimes, both [MetalSharp Wine 13.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v13.0) and both using the same graphics engines; 
+
+- X86_64 Wine 12.0-rc1 under Rosetta 2, for MacOS 15+
+- Arm64/Arm64EC/Linux Wine 12.0-rc1 with FEX, for MacOS 26.4+
 
 Download your preferred DMG, and run it. Move MetalSharp into the applications folder, and launch it. Setup sets up everything you need, and you should install Steam from here to create your main prefix, or 'bottle'. That's it! Optionally, you can switch between both builds, and run games under both versions. 
 
@@ -94,7 +116,7 @@ The game shows as running in Steam, and Steam's Stop button, MetalSharp's, and C
 - Apple Silicon Mac M1-M5, MacOS 15+
 - About ~4 GB Free Space (Extra Prefixes, or 'Bottles' Take up More Space. 
 
-**_For Arm64 Version with FEX (MetalSharp Wine 12.0):_**
+**_For Arm64 Version with FEX (MetalSharp Wine 13.0):_**
 
 - Apple Silicon Mac M1-M5, MacOS 26.4+
 - About ~6 GB Free Space (Extra Prefixes, or 'Bottles' Take up More Space.

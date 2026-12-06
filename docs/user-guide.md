@@ -38,7 +38,7 @@ Each build starts on its own runtime. Either build can also set up the other run
 
 1. Get MetalSharp one of two ways:
    - Download a DMG from [Releases](https://github.com/metalsharp/MetalSharp/releases) and drag MetalSharp into `/Applications`.
-   - Run `brew install --cask metalsharp/tap/metalsharp`. Homebrew installs the x86_64 build.
+   - Run `brew install --cask metalsharp/tap/metalsharp-x86_64` for the x86_64 build or `brew install --cask metalsharp/tap/metalsharp-fex` for the FEX build. `metalsharp/tap/metalsharp` installs the build your Mac already uses.
 2. Open MetalSharp. If macOS blocks it, go to **System Settings > Privacy & Security** and click **Open Anyway**.
 3. Let the setup wizard install the runtime. Homebrew is not required.
 4. On the **Steam** page, click **Start Steam** and sign in.
