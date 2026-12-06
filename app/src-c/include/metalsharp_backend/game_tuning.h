@@ -43,9 +43,9 @@ typedef struct {
     char aspect_ratio[8]; /* "" for the screen's own; "16:9", "16:10", "4:3" or "21:9": the game starts in a Wine
                              virtual desktop of that shape, as large as fits the main screen and centered on it in black
                              (WINEMAC_DESKTOP_FRAME=fullscreen, WINE_DESKTOP_SIZE). Not in Windowed display mode */
-    bool eac;           /* Easy Anti-Cheat: the game starts on MetalSharp Wine's Linux engine (wine -linuxhost), where
-                           EAC's Linux support runs it; a Steam game under the Steam bridge, on the Steam client that
-                           is already running. The FEX runtime with a Linux engine only */
+    bool eac;             /* Easy Anti-Cheat: the game starts on MetalSharp Wine's Linux engine (wine -linuxhost), where
+                             EAC's Linux support runs it; a Steam game under the Steam bridge, on the Steam client that
+                             is already running. The FEX runtime with a Linux engine only */
 } ms_game_tuning;
 
 void ms_game_tuning_init(ms_game_tuning* tuning);
