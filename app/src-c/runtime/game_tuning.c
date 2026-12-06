@@ -1034,11 +1034,74 @@ static bool prefix_section_has(const char* prefix, const char* section, const ch
     return found;
 }
 
+/* Wine keeps one Retina mode for as long as it runs in a prefix: its display modes are made by the first program and
+ * kept by the wineserver, so a program that starts with the other RetinaMode draws at half or twice its size. Whether a
+ * wineserver has the prefix: Wine's own lock on it (/tmp/.wine-<uid>/server-<dev>-<inode>/lock). */
+static bool prefix_session_live(const char* prefix) {
+    struct stat st;
+    struct flock lock = {.l_type = F_WRLCK, .l_whence = SEEK_SET, .l_start = 0, .l_len = 1};
+    char path[128];
+    int fd;
+    bool live;
+    if (!prefix || stat(prefix, &st) != 0)
+        return false;
+    snprintf(path, sizeof(path), "/tmp/.wine-%u/server-%llx-%llx/lock", (unsigned)getuid(),
+             (unsigned long long)st.st_dev, (unsigned long long)st.st_ino);
+    fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return false;
+    live = fcntl(fd, F_GETLK, &lock) == 0 && lock.l_type != F_UNLCK;
+    close(fd);
+    return live;
+}
+
+/* The Retina MetalSharp last gave the prefix, which is the one Wine runs with there: user.reg on disk is behind a
+ * running wineserver's registry, so it cannot say. */
+void ms_game_tuning_note_prefix_retina(const char* prefix, bool retina) {
+    char* path = prefix && prefix[0] ? join(prefix, ".metalsharp-retina") : NULL;
+    FILE* file = path ? fopen(path, "w") : NULL;
+    if (file) {
+        fputc(retina ? 'Y' : 'N', file);
+        fclose(file);
+    }
+    free(path);
+}
+
+static bool prefix_noted_retina(const char* prefix) {
+    char* path = join(prefix, ".metalsharp-retina");
+    FILE* file = path ? fopen(path, "r") : NULL;
+    int noted = file ? fgetc(file) : EOF;
+    if (file)
+        fclose(file);
+    free(path);
+    if (noted == 'Y' || noted == 'N')
+        return noted == 'Y';
+    /* A prefix from before the note: what its user.reg holds. */
+    return prefix_section_has(prefix, "[Software\\\\Wine\\\\Mac Driver]", "\"RetinaMode\"=\"Y\"");
+}
+
+bool ms_game_tuning_retina_wanted(const char* home, const char* provider, const char* id) {
+    ms_game_tuning tuning;
+    bool retina = ms_config_retina_enabled(home);
+    if (home && ms_game_tuning_valid_key(provider, id) && ms_game_tuning_load(home, provider, id, &tuning)) {
+        if (tuning.retina >= 0)
+            retina = tuning.retina > 0;
+        ms_game_tuning_free(&tuning);
+    }
+    return retina;
+}
+
+bool ms_game_tuning_prefix_retina_differs(const char* prefix, bool retina) {
+    return prefix && prefix[0] && prefix_session_live(prefix) && prefix_noted_retina(prefix) != retina;
+}
+
 /* The prefix's Retina (Mac Driver RetinaMode and its DPI) for the game about to start: the game's own setting or
  * else Settings > Graphics' (metalsharp/MetalSharp#797). Every prefix, not only a bottle of the game's own: a Windows
  * program runs in Steam's prefix, and its own setting was ignored there; and one program's setting stayed in Steam's
  * prefix for every Steam game after it, until Steam's next start set Settings > Graphics' again (#811). Each launch
- * now sets its own. Imported only when the prefix's user.reg does not already hold it. */
+ * now sets its own. Imported only when the prefix's user.reg does not already hold it, and never under a running
+ * Wine, which keeps the Retina it started with: a launcher that is running decides its games'. (A Steam game's launch
+ * restarts Wine Steam first, steam_actions.c.) */
 static void apply_prefix_retina(const char* home, const char* prefix, const ms_game_tuning* tuning) {
     bool retina = tuning->retina >= 0 ? tuning->retina > 0 : ms_config_retina_enabled(home);
     const char* retina_line = retina ? "\"RetinaMode\"=\"Y\"" : "\"RetinaMode\"=\"N\"";
@@ -1047,6 +1110,20 @@ static void apply_prefix_retina(const char* home, const char* prefix, const ms_g
     char reg[256];
     if (!prefix || !prefix[0])
         return;
+    if (prefix_session_live(prefix)) {
+        if (prefix_noted_retina(prefix) == retina)
+            return;
+        /* A wineserver stays a few seconds after its last program (one MetalSharp ran to prepare the prefix). */
+        for (int i = 0; i < 40 && prefix_session_live(prefix); i++)
+            usleep(100000);
+        if (prefix_session_live(prefix)) {
+            ms_log_event(home, retina ? "Game settings: Wine is running in the game's prefix with Retina off, which "
+                                        "the game keeps"
+                                      : "Game settings: Wine is running in the game's prefix with Retina on, which "
+                                        "the game keeps");
+            return;
+        }
+    }
     /* A bottle Wine has not made yet starts with Retina off at 96 DPI, so only Retina on needs writing to it. */
     if (!retina) {
         char* user_reg = join(prefix, "user.reg");
@@ -1057,8 +1134,10 @@ static void apply_prefix_retina(const char* home, const char* prefix, const ms_g
     }
     current = prefix_section_has(prefix, "[Software\\\\Wine\\\\Mac Driver]", retina_line) &&
               prefix_section_has(prefix, "[Control Panel\\\\Desktop]", dpi_line);
-    if (current)
+    if (current) {
+        ms_game_tuning_note_prefix_retina(prefix, retina);
         return;
+    }
     snprintf(reg, sizeof(reg),
              "Windows Registry Editor Version 5.00\r\n\r\n"
              "[HKEY_CURRENT_USER\\Software\\Wine\\Mac Driver]\r\n\"RetinaMode\"=\"%c\"\r\n\r\n"
@@ -1066,6 +1145,8 @@ static void apply_prefix_retina(const char* home, const char* prefix, const ms_g
              retina ? 'Y' : 'N', retina ? 192 : 96);
     if (!import_registry(home, prefix, reg))
         ms_log_event(home, "Game settings: could not write the prefix's Retina setting");
+    else
+        ms_game_tuning_note_prefix_retina(prefix, retina);
 }
 
 void ms_game_tuning_prepare_launch(const char* home, const char* provider, const char* id, const char* prefix,

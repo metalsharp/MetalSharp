@@ -2326,6 +2326,22 @@ char* ms_sharp_action_json(const char* home, const unsigned char* body, size_t l
                 ms_json_free(j);
                 return failure("MetalSharp Wine runtime not found");
             }
+            /* In Steam's prefix (no bottle of its own), Wine Steam running with the other Retina stops first. */
+            if (!(prefix && prefix[0]) && !strcmp(action, "launch") && !ms_sharp_is_msi(exe_path)) {
+                const char* retina_error = ms_steam_retina_session_for(home, "windows", id, NULL);
+                if (retina_error) {
+                    free(wine);
+                    free(exe_path);
+                    free(work_dir);
+                    free(bottle_id);
+                    free(prefix);
+                    free(engine);
+                    ms_json_free(a);
+                    free(id);
+                    ms_json_free(j);
+                    return failure(retina_error);
+                }
+            }
             bool installing_webview2 = false;
             {
                 /* Bottle-less apps run in the Steam prefix (metalsharp-wine's default). */

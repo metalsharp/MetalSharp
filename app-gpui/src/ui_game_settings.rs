@@ -1263,12 +1263,19 @@ impl MetalSharpApp {
                 narrow,
             ));
         }
-        // Retina is a prefix's: a game in a bottle of its own can have its own (metalsharp/MetalSharp#797).
-        if self.tunable(game) && game.page() != LibraryPage::Steam {
+        // Retina is a prefix's, and Wine keeps the one it started with: a Steam game's launch restarts Wine Steam
+        // when it runs with the other one (metalsharp/MetalSharp#797).
+        if self.tunable(game) {
             let tuning = &self.live.tuning;
             rows.push(p.setting_row(
                 "High resolution (Retina)",
-                "The game's bottle at the display's full resolution. Default follows Settings > Graphics.",
+                if game.page() == LibraryPage::Steam {
+                    "The game at the display's full resolution. Default follows Settings > Graphics. Wine Steam \
+                     restarts for a game whose setting is not the one it is running with."
+                } else {
+                    "The game at the display's full resolution. Default follows Settings > Graphics. A launcher \
+                     that is already running keeps the one it started with."
+                },
                 self.choices(
                     "game-setting-retina",
                     &[("Default", "default"), ("On", "on"), ("Off", "off")],

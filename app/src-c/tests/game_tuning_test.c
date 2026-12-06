@@ -5,6 +5,7 @@
 #include <assert.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -459,6 +460,50 @@ static void test_prefix_retina(const char* home) {
     assert(text && strstr(text, "\"RetinaMode\"=\"N\"") && strstr(text, "\"LogPixels\"=dword:00000060"));
     free(text);
     (void)unlink(log);
+    assert(ms_game_tuning_retina_wanted(home, "windows", "retina-app"));
+    assert(!ms_game_tuning_retina_wanted(home, "steam", "4000"));
+
+    /* Wine running in the prefix (its wineserver's lock held) keeps the Retina it started with, the one noted at
+     * the last import (off): a game with the other one differs from it, and its launch imports nothing. */
+    {
+        struct stat st;
+        char dir[128], lock_path[160];
+        int pipe_fd[2];
+        pid_t holder;
+        char ready;
+        assert(stat(prefix, &st) == 0);
+        snprintf(dir, sizeof(dir), "/tmp/.wine-%u", (unsigned)getuid());
+        (void)mkdir(dir, 0700);
+        snprintf(dir, sizeof(dir), "/tmp/.wine-%u/server-%llx-%llx", (unsigned)getuid(), (unsigned long long)st.st_dev,
+                 (unsigned long long)st.st_ino);
+        (void)mkdir(dir, 0700);
+        snprintf(lock_path, sizeof(lock_path), "%s/lock", dir);
+        assert(!ms_game_tuning_prefix_retina_differs(prefix, true));
+        assert(pipe(pipe_fd) == 0);
+        holder = fork();
+        assert(holder >= 0);
+        if (holder == 0) {
+            struct flock lock = {.l_type = F_WRLCK, .l_whence = SEEK_SET, .l_start = 0, .l_len = 1};
+            int fd = open(lock_path, O_RDWR | O_CREAT, 0600);
+            if (fd < 0 || fcntl(fd, F_SETLK, &lock) != 0)
+                _exit(1);
+            (void)write(pipe_fd[1], "r", 1);
+            pause();
+            _exit(0);
+        }
+        close(pipe_fd[1]);
+        assert(read(pipe_fd[0], &ready, 1) == 1);
+        close(pipe_fd[0]);
+        assert(ms_game_tuning_prefix_retina_differs(prefix, true));
+        assert(!ms_game_tuning_prefix_retina_differs(prefix, false));
+        ms_game_tuning_prepare_launch(home, "windows", "retina-app", prefix, NULL, exe);
+        assert(access(log, F_OK) != 0);
+        (void)kill(holder, SIGKILL);
+        (void)waitpid(holder, NULL, 0);
+        assert(!ms_game_tuning_prefix_retina_differs(prefix, true));
+        (void)unlink(lock_path);
+        (void)rmdir(dir);
+    }
 }
 
 /* The EAC switch: saved only where the runtime has a Linux engine, and then the child's launch goes there

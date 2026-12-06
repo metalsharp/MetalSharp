@@ -198,6 +198,9 @@ static char* join(const char* a, const char* b) {
 
 static void ensure_steam_launch_ready(const char* home, const char* steam_dir);
 static void seed_steam_registry(const char* home);
+/* The Retina of the game being launched on this thread (0 or 1), which a Wine Steam start for it seeds; -1 outside a
+ * launch, when Wine Steam starts with Settings > Graphics'. */
+static _Thread_local int launch_retina = -1;
 static bool contains_ci(const char* haystack, const char* needle);
 static bool wine_steam_cleanup_target(const char* command, const char* prefix);
 static bool copy_file_path(const char* source, const char* destination);
@@ -5876,14 +5879,17 @@ static void seed_steam_registry(const char* home) {
     char* prefix = join(home, "prefix-steam");
     char* drive_c = prefix ? join(prefix, "drive_c") : NULL;
     char* reg_file = drive_c ? join(drive_c, "metalsharp-steam.reg") : NULL;
-    bool retina = ms_config_retina_enabled(home);
+    /* The Retina of the game this start is for, or Settings > Graphics'. */
+    bool retina = launch_retina >= 0 ? launch_retina > 0 : ms_config_retina_enabled(home);
     FILE* f;
     pid_t pid;
     char* error_text;
     if (!prefix || !drive_c || !reg_file || !ensure_directory(drive_c))
         goto done;
-    if (steam_registry_seeded(prefix, retina))
+    if (steam_registry_seeded(prefix, retina)) {
+        ms_game_tuning_note_prefix_retina(prefix, retina);
         goto done;
+    }
     f = fopen(reg_file, "wb");
     if (!f)
         goto done;
@@ -5918,7 +5924,8 @@ static void seed_steam_registry(const char* home) {
     fclose(f);
     error_text = spawn_wine_install(home, "reg", "import", "C:\\metalsharp-steam.reg", &pid);
     if (!error_text) {
-        (void)wait_child_success(pid);
+        if (wait_child_success(pid))
+            ms_game_tuning_note_prefix_retina(prefix, retina);
     } else {
         free(error_text);
     }
@@ -7652,6 +7659,32 @@ static bool format_steam_run_url(char* url, size_t url_size, unsigned id, const 
     return written >= 0 && (size_t)written < url_size;
 }
 
+/* Wine keeps the Retina it started with for as long as it runs in a prefix, and Wine Steam keeps Steam's prefix
+ * running. A game whose Retina (its own, Game Settings > Presentation, or else Settings > Graphics') is the other one
+ * has Wine Steam stopped first: the launch starts it again with the game's. An error to answer with while another
+ * game runs there, which the restart would end. */
+const char* ms_steam_retina_session_for(const char* home, const char* provider, const char* id, bool* wanted_out) {
+    char* prefix = join(home, "prefix-steam");
+    bool wanted = ms_game_tuning_retina_wanted(home, provider, id);
+    const char* error = NULL;
+    if (wanted_out)
+        *wanted_out = wanted;
+    if (prefix && ms_game_tuning_prefix_retina_differs(prefix, wanted)) {
+        if (ms_process_wine_program_running(home)) {
+            error = wanted ? "This game has High resolution (Retina) on and Wine Steam is running without it. Quit the "
+                             "running game first: Wine Steam restarts to change it."
+                           : "This game has High resolution (Retina) off and Wine Steam is running with it. Quit the "
+                             "running game first: Wine Steam restarts to change it.";
+        } else {
+            ms_log_event(home, wanted ? "Wine Steam stopped: the game starts with Retina on"
+                                      : "Wine Steam stopped: the game starts with Retina off");
+            terminate_wine_steam_session(home);
+        }
+    }
+    free(prefix);
+    return error;
+}
+
 /* Start the Wine Steam client if it is not running. Returns an error result,
  * or NULL once the client is up. */
 static char* ensure_wine_steam_running(const char* home, int* status) {
@@ -8630,6 +8663,16 @@ static char* ms_steam_launch_game_json_internal(const char* home, const char* bo
         free(requested);
         ms_json_free(request);
     }
+    if (strcasecmp(pipeline, "mac_steam") && strcasecmp(pipeline, "macos_steam")) {
+        bool retina = false;
+        const char* retina_error = ms_steam_retina_session_for(home, "steam", tuning_id, &retina);
+        if (retina_error) {
+            if (status)
+                *status = 409;
+            return err(retina_error);
+        }
+        launch_retina = retina;
+    }
     if (!has_route && default_to_steam)
         return launch_steam_route_json(home, id, status);
     /* A non-Steam shortcut starts through Steam, as the user added it there,
@@ -8999,14 +9042,26 @@ static char* ms_steam_launch_game_json_internal(const char* home, const char* bo
 }
 
 char* ms_steam_launch_game_json(const char* home, const char* body, size_t len, int* status) {
-    return ms_steam_launch_game_json_internal(home, body, len, status, true);
+    char* result = ms_steam_launch_game_json_internal(home, body, len, status, true);
+    launch_retina = -1;
+    return result;
 }
 
 char* ms_steam_launch_auto_json(const char* home, const char* body, size_t len, int* status) {
-    return ms_steam_launch_game_json_internal(home, body, len, status, false);
+    char* result = ms_steam_launch_game_json_internal(home, body, len, status, false);
+    launch_retina = -1;
+    return result;
 }
 
+static char* launch_external_json(const char* home, const char* body, size_t len, int* status);
+
 char* ms_steam_launch_external_json(const char* home, const char* body, size_t len, int* status) {
+    char* result = launch_external_json(home, body, len, status);
+    launch_retina = -1;
+    return result;
+}
+
+static char* launch_external_json(const char* home, const char* body, size_t len, int* status) {
     unsigned id;
     char pipeline[32] = "auto";
     char* executable = NULL;
@@ -9043,6 +9098,17 @@ char* ms_steam_launch_external_json(const char* home, const char* body, size_t l
     if (!ms_game_tuning_valid_key(tuning_provider, tuning_id))
         tuning_provider[0] = tuning_id[0] = '\0';
     ms_json_free(request);
+    if (tuning_provider[0]) {
+        bool retina = false;
+        const char* retina_error = ms_steam_retina_session_for(home, tuning_provider, tuning_id, &retina);
+        if (retina_error) {
+            free(executable);
+            if (status)
+                *status = 409;
+            return err(retina_error);
+        }
+        launch_retina = retina;
+    }
     if (!canonical_pipeline(pipeline)) {
         free(executable);
         return err("unknown pipeline");

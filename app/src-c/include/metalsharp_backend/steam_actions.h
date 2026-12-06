@@ -30,6 +30,9 @@ char* ms_steam_wine_launch_wrapper_path(const char* home);
 char* ms_witcher3_game_executable(const char* game_dir);
 char* ms_steam_launch_json(const char*, int*);
 char* ms_steam_stop_json(const char*, int*);
+/* Before a launch in Steam's prefix: stops Wine Steam when it runs with the other Retina than the game's (provider,
+ * id), so the launch starts with the game's. An error message instead while another game runs there; else NULL. */
+const char* ms_steam_retina_session_for(const char* home, const char* provider, const char* id, bool* wanted);
 /* Starts the Wine Steam client unless it is running: NULL once it is up, else an error result (with *status). */
 char* ms_steam_ensure_running_json(const char* home, int* status);
 /* Migration-time guarantee: verify/restore steamwebhelper wrapper, bridge shim and Goldberg payloads. */
