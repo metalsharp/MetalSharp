@@ -121,6 +121,7 @@ pub struct ProcessManager {
     focus: FocusHandle,
     sample: Option<Value>,
     sampling: bool,
+    refresh_in_flight: bool,
     status: String,
     metalfx: Option<Value>,
     metalfx_busy: bool,
@@ -135,6 +136,7 @@ impl ProcessManager {
             focus: cx.focus_handle(),
             sample: None,
             sampling: true,
+            refresh_in_flight: false,
             status: t!("Cmd+P opens and closes this window").into(),
             metalfx: None,
             metalfx_busy: false,
@@ -204,6 +206,12 @@ impl ProcessManager {
     }
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
+        // only one sample at time. if last one still running (slow disk, busy mac) just
+        // skip this tick, dont start second helper on top
+        if self.refresh_in_flight {
+            return;
+        }
+        self.refresh_in_flight = true;
         let live = Live::get(cx);
         cx.spawn(async move |this, cx| {
             let sample = cx
@@ -213,6 +221,7 @@ impl ProcessManager {
             let _ = this.update(cx, |pm, cx| {
                 pm.sample = Some(sample);
                 pm.sampling = false;
+                pm.refresh_in_flight = false;
                 cx.notify();
             });
         })
