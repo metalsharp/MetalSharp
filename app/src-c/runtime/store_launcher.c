@@ -10,6 +10,7 @@
 #include "metalsharp_backend/launch_log.h"
 #include "metalsharp_backend/library_locations.h"
 #include "metalsharp_backend/logs.h"
+#include "metalsharp_backend/process.h"
 #include "metalsharp_backend/steam.h"
 #include "metalsharp_backend/steam_actions.h"
 #include "metalsharp_backend/wine_runtime.h"
@@ -573,7 +574,7 @@ size_t ms_store_wine_processes(const char* home, ms_store_process_match match, v
             *failed = true;
         return 0;
     }
-    pipe = popen("/bin/ps axo pid=,pgid=,command=", "r");
+    pipe = ms_process_table_open("pid=,pgid=,command=");
     if (!pipe) {
         if (failed)
             *failed = true;
@@ -597,7 +598,7 @@ size_t ms_store_wine_processes(const char* home, ms_store_process_match match, v
             (void)kill((pid_t)raw_pid, signal_number);
         count++;
     }
-    int pipe_status = pclose(pipe);
+    int pipe_status = ms_process_table_close(pipe);
     if ((pipe_status == -1 || !WIFEXITED(pipe_status) || WEXITSTATUS(pipe_status) != 0) && failed)
         *failed = true;
     return count;

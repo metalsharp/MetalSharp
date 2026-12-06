@@ -1375,7 +1375,7 @@ static pid_t ubisoft_detect_installed_game_pid(const char* home, const ubisoft_g
     FILE* pipe;
     pid_t result = 0;
     (void)ms_wine_process_root(home, runtime, sizeof(runtime));
-    pipe = popen("/bin/ps axo pid=,command=", "r");
+    pipe = ms_process_table_open("pid=,command=");
     if (!pipe)
         return 0;
     while (fgets(line, sizeof(line), pipe)) {
@@ -1391,7 +1391,7 @@ static pid_t ubisoft_detect_installed_game_pid(const char* home, const ubisoft_g
             break;
         }
     }
-    pclose(pipe);
+    ms_process_table_close(pipe);
     return result;
 }
 

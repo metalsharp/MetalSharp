@@ -2,6 +2,7 @@
 #define METALSHARP_BACKEND_PROCESS_BASIC_H
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdio.h>
 #include <sys/types.h>
 char* ms_process_launch_auto_json(const char*, const char*, size_t, int*);
 char* ms_process_running_json(const char*);
@@ -22,6 +23,10 @@ void ms_process_set_launch_log(unsigned appid, const char* home, const char* pat
 /* Game Settings' low priority: lowers the Wine process running `executable` (a file name) to nice 10
  * once it is seen, whoever started it, for the next ten minutes. */
 void ms_process_watch_game_priority(const char* home, const char* executable);
+/* `ps axo <columns>` for scans: while a snapshot is open on this thread, every scan
+ * with the same columns reads one shared run instead of starting its own ps. */
+FILE* ms_process_table_open(const char* columns);
+int ms_process_table_close(FILE* table);
 bool ms_process_background_shutdown_requested(void);
 void ms_process_cancel_background_tasks(void);
 void ms_process_request_background_shutdown(void);

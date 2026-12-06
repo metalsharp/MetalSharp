@@ -3169,7 +3169,7 @@ static pid_t scan_marvel_rivals_wine_processes(const char* home, int signal_numb
         free(paths);
         return 0;
     }
-    pipe = popen("/bin/ps axo pid=,command=", "r");
+    pipe = ms_process_table_open("pid=,command=");
     if (!pipe) {
         if (failed)
             *failed = true;
@@ -3207,7 +3207,7 @@ static pid_t scan_marvel_rivals_wine_processes(const char* home, int signal_numb
             best_pid = (pid_t)raw_pid;
         }
     }
-    int pipe_status = pclose(pipe);
+    int pipe_status = ms_process_table_close(pipe);
     if ((pipe_status == -1 || !WIFEXITED(pipe_status) || WEXITSTATUS(pipe_status) != 0) && failed)
         *failed = true;
     free(paths);
@@ -3263,7 +3263,7 @@ static pid_t scan_baldurs_gate_3_wine_processes(const char* home, int signal_num
         free(paths);
         return 0;
     }
-    pipe = popen("/bin/ps axo pid=,command=", "r");
+    pipe = ms_process_table_open("pid=,command=");
     if (!pipe) {
         if (failed)
             *failed = true;
@@ -3304,7 +3304,7 @@ static pid_t scan_baldurs_gate_3_wine_processes(const char* home, int signal_num
             best_pid = (pid_t)raw_pid;
         }
     }
-    int pipe_status = pclose(pipe);
+    int pipe_status = ms_process_table_close(pipe);
     if ((pipe_status == -1 || !WIFEXITED(pipe_status) || WEXITSTATUS(pipe_status) != 0) && failed)
         *failed = true;
     free(game_dir);
@@ -3406,7 +3406,7 @@ static pid_t scan_eve_wine_process_pid(const char* home, bool* failed) {
     snprintf(prefix, sizeof(prefix), "%s/prefix-steam", home);
     (void)ms_wine_process_root(home, runtime, sizeof(runtime));
     free(game_dir);
-    pipe = popen("/bin/ps axo pid=,command=", "r");
+    pipe = ms_process_table_open("pid=,command=");
     if (!pipe) {
         if (failed)
             *failed = true;
@@ -3439,7 +3439,7 @@ static pid_t scan_eve_wine_process_pid(const char* home, bool* failed) {
         else if (contains_ci(end, "evelauncher.exe") && !contains_ci(end, "--type=") && !launcher_pid)
             launcher_pid = (pid_t)raw_pid;
     }
-    int pipe_status = pclose(pipe);
+    int pipe_status = ms_process_table_close(pipe);
     if ((pipe_status == -1 || !WIFEXITED(pipe_status) || WEXITSTATUS(pipe_status) != 0) && failed)
         *failed = true;
     free(paths);
@@ -7576,7 +7576,7 @@ static pid_t ubisoft_game_process_pid(const char* home, const char* executable) 
     snprintf(prefix, sizeof(prefix), "%s/prefix-steam", home);
     (void)ms_wine_process_root(home, runtime, sizeof(runtime));
     exe_name = exe_name ? exe_name + 1 : executable;
-    pipe = popen("/bin/ps axo pid=,command=", "r");
+    pipe = ms_process_table_open("pid=,command=");
     if (!pipe)
         return 0;
     while (fgets(line, sizeof(line), pipe)) {
@@ -7592,11 +7592,11 @@ static pid_t ubisoft_game_process_pid(const char* home, const char* executable) 
         while (*end == ' ' || *end == '\t')
             end++;
         if (contains_ci(end, exe_name) && wine_process_owned((pid_t)raw_pid, end, prefix, runtime)) {
-            pclose(pipe);
+            ms_process_table_close(pipe);
             return (pid_t)raw_pid;
         }
     }
-    pclose(pipe);
+    ms_process_table_close(pipe);
     return 0;
 }
 
