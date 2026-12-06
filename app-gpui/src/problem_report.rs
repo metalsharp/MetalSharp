@@ -7,8 +7,9 @@
 //! and `logs/fex-dxmt/<id>`, where the backend points `MULLION_LOG_PATH`), the three newest crash reports, and
 //! `system.txt`: the Mac, macOS, MetalSharp's version and build, and the game's route and its Game Settings.
 //!
-//! A launch log is the game's when its name has the game's app ID (Steam games) or when the executable or folder its
-//! summary names is in one of the game's folders: the backend gives GOG, Epic Games, Game Jolt and Windows programs ids of
+//! A launch log is the game's when its name has the game's app ID (Steam games) or when the executable its summary
+//! names is the game's own, or it or the summary's folder is in one of the game's folders (read as the Mac has them:
+//! the Steam prefix names a game through its `z:` drive): the backend gives GOG, Epic Games, Game Jolt and Windows programs ids of
 //! its own, not the library's, and the launch log's first line says which, for the Mullion logs (#834). With them go
 //! the newest launch log of the launcher the game runs in (the Steam client, Battle.net, the Rockstar Games Launcher,
 //! Ubisoft Connect, the Epic Games Launcher), the store's own log a GOG game's output is in (`store-logs`), and a Windows program's
@@ -28,6 +29,9 @@ pub struct GameFacts {
     pub version: String,
     /// Where the game is on the Mac: its folder and its executable's, for launch logs under another id.
     pub folders: Vec<String>,
+    /// The executables the backend launches it by (a Windows program's, a Game Jolt game's), as a launch log's
+    /// summary names them.
+    pub executables: Vec<String>,
     pub source: String,
     pub pipeline: String,
     pub env: String,
@@ -356,18 +360,51 @@ fn is_game_launch(file: &Path, game: &GameFacts) -> bool {
         .filter(|folder| folder.len() > 1)
         .map(|folder| format!("{folder}/"))
         .collect();
-    !folders.is_empty()
-        && launch_log_head(file).lines().any(|line| {
-            let line = line.trim_start();
-            line.strip_prefix("executable: ")
-                .or_else(|| line.strip_prefix("folder: "))
-                .map(|path| format!("{}/", path.trim_end_matches('/')))
-                .is_some_and(|exe| {
-                    folders
-                        .iter()
-                        .any(|folder| exe.starts_with(folder.as_str()))
-                })
-        })
+    if folders.is_empty() && game.executables.is_empty() {
+        return false;
+    }
+    launch_log_head(file).lines().any(|line| {
+        let line = line.trim_start();
+        let executable = line.strip_prefix("executable: ").map(mac_path);
+        if executable
+            .as_deref()
+            .is_some_and(|exe| game.executables.iter().any(|own| own == exe))
+        {
+            return true;
+        }
+        executable
+            .or_else(|| line.strip_prefix("folder: ").map(mac_path))
+            .map(|path| format!("{}/", path.trim_end_matches('/')))
+            .is_some_and(|path| {
+                folders
+                    .iter()
+                    .any(|folder| path.starts_with(folder.as_str()))
+            })
+    })
+}
+
+/// A launch log's path as the Mac has it: a game the Steam prefix runs is named through the prefix's drives
+/// (`<prefix>/dosdevices/z:/Users/...`, where `z:` is `/`), which is not where the library says the game is (#834).
+fn mac_path(path: &str) -> String {
+    let path = path.trim();
+    for (drive, folder) in [
+        ("/dosdevices/z:", None),
+        ("/dosdevices/c:", Some("/drive_c")),
+    ] {
+        let Some(at) = path.to_ascii_lowercase().find(drive) else {
+            continue;
+        };
+        let rest = &path[at + drive.len()..];
+        if !rest.is_empty() && !rest.starts_with('/') {
+            continue;
+        }
+        return match folder {
+            Some(folder) => format!("{}{folder}{rest}", &path[..at]),
+            None if rest.is_empty() => "/".to_owned(),
+            None => rest.to_owned(),
+        };
+    }
+    path.to_owned()
 }
 
 fn day_name(time: SystemTime) -> String {
@@ -575,6 +612,7 @@ mod tests {
             appid: 730,
             version: "1.7.0".into(),
             folders: Vec::new(),
+            executables: Vec::new(),
             source: String::new(),
             pipeline: "dxmt".into(),
             env: "MULLION_LOSSY_TEXTURES=1".into(),
@@ -669,6 +707,7 @@ mod tests {
             appid: 20,
             version: "1.7.0".into(),
             folders: vec![],
+            executables: Vec::new(),
             source: "steam".into(),
             pipeline: "dxmt".into(),
             env: String::new(),
@@ -703,6 +742,7 @@ mod tests {
             name: "GOG".into(),
             appid: 1,
             folders: vec!["/Games/GOG/Game".into()],
+            executables: Vec::new(),
             source: "gog".into(),
             ..steam_game
         };
@@ -722,6 +762,7 @@ mod tests {
         let program = GameFacts {
             name: "Tool".into(),
             folders: vec!["/Games/Tool".into()],
+            executables: Vec::new(),
             source: "windows".into(),
             ..gog_game
         };
@@ -764,6 +805,7 @@ mod tests {
             appid: 12244316440021285832,
             version: "1.7.0".into(),
             folders: vec!["/Users/fixture/Games/GameJolt/frickbear-3".into()],
+            executables: Vec::new(),
             source: "gamejolt".into(),
             pipeline: "dxmt".into(),
             env: String::new(),
@@ -788,6 +830,84 @@ mod tests {
                 .join("mullion/fex-dxmt/frickbear_d3d11.log")
                 .is_file()
         );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_launch_named_through_the_prefix_drive_or_by_its_executable_is_the_games() {
+        assert_eq!(
+            mac_path("/Users/fixture/.metalsharp/prefix-steam/dosdevices/z:/Users/fixture/a/b.exe"),
+            "/Users/fixture/a/b.exe"
+        );
+        assert_eq!(
+            mac_path("/p/dosdevices/c:/Program Files/G/g.exe"),
+            "/p/drive_c/Program Files/G/g.exe"
+        );
+        assert_eq!(
+            mac_path("/Games/dosdevices/z:x/a.exe"),
+            "/Games/dosdevices/z:x/a.exe"
+        );
+        assert_eq!(mac_path("/Games/a.exe"), "/Games/a.exe");
+
+        let root =
+            std::env::temp_dir().join(format!("metalsharp-report-drive-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let log = |name: &str, executable: &str| {
+            let file = root.join(name);
+            fs::write(
+                &file,
+                format!(
+                    "MetalSharp launch log: appid 399988997, route dxmt\n  executable: {executable}\n  folder: /Other\n"
+                ),
+            )
+            .unwrap();
+            file
+        };
+        let game = |folders: Vec<String>, executables: Vec<String>| GameFacts {
+            name: "Game".into(),
+            appid: 12244316440021285832,
+            version: String::new(),
+            folders,
+            executables,
+            source: "gamejolt".into(),
+            pipeline: String::new(),
+            env: String::new(),
+            dll_overrides: String::new(),
+        };
+        // Game Jolt: the Steam prefix names the game through z:
+        let jolt = log(
+            "2026-12-05_06-37-14-399988997-dxmt-Frickbears3.log",
+            "/Users/fixture/.metalsharp/prefix-steam/dosdevices/z:/Users/fixture/.metalsharp/gamejolt/frickbears3/Frickbears3.exe",
+        );
+        assert!(is_game_launch(
+            &jolt,
+            &game(
+                vec!["/Users/fixture/.metalsharp/gamejolt/frickbears3".into()],
+                vec![]
+            )
+        ));
+        assert!(!is_game_launch(
+            &jolt,
+            &game(
+                vec!["/Users/fixture/.metalsharp/gamejolt/frick".into()],
+                vec![]
+            )
+        ));
+        // a Windows program: its own executable, not another program's in the same folder
+        let tool = log(
+            "2026-12-05_06-40-00-2147484000-wine_bare-Tool.log",
+            "/Users/fixture/Downloads/Tool.exe",
+        );
+        assert!(is_game_launch(
+            &tool,
+            &game(vec![], vec!["/Users/fixture/Downloads/Tool.exe".into()])
+        ));
+        assert!(!is_game_launch(
+            &tool,
+            &game(vec![], vec!["/Users/fixture/Downloads/Other.exe".into()])
+        ));
+        assert!(!is_game_launch(&tool, &game(vec![], vec![])));
         let _ = fs::remove_dir_all(&root);
     }
 

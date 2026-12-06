@@ -226,18 +226,46 @@ bool ms_launch_log_begin(const char* home, unsigned appid, const char* route, co
 }
 
 static bool launch_log_begin(const char* home, unsigned appid, const char* program, const char* route,
-                             const char* runtime, const char* prefix_path, const char* bottle, const char* executable,
-                             char* path, size_t path_size);
+                             const char* runtime, const char* prefix_path, const char* bottle, const char* title,
+                             const char* executable, char* path, size_t path_size);
+
+void ms_launch_log_title_word(const char* title, char* output, size_t capacity) {
+    size_t length = 0;
+    if (!output || capacity == 0)
+        return;
+    /* 48 characters at most: the name is for telling the folder's logs apart */
+    if (capacity > 49)
+        capacity = 49;
+    for (const char* at = title ? title : ""; *at && length + 1 < capacity; at++) {
+        if (isalnum((unsigned char)*at))
+            output[length++] = *at;
+        else if (length > 0 && output[length - 1] != '-')
+            output[length++] = '-';
+    }
+    while (length > 0 && output[length - 1] == '-')
+        length--;
+    output[length] = '\0';
+}
 
 bool ms_launch_log_begin_program(const char* home, unsigned appid, const char* program, const char* route,
                                  const char* runtime, const char* prefix_path, const char* bottle, char* path,
                                  size_t path_size) {
-    return launch_log_begin(home, appid, program, route, runtime, prefix_path, bottle, NULL, path, path_size);
+    return launch_log_begin(home, appid, program, route, runtime, prefix_path, bottle, NULL, NULL, path, path_size);
 }
+
+bool ms_launch_log_begin_titled(const char* home, unsigned appid, const char* title, const char* program,
+                                const char* route, const char* runtime, const char* prefix_path, const char* bottle,
+                                char* path, size_t path_size) {
+    return launch_log_begin(home, appid, program, route, runtime, prefix_path, bottle, title, NULL, path, path_size);
+}
+
+static void executable_word(const char* executable, char* output, size_t capacity);
 
 bool ms_launch_log_begin_named(const char* home, unsigned appid, const char* executable, const char* route,
                                const char* runtime, char* path, size_t path_size) {
-    return launch_log_begin(home, appid, NULL, route, runtime, NULL, NULL, executable, path, path_size);
+    char name[64];
+    executable_word(executable, name, sizeof(name));
+    return launch_log_begin(home, appid, NULL, route, runtime, NULL, NULL, NULL, name, path, path_size);
 }
 
 /* The executable's name without its folder or .exe, for the launch log's name: "Frickbear3", "hl2". */
@@ -254,14 +282,12 @@ static void executable_word(const char* executable, char* output, size_t capacit
     length = strlen(stem);
     if (length > 4 && !strcasecmp(stem + length - 4, ".exe"))
         stem[length - 4] = '\0';
-    output[0] = '\0';
-    if (stem[0])
-        file_word(stem, output, capacity);
+    snprintf(output, capacity, "%s", stem);
 }
 
 static bool launch_log_begin(const char* home, unsigned appid, const char* program, const char* route,
-                             const char* runtime, const char* prefix_path, const char* bottle, const char* executable,
-                             char* path, size_t path_size) {
+                             const char* runtime, const char* prefix_path, const char* bottle, const char* title,
+                             const char* executable, char* path, size_t path_size) {
     char directory[PATH_MAX], stamp[64], word[64], chip[256], os_version[64], os_build[64], text[8192];
     char windows[256], dpi[64], prefix[PATH_MAX], last_path[PATH_MAX], last[1024] = "";
     uint64_t memory = 0;
@@ -279,10 +305,13 @@ static bool launch_log_begin(const char* home, unsigned appid, const char* progr
         return false;
     file_word(route, word, sizeof(word));
     {
-        /* #834: the game's executable at the end, so the folder says whose each log is (the id stays where the
-         * report's matching reads it). */
+        /* #834: the game's name at the end (else its executable's, or what a launcher or program is), so the folder
+         * says whose each log is (the id stays where the report's matching reads it). */
         char name[64];
-        executable_word(executable, name, sizeof(name));
+        ms_launch_log_title_word(title && title[0]             ? title
+                                 : executable && executable[0] ? executable
+                                                               : program,
+                                 name, sizeof(name));
         length = name[0] ? snprintf(path, path_size, "%s/%s-%u-%s-%s.log", directory, stamp, appid, word, name)
                          : snprintf(path, path_size, "%s/%s-%u-%s.log", directory, stamp, appid, word);
     }
@@ -298,6 +327,8 @@ static bool launch_log_begin(const char* home, unsigned appid, const char* progr
     (void)!strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S %Z", &local);
     fprintf(file, "MetalSharp launch log: appid %u%s%s%s, route %s, %s runtime, %s\n", appid, program ? " (" : "",
             program ? program : "", program ? ")" : "", route ? route : "?", runtime ? runtime : "?", stamp);
+    if (title && title[0])
+        fprintf(file, "Name: %s\n", title);
     fprintf(file, "Mac: %s, macOS %s (%s), %llu GB memory\n", chip[0] ? chip : "unknown chip",
             os_version[0] ? os_version : "?", os_build[0] ? os_build : "?",
             (unsigned long long)(memory / (1024ULL * 1024ULL * 1024ULL)));

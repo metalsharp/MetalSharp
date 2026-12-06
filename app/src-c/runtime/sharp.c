@@ -2291,10 +2291,14 @@ char* ms_sharp_action_json(const char* home, const unsigned char* body, size_t l
             unsigned launch_id = ms_launch_log_program_id(launch_key);
             {
                 char* log_prefix = prefix && prefix[0] ? strdup(prefix) : join(home, "prefix-steam");
+                /* the program's name in the Sharp Library names its log */
+                char* log_title = field(app, "name", "");
                 if (!launch_argv || !launch_argv[1] || !ms_log_stamp(launch_stamp, sizeof(launch_stamp)) ||
-                    !ms_launch_log_begin_program(home, launch_id, "Windows program", log_route, log_runtime, log_prefix,
-                                                 bottle_id[0] ? bottle_id : NULL, launch_log, sizeof(launch_log)))
+                    !ms_launch_log_begin_titled(home, launch_id, log_title, "Windows program", log_route, log_runtime,
+                                                log_prefix, bottle_id[0] ? bottle_id : NULL, launch_log,
+                                                sizeof(launch_log)))
                     launch_log[0] = '\0';
+                free(log_title);
                 free(log_prefix);
             }
             pid_t pid = launch_argv && launch_argv[1] ? fork() : -1;

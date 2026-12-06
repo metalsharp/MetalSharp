@@ -1260,6 +1260,29 @@ static void test_launch_logs(const char* home) {
     assert(strstr(path, "-7-dxmt-Game.log"));
     assert(ms_launch_log_begin_named(home, 8, NULL, "dxmt", "fex", path, sizeof(path)));
     assert(strstr(path, "-8-dxmt.log"));
+    /* a game with a name of its own is named by it (a Steam game's, a Sharp Library program's), which the header
+     * gives as it is; a launcher by what it is */
+    assert(ms_launch_log_begin_titled(home, 1245620, "ELDEN RING: Shadow / Erdtree\xe2\x84\xa2", NULL, "vkd3d", "fex",
+                                      NULL, NULL, path, sizeof(path)));
+    assert(strstr(path, "-1245620-vkd3d-ELDEN-RING-Shadow-Erdtree.log"));
+    text = slurp(path);
+    assert(text && strstr(text, "appid 1245620, route vkd3d") && strstr(text, "\nName: ELDEN RING: Shadow / Erdtree"));
+    free(text);
+    assert(ms_launch_log_begin_titled(home, 9, "My Tool", "Windows program", "wine_bare", "regular", NULL, NULL, path,
+                                      sizeof(path)));
+    assert(strstr(path, "-9-wine_bare-My-Tool.log"));
+    assert(ms_launch_log_begin_titled(home, 10, "", "Windows program", "wine_bare", "regular", NULL, NULL, path,
+                                      sizeof(path)));
+    assert(strstr(path, "-10-wine_bare-Windows-program.log"));
+    assert(ms_launch_log_begin_program(home, 7, "Steam client", "dxmt", "fex", NULL, NULL, path, sizeof(path)));
+    assert(strstr(path, "-7-dxmt-Steam-client.log"));
+    {
+        char word[64];
+        ms_launch_log_title_word("  --  ", word, sizeof(word));
+        assert(!word[0]);
+        ms_launch_log_title_word("0123456789012345678901234567890123456789012345678901234567890", word, sizeof(word));
+        assert(strlen(word) == 48);
+    }
 
     /* Wine's lines: a line repeated across threads is kept once, where it first came, with its count */
     {

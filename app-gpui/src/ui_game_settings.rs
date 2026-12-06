@@ -990,6 +990,7 @@ impl MetalSharpApp {
                 .clone()
                 .unwrap_or_else(|| crate::problem_report::app_version().to_owned()),
             folders,
+            executables: game.launched_executable.iter().cloned().collect(),
             source: game.source.clone().unwrap_or_default(),
             pipeline: self.live.selected_pipeline.clone(),
             env: self.live.tuning.env.clone(),

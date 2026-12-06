@@ -26,6 +26,17 @@ bool ms_launch_log_begin_program(const char* home, unsigned appid, const char* p
                                  const char* runtime, const char* prefix, const char* bottle, char* path,
                                  size_t path_size);
 
+/* As ms_launch_log_begin_program, with the game's or program's own name (#834): it ends the file's name
+ * (logs/launches/<time>-<appid>-<route>-<title>.log, "ELDEN RING" as ELDEN-RING) and is the header's "Name:" line.
+ * Without a `title`, `program` names the file ("Steam-client"), as ms_launch_log_begin_program does. */
+bool ms_launch_log_begin_titled(const char* home, unsigned appid, const char* title, const char* program,
+                                const char* route, const char* runtime, const char* prefix, const char* bottle,
+                                char* path, size_t path_size);
+
+/* A name as a launch log's file name has it: letters and digits, with one dash for whatever else is between them.
+ * Empty when the name has neither. */
+void ms_launch_log_title_word(const char* title, char* output, size_t capacity);
+
 /* The appid a launch log gives a program that has none (a Windows program, a store launcher): its name's hash, with the
  * top bit set as the backend's other made-up ids have it. */
 unsigned ms_launch_log_program_id(const char* name);

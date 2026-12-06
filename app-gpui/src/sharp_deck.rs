@@ -23,6 +23,11 @@ pub struct DeckGame {
     pub engine: Option<String>,
     /// Its saved or detected launch executable (GOG), for the game settings panel.
     pub executable: Option<String>,
+    /// The executable the backend launches (Windows programs, Game Jolt), which its launch logs name: Report a
+    /// problem finds the game's logs by it (#834).
+    pub launched_executable: Option<String>,
+    /// The game's own folder on the Mac (Game Jolt), for the same.
+    pub folder: Option<String>,
     /// The engines the hero's picker offers for it; None hides the picker (a native game).
     pub engine_options: Option<Vec<(String, String)>>,
     /// Time played, in seconds (Windows programs, which the backend times).
@@ -86,6 +91,11 @@ pub fn installer_like(exe: &str) -> bool {
     base.contains("setup") || base.contains("install") || base.ends_with(".msi")
 }
 
+/// A path on the Mac, as the backend gives a program's executable or folder; None for an empty or relative one.
+fn host_path(path: &str) -> Option<String> {
+    path.starts_with('/').then(|| path.to_owned())
+}
+
 impl SharpPreview {
     pub fn deck_games(&self) -> Vec<DeckGame> {
         let Some(live) = self.live.as_ref() else {
@@ -109,6 +119,8 @@ impl SharpPreview {
                 art_key: format!("sharp-app-{id}"),
                 engine: Some(super::sharp_live::app_engine(app)),
                 executable: None,
+                launched_executable: host_path(text(app, "exe_path")),
+                folder: None,
                 engine_options: Some(super::sharp_live::app_engine_options()),
                 playtime_seconds: app
                     .get("playtime_seconds")
@@ -151,6 +163,8 @@ impl SharpPreview {
                 engine: Some(super::sharp_live::gamejolt_engine(game))
                     .filter(|_| !flag(game, "native")),
                 executable: None,
+                launched_executable: host_path(text(game, "exe_path")),
+                folder: host_path(text(game, "install_dir")),
                 engine_options: (!flag(game, "native"))
                     .then(|| super::sharp_live::gamejolt_engine_options(game)),
                 playtime_seconds: 0,
@@ -184,6 +198,8 @@ impl SharpPreview {
                 executable: Some(text(game, "executablePath"))
                     .filter(|path| !path.is_empty())
                     .map(str::to_owned),
+                launched_executable: None,
+                folder: None,
                 engine_options: Some(sharp_engine_options()),
                 playtime_seconds: 0,
                 last_played_at: None,

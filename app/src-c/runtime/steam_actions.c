@@ -7159,6 +7159,31 @@ static void write_fex_launch_args(unsigned id, const char* pipeline, const char*
 /* tuning_provider/tuning_id: the game's Game Settings (game_tuning.h), applied in the child; NULL for none. */
 extern char** environ;
 
+/* A Steam game's name, from its app manifest in whichever library has it; NULL for a game Steam has none for (a
+ * shortcut, a Game Jolt game). For the launch log's name (#834). */
+static char* steam_game_title(const char* home, unsigned id) {
+    char** candidates;
+    char* title = NULL;
+    size_t count;
+    if (ms_steam_appid_is_shortcut(id) || !(candidates = calloc(32, sizeof(*candidates))))
+        return NULL;
+    count = steamapps_candidates(home, candidates, 32);
+    for (size_t i = 0; i < count && !title; i++) {
+        char manifest_name[64];
+        char *manifest_path, *text;
+        snprintf(manifest_name, sizeof(manifest_name), "appmanifest_%u.acf", id);
+        manifest_path = join(candidates[i], manifest_name);
+        text = manifest_path ? read_bounded_file(manifest_path) : NULL;
+        title = text ? acf_value(text, "name") : NULL;
+        free(manifest_path);
+        free(text);
+    }
+    for (size_t i = 0; i < 32; i++)
+        free(candidates[i]);
+    free(candidates);
+    return title;
+}
+
 static char* spawn_direct_game(const char* home, const char* executable, unsigned id, const char* pipeline,
                                const char* tuning_provider, const char* tuning_id, pid_t* pid) {
     char* wine = join(home, "runtime/wine/bin/metalsharp-wine");
@@ -7239,8 +7264,16 @@ static char* spawn_direct_game(const char* home, const char* executable, unsigne
     /* The launch's own log (#834): the Mac, the runtime's versions and Wine settings, the summary, Wine's errors and
      * how the game ended. */
     char launch_log[PATH_MAX] = "";
-    if (!ms_launch_log_begin_named(home, id, executable, pipeline, summary_runtime, launch_log, sizeof(launch_log)))
-        launch_log[0] = '\0';
+    {
+        /* named after the game (its app manifest's name), or its executable when Steam has no name for it */
+        char* title = steam_game_title(home, id);
+        if (!(title && title[0] ? ms_launch_log_begin_titled(home, id, title, NULL, pipeline, summary_runtime, NULL,
+                                                             NULL, launch_log, sizeof(launch_log))
+                                : ms_launch_log_begin_named(home, id, executable, pipeline, summary_runtime, launch_log,
+                                                            sizeof(launch_log))))
+            launch_log[0] = '\0';
+        free(title);
+    }
     child = fork();
     if (child < 0) {
         char* error = strdup(strerror(errno));

@@ -1818,6 +1818,8 @@ impl MetalSharpApp {
                     preferred_pipeline: entry.engine,
                     deck_engine_options: entry.engine_options,
                     executable_path: entry.executable,
+                    launched_executable: entry.launched_executable,
+                    game_dir: entry.folder,
                     needs_install: !entry.installed,
                     playtime_forever: entry.playtime_seconds / 60,
                     last_played_at: entry.last_played_at,

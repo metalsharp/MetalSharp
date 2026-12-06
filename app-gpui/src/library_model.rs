@@ -108,6 +108,9 @@ pub struct LibGame {
     /// Sharp Library id of a GOG, Epic, Windows program or GameJolt entry.
     #[serde(skip)]
     pub external_id: Option<String>,
+    /// The executable the backend launches a Windows program or Game Jolt game by, which its launch logs name.
+    #[serde(skip)]
+    pub launched_executable: Option<String>,
     /// Artwork cache key resolved by the Sharp Library.
     #[serde(skip)]
     pub art_key: Option<String>,
