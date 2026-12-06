@@ -2,7 +2,7 @@
 
 ## v1.10.0 — 2026-12-06
 
-MetalSharp 1.10.0 lets you hide games from their store pages, gives every game its own Retina setting on every store page, and adds **Choose EXE** to Windows programs and Game Jolt games. The whole app is now translated into 20 languages. Report a problem now finds the launch logs of Game Jolt games and Windows programs, and launch logs are named after the game.
+MetalSharp 1.10.0 lets you hide games from their store pages, gives every game its own Retina setting on every store page, and adds **Choose EXE** to Windows programs and Game Jolt games. The whole app is now translated into 20 languages. Report a problem now finds the launch logs of Game Jolt games and Windows programs, and launch logs are named after the game. Both runtimes run on [MetalSharp Wine 13.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v13.0), which moves to Wine 12.0-rc1: Phantom Blade Zero no longer runs out of memory, a game no longer stops while DLSS starts, and GTA V Enhanced starts and plays.
 
 ### Added
 
@@ -13,6 +13,7 @@ MetalSharp 1.10.0 lets you hide games from their store pages, gives every game i
 
 ### Changed
 
+- **MetalSharp Wine 12.0 → 13.0** — both builds carry and download [MetalSharp Wine 13.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v13.0) (`MS_WINE_RELEASE_VERSION`, and Release CI's `METALSHARP_WINE_TAG`). On both runtimes: Wine 12.0-rc1, from Wine 11.22; Mullion `fc6c4d65`, with which Phantom Blade Zero no longer runs out of memory, a game no longer stops while DLSS starts, and GTA V Enhanced starts and plays; MetalVulkan 8.0 on the VKD3D and DXVK lanes, whose memory budget follows macOS's memory pressure; and MetalVR `4963c57f`. On the FEX runtime: Wine starts again on macOS versions where every start failed with "dyld cache '(null)' not loaded", and the Epic Games Launcher stays signed in. On the x86_64 runtime: every process in a prefix sees AVX, so the Rockstar Games Launcher no longer fails to reach its library service.
 - **High resolution (Retina) per game, on every store page** — Game Settings > Presentation > **High resolution (Retina)** (Default, On, Off) is on the Steam page too. Wine keeps one Retina mode for as long as it runs in a prefix, so a Steam game whose setting is not the one Wine Steam is running with has Wine Steam restarted for it at launch; while another game is running there, the launch says to quit it first. A Windows program without a bottle of its own, and a Game Jolt game, do the same in Steam's prefix. A game started from a launcher that is already running (Ubisoft Connect, Rockstar, Battle.net, Epic) keeps the launcher's Retina: before, its setting was written under the running launcher and the game could draw at the wrong size.
 
 ### Fixed

@@ -17,7 +17,7 @@ How MetalSharp launches games, what it installs, and where state lives.
 
 ## Builds and Runtimes
 
-Both builds come from one source tree and carry MetalSharp Wine 12.0 (`MS_WINE_RELEASE_VERSION` in `wine_runtime.c`, `METALSHARP_WINE_TAG` in `release.yml`).
+Both builds come from one source tree and carry MetalSharp Wine 13.0 (`MS_WINE_RELEASE_VERSION` in `wine_runtime.c`, `METALSHARP_WINE_TAG` in `release.yml`).
 
 | | x86_64 build | Arm64 FEX build |
 |---|---|---|
