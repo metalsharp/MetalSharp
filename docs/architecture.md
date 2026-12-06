@@ -116,6 +116,13 @@ Play clicked
 - Wine keeps one Retina mode while it runs in a prefix. A running launcher decides for the games it starts.
 - A Steam game that needs the other mode has Wine Steam stopped and started again by the launch (`ms_steam_retina_session_for` in `steam_actions.c`). If another game is running in the Steam prefix, the launch returns an error instead.
 
+### Aspect ratio
+
+- Each game has an aspect ratio setting (Screen, 16:9, 16:10, 4:3, 21:9) in Game Settings > Presentation, for Steam games, GOG games and Windows programs. It is stored with the game's tuning as `aspectRatio`.
+- At launch, `ms_game_tuning_apply_child` (`game_tuning.c`) works out the largest desktop of that shape that fits the main screen and sets `METALSHARP_GAME_ASPECT_DESKTOP` to it. The launch wrapper then starts the game in a Wine virtual desktop of that size, with `WINEMAC_DESKTOP_FRAME=fullscreen` and `WINE_DESKTOP_SIZE`, so the desktop sits centered on a black frame that covers the screen.
+- It does not apply in Windowed display mode, with a fixed resolution, or when the shape is already the screen's.
+- It needs a MetalSharp Wine that reads `WINE_DESKTOP_SIZE`. The backend looks for that name in the installed `win32u.so`; on an older Wine the setting is skipped and the launch log says so.
+
 ### Caches
 
 | Lane | Folder under `shader-cache/` and `pipeline-cache/` |

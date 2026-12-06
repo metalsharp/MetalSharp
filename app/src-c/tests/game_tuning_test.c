@@ -1,6 +1,7 @@
 #define _DARWIN_C_SOURCE
-#include "metalsharp_backend/game_tuning.h"
 #include "metalsharp_backend/config.h"
+#include "metalsharp_backend/game_tuning.h"
+#include "metalsharp_backend/wine_runtime.h"
 
 #include <assert.h>
 #include <fcntl.h>
@@ -547,6 +548,92 @@ static void test_eac(const char* home) {
     g_linux_engine = false;
 }
 
+/* A game's aspect ratio (issue 820): the size of the desktop it is letterboxed in, its place in the saved settings,
+ * and the launch wrapper's variable, which is set only on a MetalSharp Wine that can cover the screen with a desktop.
+ */
+static void test_aspect_ratio(const char* home) {
+    char size[32], path[PATH_MAX];
+    int status = 0;
+    char* out;
+    ms_game_tuning tuning;
+    const char* body = "{\"provider\":\"steam\",\"id\":\"820\",\"aspectRatio\":\"16:9\"}";
+    const char* invalid = "{\"provider\":\"steam\",\"id\":\"820\",\"aspectRatio\":\"3:1\"}";
+    const char* cleared = "{\"provider\":\"steam\",\"id\":\"820\",\"aspectRatio\":\"default\"}";
+
+    /* a notched 16" MacBook's screen, in points and with Retina */
+    assert(ms_game_tuning_aspect_desktop("16:9", 1728, 1117, size, sizeof(size)) && !strcmp(size, "1728x972"));
+    assert(ms_game_tuning_aspect_desktop("16:9", 3456, 2234, size, sizeof(size)) && !strcmp(size, "3456x1944"));
+    assert(ms_game_tuning_aspect_desktop("16:10", 1728, 1117, size, sizeof(size)) && !strcmp(size, "1728x1080"));
+    assert(ms_game_tuning_aspect_desktop("4:3", 1920, 1080, size, sizeof(size)) && !strcmp(size, "1440x1080"));
+    assert(ms_game_tuning_aspect_desktop("21:9", 1920, 1080, size, sizeof(size)) && !strcmp(size, "1920x822"));
+    /* a screen that already has the shape needs no desktop, nor does no ratio */
+    assert(!ms_game_tuning_aspect_desktop("16:9", 1920, 1080, size, sizeof(size)));
+    assert(!ms_game_tuning_aspect_desktop("16:9", 1366, 768, size, sizeof(size)));
+    assert(!ms_game_tuning_aspect_desktop("", 1728, 1117, size, sizeof(size)));
+    assert(!ms_game_tuning_aspect_desktop("default", 1728, 1117, size, sizeof(size)));
+    assert(!ms_game_tuning_aspect_desktop("3:1", 1728, 1117, size, sizeof(size)));
+    assert(!ms_game_tuning_aspect_desktop("16:9", 0, 0, size, sizeof(size)));
+    assert(ms_game_tuning_valid_aspect_ratio("") && ms_game_tuning_valid_aspect_ratio("default") &&
+           ms_game_tuning_valid_aspect_ratio("21:9") && !ms_game_tuning_valid_aspect_ratio("16x9"));
+
+    out = ms_game_tuning_save_json(home, invalid, strlen(invalid), &status);
+    assert(status == 400 && strstr(out, "aspectRatio must be"));
+    free(out);
+    out = ms_game_tuning_save_json(home, body, strlen(body), &status);
+    assert(status == 200 && strstr(out, "\"aspectRatio\":\"16:9\""));
+    free(out);
+    assert(ms_game_tuning_load(home, "steam", "820", &tuning) && !strcmp(tuning.aspect_ratio, "16:9") &&
+           !ms_game_tuning_is_default(&tuning));
+    ms_game_tuning_free(&tuning);
+    out = ms_game_tuning_get_json(home, "provider=steam&id=820", &status);
+    assert(status == 200 && strstr(out, "\"aspectRatio\":\"16:9\""));
+    free(out);
+
+    /* in the launched child: nothing on a Wine without the desktop that covers the screen; with one, the size of
+     * the main display's desktop, when there is a display and it has another shape */
+    for (int capable = 0; capable < 2; capable++) {
+        int child_status = 0;
+        pid_t child;
+        if (capable) {
+            snprintf(path, sizeof(path), "%s/runtime", home);
+            (void)mkdir(path, 0700);
+            snprintf(path, sizeof(path), "%s/runtime/wine", home);
+            (void)mkdir(path, 0700);
+            snprintf(path, sizeof(path), "%s/runtime/wine/lib", home);
+            (void)mkdir(path, 0700);
+            snprintf(path, sizeof(path), "%s/runtime/wine/lib/wine", home);
+            (void)mkdir(path, 0700);
+            snprintf(path, sizeof(path), "%s/runtime/wine/lib/wine/%s-unix", home,
+                     ms_wine_is_fex() ? "aarch64" : "x86_64");
+            (void)mkdir(path, 0700);
+            snprintf(path, sizeof(path), "%s/runtime/wine/lib/wine/%s-unix/win32u.so", home,
+                     ms_wine_is_fex() ? "aarch64" : "x86_64");
+            spit(path, "\x7f"
+                       "ELF....WINE_DESKTOP_SIZE....");
+        }
+        child = fork();
+        if (child == 0) {
+            const char* desktop;
+            unsigned w = 0, h = 0;
+            setenv("METALSHARP_GAME_ASPECT_DESKTOP", "stale", 1);
+            ms_game_tuning_apply_child(home, "steam", "820");
+            desktop = getenv("METALSHARP_GAME_ASPECT_DESKTOP");
+            if (!capable)
+                _exit(desktop ? 1 : 0);
+            _exit(!desktop || (sscanf(desktop, "%ux%u", &w, &h) == 2 && w >= 320 && h >= 200 && w * 9 / 16 == h) ? 0
+                                                                                                                 : 2);
+        }
+        assert(child > 0 && waitpid(child, &child_status, 0) == child);
+        assert(WIFEXITED(child_status) && WEXITSTATUS(child_status) == 0);
+    }
+
+    out = ms_game_tuning_save_json(home, cleared, strlen(cleared), &status);
+    assert(status == 200 && strstr(out, "\"aspectRatio\":\"default\""));
+    free(out);
+    assert(ms_game_tuning_load(home, "steam", "820", &tuning) && !tuning.aspect_ratio[0]);
+    ms_game_tuning_free(&tuning);
+}
+
 int main(int argc, char** argv) {
     char temporary[] = "/tmp/metalsharp-game-tuning-test-XXXXXX";
     const char* home = argc > 1 ? argv[1] : mkdtemp(temporary);
@@ -560,6 +647,7 @@ int main(int argc, char** argv) {
     test_renderers_and_hud(home);
     test_prefix_retina(home);
     test_eac(home);
+    test_aspect_ratio(home);
     printf("game tuning tests passed\n");
     return 0;
 }

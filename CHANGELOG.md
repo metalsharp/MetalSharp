@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Hold a game to an aspect ratio** (#820) — Game Settings > Presentation > **Aspect ratio** (16:9, 16:10, 4:3 or 21:9) shows a game full screen in that shape, centered with black bars where the display has another. On a MacBook display, which is taller than 16:9 and has a camera housing, 16:9 keeps a game that was cut off or misplaced in full screen clear of both. It applies to Steam, GOG and Windows programs, which MetalSharp starts itself, and not in Windowed display mode or with a resolution chosen. It needs a MetalSharp Wine with the screen-covering virtual desktop (`WINEMAC_DESKTOP_FRAME=fullscreen`, `WINE_DESKTOP_SIZE`), which comes after 13.0; on an earlier one the game starts as before and the log says why. Saved as `aspectRatio` in the game's `/game-tuning`.
+
 ## v1.10.0 — 2026-12-06
 
 MetalSharp 1.10.0 lets you hide games from their store pages, gives every game its own Retina setting on every store page, and adds **Choose EXE** to Windows programs and Game Jolt games. The whole app is now translated into 20 languages. Report a problem now finds the launch logs of Game Jolt games and Windows programs, and launch logs are named after the game. Both runtimes run on [MetalSharp Wine 13.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v13.0), which moves to Wine 12.0-rc1: Phantom Blade Zero no longer runs out of memory, a game no longer stops while DLSS starts, and GTA V Enhanced starts and plays.
