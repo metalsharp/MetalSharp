@@ -332,7 +332,7 @@ impl SharpPreview {
                         div()
                             .text_size(px(10.0))
                             .text_color(rgb(MUTED))
-                            .child("Last launch failed"),
+                            .child(t!("Last launch failed")),
                     )
                     .child(
                         div()
@@ -347,7 +347,7 @@ impl SharpPreview {
             let report = live.doctor_reports.get(&id);
             let summary = report
                 .map(|r| s(r, "summary").to_owned())
-                .unwrap_or_else(|| "Checking launch prerequisites".into());
+                .unwrap_or_else(|| t!("Checking launch prerequisites").into());
             let mut content = div().flex().flex_col().gap(px(6.0)).child(
                 div()
                     .text_size(px(10.0))
@@ -359,7 +359,7 @@ impl SharpPreview {
                     div()
                         .text_size(px(11.0))
                         .text_color(rgb(MUTED))
-                        .child("Checking launch prerequisites..."),
+                        .child(t!("Checking launch prerequisites...")),
                 );
             } else if let Some(report) = report {
                 let ready = b(report, "ready");
@@ -377,7 +377,7 @@ impl SharpPreview {
                                 .text_size(px(9.))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(rgb(if ready { 0x7fdc9a } else { 0xf0b46a }))
-                                .child(if ready { "READY" } else { "BLOCKED" }),
+                                .child(if ready { t!("READY") } else { t!("BLOCKED") }),
                         )
                         .child(
                             div()
@@ -410,11 +410,16 @@ impl SharpPreview {
                         let label = super::sharp_tools::doctor_action_label(check, app);
                         let (app, check) = (app.clone(), check.clone());
                         detail = detail.child(
-                            self.tool_button(format!("doctor-{id}-{}", s(&check, "id")), label)
-                                .flex_none()
-                                .on_click(cx.listener(move |this, _, _, cx| {
+                            self.tool_button(
+                                format!("doctor-{id}-{}", s(&check, "id")),
+                                crate::i18n::text(label),
+                            )
+                            .flex_none()
+                            .on_click(cx.listener(
+                                move |this, _, _, cx| {
                                     this.run_doctor_action(app.clone(), check.clone(), cx)
-                                })),
+                                },
+                            )),
                         );
                     }
                     content = content.child(
@@ -428,7 +433,7 @@ impl SharpPreview {
                                     .text_size(px(10.0))
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(rgb(if ok { 0x7fdc9a } else { ERROR }))
-                                    .child(if ok { "OK" } else { "!" }),
+                                    .child(if ok { t!("OK") } else { "!" }),
                             )
                             .child(
                                 div()
@@ -455,7 +460,7 @@ impl SharpPreview {
                         div()
                             .text_size(px(10.0))
                             .text_color(rgb(MUTED))
-                            .child(format!("Args: {}", args.join(" "))),
+                            .child(t!("Args: {0}", args.join(" "))),
                     );
                 }
                 for (key, color) in [("blockers", ERROR), ("warnings", MUTED)] {
@@ -475,7 +480,7 @@ impl SharpPreview {
                     }
                 }
             }
-            column = column.child(self.bottle_panel("LAUNCH DOCTOR", content));
+            column = column.child(self.bottle_panel(t!("LAUNCH DOCTOR"), content));
         }
         if live.diagnostics_open.contains(&id) {
             let crashes = live.recent_crashes.get(&id).cloned().unwrap_or_default();
@@ -486,16 +491,11 @@ impl SharpPreview {
                 .flex()
                 .flex_col()
                 .gap(px(8.0))
-                .child(
-                    div()
-                        .text_size(px(10.0))
-                        .text_color(rgb(MUTED))
-                        .child(format!(
-                            "{} crash reports · {} log lines",
-                            crashes.len(),
-                            lines.as_ref().map_or(0, Vec::len)
-                        )),
-                )
+                .child(div().text_size(px(10.0)).text_color(rgb(MUTED)).child(t!(
+                    "{0} crash reports · {1} log lines",
+                    crashes.len(),
+                    lines.as_ref().map_or(0, Vec::len)
+                )))
                 .child(
                     div()
                         .flex()
@@ -504,18 +504,18 @@ impl SharpPreview {
                         .child(
                             self.tool_button(
                                 format!("diag-shader-{id}"),
-                                "Clear All Shader Caches",
+                                t!("Clear All Shader Caches"),
                             )
                             .on_click(cx.listener(
                                 move |this, _, _, cx| this.clear_shader_cache(name.clone(), cx),
                             )),
                         )
                         .child(
-                            self.tool_button(format!("diag-logs-{id}"), "Open Logs")
+                            self.tool_button(format!("diag-logs-{id}"), t!("Open Logs"))
                                 .on_click(cx.listener(|this, _, _, cx| this.open_log_folder(cx))),
                         )
                         .child(
-                            self.tool_button(format!("diag-bundle-{id}"), "Copy Bundle")
+                            self.tool_button(format!("diag-bundle-{id}"), t!("Copy Bundle"))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.copy_diagnostic_bundle(&bundle_app, cx)
                                 })),
@@ -527,7 +527,7 @@ impl SharpPreview {
                         .text_size(px(10.0))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(TEXT))
-                        .child("Recent crash reports"),
+                        .child(t!("Recent crash reports")),
                 );
                 for report in &crashes {
                     list =
@@ -558,7 +558,7 @@ impl SharpPreview {
                             .text_size(px(10.0))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(TEXT))
-                            .child("Recent launch log"),
+                            .child(t!("Recent launch log")),
                     )
                     .child(
                         div()
@@ -573,13 +573,15 @@ impl SharpPreview {
                             .text_color(rgb(crate::page_palette::tc(0xc8ccc9)))
                             .children(
                                 lines
-                                    .unwrap_or_else(|| vec!["No recent log lines loaded.".into()])
+                                    .unwrap_or_else(|| {
+                                        vec![t!("No recent log lines loaded.").into()]
+                                    })
                                     .into_iter()
                                     .map(|line| div().child(line)),
                             ),
                     ),
             );
-            column = column.child(self.bottle_panel("LOGS AND CRASH REPORTS", content));
+            column = column.child(self.bottle_panel(t!("LOGS AND CRASH REPORTS"), content));
         }
         column
     }

@@ -230,34 +230,38 @@ impl SharpPreview {
                 let status = live.gog_status.as_ref()?;
                 if !flag(status, "prefixInitialized") {
                     Some(DeckGate {
-                        heading: "Create the GOG prefix",
-                        description: "MetalSharp keeps GOG games in their own Wine prefix.",
-                        button: "Create Prefix",
+                        heading: t!("Create the GOG prefix"),
+                        description: t!("MetalSharp keeps GOG games in their own Wine prefix."),
+                        button: t!("Create Prefix"),
                         busy: live.gog_loading.contains("setup"),
                         step: GateStep::Prefix,
                     })
                 } else if !flag(status, "gogdlAvailable") {
                     // A prefix without gogdl (its install failed): setup installs it, keeping the prefix.
                     Some(DeckGate {
-                        heading: "Finish GOG setup",
-                        description: "GOG support didn't finish installing. MetalSharp will try again.",
-                        button: "Finish Setup",
+                        heading: t!("Finish GOG setup"),
+                        description: t!(
+                            "GOG support didn't finish installing. MetalSharp will try again."
+                        ),
+                        button: t!("Finish Setup"),
                         busy: live.gog_loading.contains("setup"),
                         step: GateStep::Prefix,
                     })
                 } else if !flag(status, "authenticated") {
                     Some(DeckGate {
-                        heading: "Log in to GOG",
-                        description: "MetalSharp captures the GOG login code from a sign-in window, then lists your games.",
-                        button: "Login",
+                        heading: t!("Log in to GOG"),
+                        description: t!(
+                            "MetalSharp captures the GOG login code from a sign-in window, then lists your games."
+                        ),
+                        button: t!("Login"),
                         busy: live.gog_loading.contains("login"),
                         step: GateStep::Login,
                     })
                 } else if live.gog_games.is_empty() {
                     Some(DeckGate {
-                        heading: "No GOG games yet",
-                        description: "Sync after adding games to your GOG account.",
-                        button: "Sync Library",
+                        heading: t!("No GOG games yet"),
+                        description: t!("Sync after adding games to your GOG account."),
+                        button: t!("Sync Library"),
                         busy: live.gog_loading.contains("sync"),
                         step: GateStep::Sync,
                     })
@@ -305,7 +309,7 @@ impl SharpPreview {
             _ => return,
         };
         if name.is_empty() {
-            crate::toast::error(cx, "The name can't be empty");
+            crate::toast::error(cx, t!("The name can't be empty"));
             return;
         }
         let id = id.to_owned();
@@ -320,7 +324,7 @@ impl SharpPreview {
                     crate::toast::error(
                         cx,
                         crate::live::error_text(r.as_ref())
-                            .unwrap_or_else(|| "Could not save the name".into()),
+                            .unwrap_or_else(|| t!("Could not save the name").into()),
                     );
                     return;
                 }
@@ -341,7 +345,7 @@ impl SharpPreview {
                         entry["name"] = serde_json::json!(saved);
                     }
                 }
-                crate::toast::success(cx, format!("Renamed to {saved}"));
+                crate::toast::success(cx, t!("Renamed to {0}", saved));
                 cx.notify();
             },
         );
@@ -361,7 +365,7 @@ impl SharpPreview {
                     crate::toast::error(
                         cx,
                         crate::live::error_text(r.as_ref())
-                            .unwrap_or_else(|| "Could not save the launch arguments".into()),
+                            .unwrap_or_else(|| t!("Could not save the launch arguments").into()),
                     );
                     return;
                 }
@@ -372,7 +376,7 @@ impl SharpPreview {
                 {
                     entry["user_launch_args"] = serde_json::json!(args);
                 }
-                crate::toast::success(cx, "Launch arguments saved");
+                crate::toast::success(cx, t!("Launch arguments saved"));
                 cx.notify();
             },
         );
@@ -402,7 +406,7 @@ impl SharpPreview {
                     crate::toast::error(
                         cx,
                         crate::live::error_text(r.as_ref())
-                            .unwrap_or_else(|| "Could not save the setting".into()),
+                            .unwrap_or_else(|| t!("Could not save the setting").into()),
                     );
                     return;
                 }
@@ -438,7 +442,7 @@ impl SharpPreview {
                     .map(|entry| text(&entry, "install_dir").to_owned())
                     .filter(|dir| !dir.is_empty())
                 else {
-                    crate::toast::error(cx, format!("Could not find {title}'s GameJolt folder"));
+                    crate::toast::error(cx, t!("Could not find {0}'s GameJolt folder", title));
                     return;
                 };
                 self.uninstall_gamejolt(id.to_owned(), title, dir, cx)

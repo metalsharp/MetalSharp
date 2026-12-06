@@ -419,7 +419,7 @@ impl SharpPreview {
     pub(super) fn install_exe(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             let Some(file) = rfd::AsyncFileDialog::new()
-                .add_filter("Windows installer", &["exe", "msi"])
+                .add_filter(t!("Windows installer"), &["exe", "msi"])
                 .pick_file()
                 .await
             else {
@@ -427,7 +427,7 @@ impl SharpPreview {
             };
             let path = file.path().to_string_lossy().into_owned();
             let _ = this.update(cx, move |_, cx| {
-                toast::info(cx, "Installing application...");
+                toast::info(cx, t!("Installing application..."));
                 live::call(
                     cx,
                     "POST",
@@ -441,7 +441,7 @@ impl SharpPreview {
                                 // installs is added when it exits.
                                 this.launch_app(app.clone(), cx);
                             } else {
-                                toast::success(cx, format!("Installed {}", s(app, "name")));
+                                toast::success(cx, t!("Installed {0}", s(app, "name")));
                             }
                             this.load(cx);
                         } else if r.as_ref().is_some_and(|r| is_ok(r) && b(r, "installing")) {
@@ -450,12 +450,12 @@ impl SharpPreview {
                                 r.as_ref()
                                     .and_then(|r| r.get("message"))
                                     .and_then(Value::as_str)
-                                    .unwrap_or("Installer started. Finish setup, then refresh Sharp Library.")
+                                    .unwrap_or(t!("Installer started. Finish setup, then refresh Sharp Library."))
                                     .to_owned(),
                             );
                             this.load(cx);
                         } else {
-                            toast::error(cx, error_text(r.as_ref()).unwrap_or_else(|| "Failed to install".into()));
+                            toast::error(cx, error_text(r.as_ref()).unwrap_or_else(|| t!("Failed to install").into()));
                         }
                     },
                 );
@@ -475,7 +475,7 @@ impl SharpPreview {
             .and_then(Value::as_str)
             .unwrap_or("auto")
             .to_owned();
-        toast::info(cx, format!("Launching {name}..."));
+        toast::info(cx, t!("Launching {0}...", name));
         live::call(
             cx,
             "POST",
@@ -504,22 +504,23 @@ impl SharpPreview {
                     toast::success(
                         cx,
                         match warning {
-                            Some(w) => format!("Launched {name}: {w}"),
-                            None => format!("Launched {name}"),
+                            Some(w) => t!("Launched {0}: {1}", name, w),
+                            None => t!("Launched {0}", name),
                         },
                     );
                     // MetalSharp Wine installs the WebView2 Runtime before the program starts, the first time
                     if r.as_ref().is_some_and(|r| b(r, "installing_webview2")) {
                         toast::info(
                             cx,
-                            format!(
-                                "Installing Microsoft Edge WebView2 for {name}. This happens once and takes about a minute."
+                            t!(
+                                "Installing Microsoft Edge WebView2 for {0}. This happens once and takes about a minute.",
+                                name
                             ),
                         );
                     }
                 } else {
-                    let error = error_text(r.as_ref())
-                        .unwrap_or_else(|| format!("Failed to launch {name}"));
+                    let error =
+                        error_text(r.as_ref()).unwrap_or_else(|| t!("Failed to launch {0}", name));
                     this.live_mut()
                         .launch_errors
                         .insert(id.clone(), error.clone());
@@ -543,11 +544,11 @@ impl SharpPreview {
             move |this, r, cx| {
                 if r.as_ref().is_some_and(is_ok) {
                     this.live_mut().sharp_running.remove(&id);
-                    toast::info(cx, format!("Closed {name}"));
+                    toast::info(cx, t!("Closed {0}", name));
                 } else {
                     toast::error(
                         cx,
-                        error_text(r.as_ref()).unwrap_or_else(|| format!("Could not close {name}")),
+                        error_text(r.as_ref()).unwrap_or_else(|| t!("Could not close {0}", name)),
                     );
                     this.refresh_sharp_running(cx);
                 }
@@ -563,7 +564,7 @@ impl SharpPreview {
     pub(super) fn set_app_cover(&mut self, id: String, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             let Some(file) = rfd::AsyncFileDialog::new()
-                .add_filter("Image", &["jpg", "jpeg", "png", "webp"])
+                .add_filter(t!("Image"), &["jpg", "jpeg", "png", "webp"])
                 .pick_file()
                 .await
             else {
@@ -584,13 +585,13 @@ impl SharpPreview {
                                     cache.forget(&format!("sharp-app-{id}"), cx)
                                 });
                             }
-                            toast::success(cx, "Cover updated");
+                            toast::success(cx, t!("Cover updated"));
                             this.load(cx);
                         } else {
                             toast::error(
                                 cx,
                                 error_text(r.as_ref())
-                                    .unwrap_or_else(|| "Failed to set cover".into()),
+                                    .unwrap_or_else(|| t!("Failed to set cover").into()),
                             );
                         }
                     },
@@ -609,12 +610,12 @@ impl SharpPreview {
             live::DEFAULT_TIMEOUT,
             move |this, r, cx| {
                 if r.as_ref().is_some_and(is_ok) {
-                    toast::success(cx, format!("Uninstalled {name}"));
+                    toast::success(cx, t!("Uninstalled {0}", name));
                     this.load(cx);
                 } else {
                     toast::error(
                         cx,
-                        error_text(r.as_ref()).unwrap_or_else(|| "Failed to uninstall".into()),
+                        error_text(r.as_ref()).unwrap_or_else(|| t!("Failed to uninstall").into()),
                     );
                 }
             },
@@ -758,13 +759,13 @@ impl SharpPreview {
                         this.live_mut().gog_status = Some(status);
                     }
                     this.refresh_gog(cx);
-                    toast::success(cx, "GOG prefix ready");
+                    toast::success(cx, t!("GOG prefix ready"));
                 } else {
                     let hangup = r.is_none()
                         || error_text(r.as_ref())
                             .is_some_and(|e| e.to_lowercase().contains("socket hang up"));
                     let error = error_text(r.as_ref())
-                        .unwrap_or_else(|| "Failed to initialize GOG prefix".into());
+                        .unwrap_or_else(|| t!("Failed to initialize GOG prefix").into());
                     // Decide after the refreshed status arrives (Electron awaits refreshGog).
                     live::call(
                         cx,
@@ -784,7 +785,7 @@ impl SharpPreview {
                                 .as_ref()
                                 .is_some_and(|s| b(s, "prefixInitialized"));
                             if hangup && initialized {
-                                toast::success(cx, "GOG prefix ready");
+                                toast::success(cx, t!("GOG prefix ready"));
                             } else {
                                 toast::error(cx, error);
                             }
@@ -816,11 +817,12 @@ impl SharpPreview {
                     crate::mini_browser::forget_browser_sign_in(
                         crate::mini_browser::BrowserPurpose::GogAuth,
                     );
-                    toast::success(cx, "GOG disconnected");
+                    toast::success(cx, t!("GOG disconnected"));
                 } else {
                     toast::error(
                         cx,
-                        error_text(r.as_ref()).unwrap_or_else(|| "Failed to disconnect GOG".into()),
+                        error_text(r.as_ref())
+                            .unwrap_or_else(|| t!("Failed to disconnect GOG").into()),
                     );
                 }
                 cx.notify();
@@ -852,7 +854,7 @@ impl SharpPreview {
         if self.live_mut().oauth.is_some() {
             // One sign-in window at a time; a second would orphan the first result.
             self.live_mut().gog_loading.remove("login");
-            toast::error(cx, "Finish the open sign-in window first");
+            toast::error(cx, t!("Finish the open sign-in window first"));
             cx.notify();
             return;
         }
@@ -861,7 +863,7 @@ impl SharpPreview {
             let request = crate::mini_browser::MiniBrowserRequest::new(
                 purpose,
                 url,
-                "MetalSharp account sign-in",
+                t!("MetalSharp account sign-in"),
             );
             if let (Ok(request), Some(mtm)) = (request, objc2::MainThreadMarker::new()) {
                 let (tx, rx) = std::sync::mpsc::channel();
@@ -881,7 +883,7 @@ impl SharpPreview {
             }
         }
         self.live_mut().gog_loading.remove("login");
-        toast::error(cx, "Could not open the sign-in window");
+        toast::error(cx, t!("Could not open the sign-in window"));
         cx.notify();
     }
 
@@ -893,7 +895,7 @@ impl SharpPreview {
         use crate::mini_browser::MiniBrowserResult as R;
         match result {
             R::GogCode(code) => {
-                toast::success(cx, "GOG login code captured; finishing connection…");
+                toast::success(cx, t!("GOG login code captured; finishing connection…"));
                 live::call(
                     cx,
                     "POST",
@@ -909,13 +911,13 @@ impl SharpPreview {
                             .cloned()
                         {
                             this.live_mut().gog_status = Some(status);
-                            toast::success(cx, "GOG connected");
+                            toast::success(cx, t!("GOG connected"));
                             this.sync_gog(cx);
                         } else {
                             toast::error(
                                 cx,
                                 error_text(r.as_ref())
-                                    .unwrap_or_else(|| "Failed to connect GOG".into()),
+                                    .unwrap_or_else(|| t!("Failed to connect GOG").into()),
                             );
                         }
                         cx.notify();
@@ -924,11 +926,11 @@ impl SharpPreview {
             }
             R::Cancelled => {
                 self.live_mut().gog_loading.remove("login");
-                toast::error(cx, "GOG login cancelled");
+                toast::error(cx, t!("GOG login cancelled"));
             }
             _ => {
                 self.live_mut().gog_loading.remove("login");
-                toast::error(cx, "Failed to connect GOG");
+                toast::error(cx, t!("Failed to connect GOG"));
             }
         }
         cx.notify();
@@ -953,12 +955,12 @@ impl SharpPreview {
                         this.live_mut().gog_status = Some(status.clone());
                     }
                     this.refresh_gog(cx);
-                    toast::success(cx, "GOG library synced");
+                    toast::success(cx, t!("GOG library synced"));
                 } else {
                     toast::error(
                         cx,
                         error_text(r.as_ref())
-                            .unwrap_or_else(|| "Failed to sync GOG library".into()),
+                            .unwrap_or_else(|| t!("Failed to sync GOG library").into()),
                     );
                 }
                 cx.notify();
@@ -1001,7 +1003,7 @@ impl SharpPreview {
                     .cloned()
                 {
                     this.upsert_gog_game(game);
-                    toast::success(cx, format!("Downloading {title}"));
+                    toast::success(cx, t!("Downloading {0}", title));
                     this.monitor_gog_progress(id, 0, cx);
                 } else if path.is_none() && r.as_ref().is_some_and(|r| b(r, "needs_location")) {
                     let game = this
@@ -1018,7 +1020,7 @@ impl SharpPreview {
                     toast::error(
                         cx,
                         error_text(r.as_ref())
-                            .unwrap_or_else(|| format!("Failed to download {title}")),
+                            .unwrap_or_else(|| t!("Failed to download {0}", title)),
                     );
                 }
                 cx.notify();
@@ -1035,7 +1037,7 @@ impl SharpPreview {
     ) {
         cx.spawn(async move |this, cx| {
             let Some(folder) = rfd::AsyncFileDialog::new()
-                .set_title(format!("Choose install folder for {title}"))
+                .set_title(t!("Choose install folder for {0}", title))
                 .pick_folder()
                 .await
             else {
@@ -1123,12 +1125,11 @@ impl SharpPreview {
                 {
                     this.upsert_gog_game(game);
                     crate::launch_overlay::hint_later(title.clone(), cx);
-                    toast::success(cx, format!("{title} launched"));
+                    toast::success(cx, t!("{0} launched", title));
                 } else {
                     toast::error(
                         cx,
-                        error_text(r.as_ref())
-                            .unwrap_or_else(|| format!("Failed to launch {title}")),
+                        error_text(r.as_ref()).unwrap_or_else(|| t!("Failed to launch {0}", title)),
                     );
                 }
                 cx.notify();
@@ -1155,11 +1156,11 @@ impl SharpPreview {
                     .cloned()
                 {
                     this.upsert_gog_game(game);
-                    toast::success(cx, format!("{title} stopped"));
+                    toast::success(cx, t!("{0} stopped", title));
                 } else {
                     toast::error(
                         cx,
-                        error_text(r.as_ref()).unwrap_or_else(|| format!("Failed to stop {title}")),
+                        error_text(r.as_ref()).unwrap_or_else(|| t!("Failed to stop {0}", title)),
                     );
                 }
                 cx.notify();
@@ -1189,12 +1190,12 @@ impl SharpPreview {
                     .cloned()
                 {
                     this.upsert_gog_game(game);
-                    toast::success(cx, format!("{title} uninstalled"));
+                    toast::success(cx, t!("{0} uninstalled", title));
                 } else {
                     toast::error(
                         cx,
                         error_text(r.as_ref())
-                            .unwrap_or_else(|| format!("Failed to uninstall {title}")),
+                            .unwrap_or_else(|| t!("Failed to uninstall {0}", title)),
                     );
                 }
                 cx.notify();
@@ -1231,7 +1232,7 @@ impl SharpPreview {
                         toast::error(
                             cx,
                             error_text(r.as_ref())
-                                .unwrap_or_else(|| "Could not stage the graphics route".into()),
+                                .unwrap_or_else(|| t!("Could not stage the graphics route").into()),
                         );
                     }
                 },
@@ -1336,7 +1337,7 @@ impl SharpPreview {
                 this.live_mut().gj_loading = false;
                 let Some(r) = r.filter(is_ok) else {
                     if show {
-                        toast::error(cx, "GameJolt scan failed");
+                        toast::error(cx, t!("GameJolt scan failed"));
                     }
                     cx.notify();
                     return;
@@ -1357,10 +1358,11 @@ impl SharpPreview {
                 if show {
                     toast::success(
                         cx,
-                        format!(
-                            "Found {count} GameJolt game{}",
-                            if count == 1 { "" } else { "s" }
-                        ),
+                        if count == 1 {
+                            t!("Found 1 GameJolt game").to_owned()
+                        } else {
+                            t!("Found {0} GameJolt games", count)
+                        },
                     );
                 }
                 cx.notify();
@@ -1371,7 +1373,7 @@ impl SharpPreview {
     pub(super) fn choose_gamejolt_storage(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             let Some(folder) = rfd::AsyncFileDialog::new()
-                .set_title("Choose the parent folder for GameJolt games")
+                .set_title(t!("Choose the parent folder for GameJolt games"))
                 .pick_folder()
                 .await
             else {
@@ -1392,8 +1394,9 @@ impl SharpPreview {
                         } else {
                             toast::error(
                                 cx,
-                                error_text(r.as_ref())
-                                    .unwrap_or_else(|| "Could not change GameJolt storage".into()),
+                                error_text(r.as_ref()).unwrap_or_else(|| {
+                                    t!("Could not change GameJolt storage").into()
+                                }),
                             );
                         }
                     },
@@ -1448,7 +1451,7 @@ impl SharpPreview {
         } else {
             s(&game, "engine").to_owned()
         };
-        toast::info(cx, format!("Launching {name}..."));
+        toast::info(cx, t!("Launching {0}...", name));
         live::call(
             cx,
             "POST",
@@ -1464,12 +1467,11 @@ impl SharpPreview {
                 {
                     this.live_mut().gj_running.insert(id.clone(), pid);
                     crate::launch_overlay::hint_later(name.clone(), cx);
-                    toast::success(cx, format!("Launched {name}"));
+                    toast::success(cx, t!("Launched {0}", name));
                 } else {
                     toast::error(
                         cx,
-                        error_text(r.as_ref())
-                            .unwrap_or_else(|| format!("Failed to launch {name}")),
+                        error_text(r.as_ref()).unwrap_or_else(|| t!("Failed to launch {0}", name)),
                     );
                 }
                 cx.notify();
@@ -1492,7 +1494,7 @@ impl SharpPreview {
                 } else {
                     toast::error(
                         cx,
-                        error_text(r.as_ref()).unwrap_or_else(|| format!("Could not stop {name}")),
+                        error_text(r.as_ref()).unwrap_or_else(|| t!("Could not stop {0}", name)),
                     );
                     this.refresh_gamejolt_running(cx);
                 }
@@ -1519,13 +1521,13 @@ impl SharpPreview {
                     toast::error(
                         cx,
                         error_text(r.as_ref())
-                            .unwrap_or_else(|| format!("Could not uninstall {name}")),
+                            .unwrap_or_else(|| t!("Could not uninstall {0}", name)),
                     );
                     return;
                 }
                 this.live_mut().gj_running.remove(&id);
                 this.sync_gamejolt(false, cx);
-                toast::success(cx, format!("{name} uninstalled"));
+                toast::success(cx, t!("{0} uninstalled", name));
             },
         );
     }
@@ -1565,7 +1567,7 @@ impl SharpPreview {
                     toast::error(
                         cx,
                         error_text(r.as_ref())
-                            .unwrap_or_else(|| "Could not save GameJolt launch option".into()),
+                            .unwrap_or_else(|| t!("Could not save GameJolt launch option").into()),
                     );
                     cx.notify();
                 }
@@ -1590,17 +1592,18 @@ impl SharpPreview {
     pub(super) fn confirm_copy(action: &SharpConfirm) -> (String, String, &'static str) {
         match action {
             SharpConfirm::UninstallApp(_, name) => {
-                (format!("Uninstall {name}?"), String::new(), "Uninstall")
+                (t!("Uninstall {0}?", name), String::new(), t!("Uninstall"))
             }
             SharpConfirm::DisconnectGog => (
-                "Disconnect GOG?".into(),
-                "Disconnect GOG and show Login again? Installed games will stay on disk.".into(),
-                "Disconnect",
+                t!("Disconnect GOG?").into(),
+                t!("Disconnect GOG and show Login again? Installed games will stay on disk.")
+                    .into(),
+                t!("Disconnect"),
             ),
             SharpConfirm::UninstallGameJolt(_, name, _) => (
-                format!("Uninstall {name}?"),
-                "This removes its GameJolt folder and cannot be undone.".into(),
-                "Uninstall",
+                t!("Uninstall {0}?", name),
+                t!("This removes its GameJolt folder and cannot be undone.").into(),
+                t!("Uninstall"),
             ),
         }
     }
@@ -1619,12 +1622,12 @@ impl SharpPreview {
                     self.sync_gog(cx);
                 } else {
                     self.refresh_gog(cx);
-                    toast::success(cx, "GOG status refreshed");
+                    toast::success(cx, t!("GOG status refreshed"));
                 }
             }
             _ => {
                 self.load(cx);
-                toast::success(cx, "Sharp Library refreshed");
+                toast::success(cx, t!("Sharp Library refreshed"));
             }
         }
     }

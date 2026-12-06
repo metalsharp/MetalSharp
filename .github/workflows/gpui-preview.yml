@@ -47,6 +47,8 @@ jobs:
         run: cargo fmt --manifest-path app-gpui/Cargo.toml --check
       - name: Check source-derived backend migration inventory
         run: python3 app-gpui/inventory-backend-routes.py --check
+      - name: Check every language has every text
+        run: python3 app-gpui/i18n-catalog.py --check
       - name: Generate ignored dock-artwork fixtures
         working-directory: app-gpui
         run: swift generate-dock-art.swift

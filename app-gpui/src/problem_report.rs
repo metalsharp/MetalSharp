@@ -22,6 +22,7 @@ use std::process::Command;
 use std::time::{Duration, SystemTime};
 
 /// What the report says of the game.
+#[derive(Default)]
 pub struct GameFacts {
     pub name: String,
     pub appid: u64,
@@ -407,6 +408,18 @@ fn mac_path(path: &str) -> String {
     path.to_owned()
 }
 
+/// The newest launch logs (`<home>/logs/launches`), newest first: where a game's own are looked for.
+fn recent_launches(home: &Path) -> Vec<PathBuf> {
+    newest_files(&home.join("logs").join("launches"), 200)
+}
+
+/// The game's newest launch log, if it has one among the recent launches.
+pub fn newest_launch_log(home: &Path, game: &GameFacts) -> Option<PathBuf> {
+    recent_launches(home)
+        .into_iter()
+        .find(|file| is_game_launch(file, game))
+}
+
 fn day_name(time: SystemTime) -> String {
     let seconds = time
         .duration_since(SystemTime::UNIX_EPOCH)
@@ -443,7 +456,7 @@ pub fn build(home: &Path, desktop: &Path, game: &GameFacts) -> io::Result<PathBu
     if game.appid != 0 {
         ids.push(game.appid.to_string());
     }
-    let recent = newest_files(&logs.join("launches"), 200);
+    let recent = recent_launches(home);
     let launches: Vec<PathBuf> = recent
         .iter()
         .filter(|file| is_game_launch(file, game))

@@ -1,12 +1,11 @@
+#[macro_use]
+mod i18n;
+
 mod app_menu;
-#[allow(dead_code)]
 mod artwork;
-#[allow(dead_code)]
 mod backend;
 mod backend_host;
 mod compat;
-#[allow(dead_code)]
-mod configuration;
 mod data_location;
 mod diagnostics;
 mod host_actions;
@@ -19,7 +18,6 @@ mod liquid_glass;
 mod live;
 mod logs_preview;
 mod markdown;
-#[allow(dead_code)]
 mod mini_browser;
 mod motion;
 mod mullion_switches;
@@ -30,7 +28,6 @@ mod scrollbar;
 mod search_input;
 mod settings_preview;
 mod sharp_preview;
-#[allow(dead_code)]
 mod sparkle;
 mod streaming;
 mod toast;
@@ -71,9 +68,6 @@ impl gpui::AssetSource for PreviewIcons {
             "stream-wifi.svg" => Some(Cow::Borrowed(include_bytes!("../assets/stream-wifi.svg"))),
             "theme-forest.svg" => Some(Cow::Borrowed(include_bytes!("../assets/theme-forest.svg"))),
             "theme-orange.svg" => Some(Cow::Borrowed(include_bytes!("../assets/theme-orange.svg"))),
-            "source-installers.svg" => Some(Cow::Borrowed(include_bytes!(
-                "../assets/source-installers.svg"
-            ))),
             "source-gog.svg" => Some(Cow::Borrowed(include_bytes!("../assets/source-gog.svg"))),
             "source-epic.svg" => Some(Cow::Borrowed(include_bytes!("../assets/source-epic.svg"))),
             "source-gamejolt.svg" => Some(Cow::Borrowed(include_bytes!(
@@ -87,11 +81,6 @@ impl gpui::AssetSource for PreviewIcons {
             ))),
             "icon-steam.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icon-steam.svg"))),
             "icon-ubisoft.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icon-ubisoft.svg"))),
-            "icon-gamepad.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icon-gamepad.svg"))),
-            "icon-sharp.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icon-sharp.svg"))),
-            "icon-collection.svg" => Some(Cow::Borrowed(include_bytes!(
-                "../assets/icon-collection.svg"
-            ))),
             "icon-logs.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icon-logs.svg"))),
             "icon-sidebar.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icon-sidebar.svg"))),
             "icon-more.svg" => Some(Cow::Borrowed(include_bytes!("../assets/icon-more.svg"))),
@@ -127,16 +116,12 @@ impl gpui::AssetSource for PreviewIcons {
             "theme-forest.svg".into(),
             "theme-orange.svg".into(),
             "launch-settings.svg".into(),
-            "source-installers.svg".into(),
             "source-gog.svg".into(),
             "source-epic.svg".into(),
             "source-gamejolt.svg".into(),
             "source-empty-monitor.svg".into(),
             "icon-steam.svg".into(),
             "icon-ubisoft.svg".into(),
-            "icon-gamepad.svg".into(),
-            "icon-sharp.svg".into(),
-            "icon-collection.svg".into(),
             "icon-logs.svg".into(),
             "icon-sidebar.svg".into(),
             "icon-more.svg".into(),
@@ -214,28 +199,6 @@ fn main() -> Result<()> {
         });
         return Ok(());
     }
-    // Electron `isProcessManagerOnlyRuntime`: only the Cmd+P HUD, talking to
-    // whatever backend is already listening; no main window, no owned backend.
-    if std::env::var("METALSHARP_PROCESS_MANAGER_ONLY").as_deref() == Ok("1")
-        || args.iter().any(|arg| arg == "--process-manager-overlay")
-    {
-        let config = backend_host::HostConfig::from_environment(false)?;
-        Application::new()
-            .with_assets(PreviewIcons)
-            .run(move |cx: &mut App| {
-                cx.set_global(live::Live::new(config));
-                hotkeys::register();
-                process_manager::install(cx);
-                process_manager::toggle(cx);
-                cx.on_window_closed(|cx| {
-                    if cx.windows().is_empty() {
-                        cx.quit();
-                    }
-                })
-                .detach();
-            });
-        return Ok(());
-    }
     // Default launch is the production app (~/.metalsharp/run/backend.sock), like Electron.
     let preview_bounds = match args.as_slice() {
         [mode] => preview_size(mode)?,
@@ -250,11 +213,8 @@ fn main() -> Result<()> {
         [_] if preview_bounds.is_some() => None,
         #[cfg(all(target_os = "macos", feature = "browser-fixture"))]
         [mode] if mode == "--browser-fixture" || mode == "--browser-steam-test" => None,
-        [mode] if mode == "--connected-validation" || mode == "--connected-setup-validation" => {
+        [mode] if mode == "--connected-validation" => {
             Some(backend_host::HostConfig::from_environment(true)?)
-        }
-        [mode] if mode == "--connected-production" => {
-            Some(backend_host::HostConfig::from_environment(false)?)
         }
         // macOS may pass -psn_*/-NS* launch arguments; treat as a normal launch.
         _ if args.iter().all(|arg| {
@@ -424,11 +384,7 @@ mod tests {
         ] {
             assert_eq!(preview_size(argument).unwrap(), Some(expected));
         }
-        for argument in [
-            "--connected-validation",
-            "--connected-production",
-            "-psn_0_1",
-        ] {
+        for argument in ["--connected-validation", "-psn_0_1"] {
             assert_eq!(preview_size(argument).unwrap(), None);
         }
     }

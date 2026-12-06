@@ -11,28 +11,7 @@ use serde_json::{Value, json};
 
 use std::collections::HashMap;
 
-const LANGUAGES: [(&str, &str); 20] = [
-    ("en", "English"),
-    ("zh-CN", "简体中文"),
-    ("es", "Español"),
-    ("hi", "हिन्दी"),
-    ("ar", "العربية"),
-    ("pt-BR", "Português (Brasil)"),
-    ("bn", "বাংলা"),
-    ("ru", "Русский"),
-    ("ja", "日本語"),
-    ("pa", "ਪੰਜਾਬੀ"),
-    ("de", "Deutsch"),
-    ("jv", "Basa Jawa"),
-    ("ko", "한국어"),
-    ("fr", "Français"),
-    ("te", "తెలుగు"),
-    ("vi", "Tiếng Việt"),
-    ("tr", "Türkçe"),
-    ("ur", "اردو"),
-    ("it", "Italiano"),
-    ("mr", "मराठी"),
-];
+use crate::i18n::LANGUAGES;
 
 #[derive(Clone, Debug)]
 pub enum SettingsPreviewEvent {
@@ -201,8 +180,6 @@ pub struct SettingsPreview {
     exclude_native: bool,
     native_busy: bool,
     backend_restarting: bool,
-    shader_cache: Option<Value>,
-    pipeline_cache: Option<Value>,
     /// FEX only: each graphics lane's caches (`lanes` in `/cache/size`), by lane id.
     cache_lanes: Option<Value>,
     /// /runtime/state: which Wine runtimes are installed, and the active one.
@@ -237,22 +214,26 @@ const X86_64_CACHE_LANES: [(&str, &str, &str); 4] = [
     (
         "dxmt",
         "Mullion (DXMT)",
-        "Mullion's shader databases per game, and Metal's pipeline cache that every Mullion game shares (cleared only after you confirm)",
+        tn!(
+            "Mullion's shader databases per game, and Metal's pipeline cache that every Mullion game shares (cleared only after you confirm)"
+        ),
     ),
     (
         "vkd3d",
         "VKD3D-Proton",
-        "VKD3D-Proton's pipeline cache and DXVK state caches for games on the VKD3D-Proton lane",
+        tn!(
+            "VKD3D-Proton's pipeline cache and DXVK state caches for games on the VKD3D-Proton lane"
+        ),
     ),
     (
         "dxvk",
         "DXVK",
-        "DXVK's state caches for games on the DXVK lane",
+        tn!("DXVK's state caches for games on the DXVK lane"),
     ),
     (
         "d3dmetal",
         "D3DMetal",
-        "Metal's shader cache for games on Apple's D3DMetal lane",
+        tn!("Metal's shader cache for games on Apple's D3DMetal lane"),
     ),
 ];
 
@@ -269,17 +250,21 @@ const FEX_CACHE_LANES: [(&str, &str, &str); 3] = [
     (
         "dxmt",
         "Mullion (DXMT)",
-        "Mullion's shader databases per game, and Metal's pipeline cache that every Mullion game shares (cleared only after you confirm)",
+        tn!(
+            "Mullion's shader databases per game, and Metal's pipeline cache that every Mullion game shares (cleared only after you confirm)"
+        ),
     ),
     (
         "vkd3d",
         "VKD3D-Proton",
-        "VKD3D-Proton's pipeline cache and DXVK state caches for games on the VKD3D-Proton lane",
+        tn!(
+            "VKD3D-Proton's pipeline cache and DXVK state caches for games on the VKD3D-Proton lane"
+        ),
     ),
     (
         "dxvk",
         "DXVK",
-        "DXVK's state caches for games on the DXVK lane",
+        tn!("DXVK's state caches for games on the DXVK lane"),
     ),
 ];
 
@@ -340,11 +325,11 @@ fn format_cache(cache: Option<&Value>) -> (String, bool) {
         return ("...".into(), false);
     };
     match cache.get("status").and_then(Value::as_str) {
-        Some("missing") => ("Missing".into(), false),
-        Some("empty") => ("Empty".into(), false),
+        Some("missing") => (t!("Missing").into(), false),
+        Some("empty") => (t!("Empty").into(), false),
         _ => (
-            format!(
-                "{} · {} files",
+            t!(
+                "{0} · {1} files",
                 format_bytes(cache.get("bytes").and_then(Value::as_u64).unwrap_or(0)),
                 cache.get("files").and_then(Value::as_u64).unwrap_or(0)
             ),
@@ -375,8 +360,6 @@ impl SettingsPreview {
             exclude_native: false,
             native_busy: false,
             backend_restarting: false,
-            shader_cache: None,
-            pipeline_cache: None,
             cache_lanes: None,
             runtime_state: None,
             uninstalling_runtime: false,
@@ -390,7 +373,7 @@ impl SettingsPreview {
             language_menu: false,
             uninstalling: false,
             language_anchor: gpui::Point::default(),
-            notice: Some("Preview mode · changes aren’t saved"),
+            notice: Some(tn!("Preview mode · changes aren’t saved")),
         }
     }
 
@@ -483,7 +466,7 @@ impl SettingsPreview {
             .gap(px(8.));
         if current.is_some() {
             control = control.child(
-                self.action_button("move-data-mac", "Move to This Mac", false)
+                self.action_button("move-data-mac", t!("Move to This Mac"), false)
                     .on_click(cx.listener(|s, _, _, cx| {
                         s.move_target = Some(Target::ThisMac);
                         s.confirm = Some(ConfirmAction::MoveData);
@@ -499,7 +482,7 @@ impl SettingsPreview {
             control = control.child(
                 self.action_button(
                     ("move-data-drive", index),
-                    format!("Move to {}", drive.name),
+                    t!("Move to {0}", drive.name),
                     false,
                 )
                 .on_click(cx.listener(move |s, _, _, cx| {
@@ -520,16 +503,19 @@ impl SettingsPreview {
             .unwrap_or_default();
         match &self.data_location {
             Some(Location::Drive { folder, name }) => {
-                format!(
-                    "On {name}{size}, in {}. The drive needs to be connected to use MetalSharp.",
+                t!(
+                    "On {0}{1}, in {2}. The drive needs to be connected to use MetalSharp.",
+                    name,
+                    size,
                     folder.display()
                 )
             }
             Some(Location::Disconnected { name, .. }) => {
-                format!("On {name}, which isn't connected.")
+                t!("On {0}, which isn't connected.", name)
             }
-            _ => format!(
-                "On this Mac{size}. Moving it to an external drive frees space here; the drive then needs to be connected to use MetalSharp."
+            _ => t!(
+                "On this Mac{0}. Moving it to an external drive frees space here; the drive then needs to be connected to use MetalSharp.",
+                size
             ),
         }
     }
@@ -583,8 +569,6 @@ impl SettingsPreview {
             live::DEFAULT_TIMEOUT,
             |this, r, cx| {
                 if let Some(r) = r.filter(is_ok) {
-                    this.shader_cache = r.get("shader_cache").cloned();
-                    this.pipeline_cache = r.get("pipeline_cache").cloned();
                     this.cache_lanes = r.get("lanes").cloned();
                     cx.notify();
                 }
@@ -644,7 +628,7 @@ impl SettingsPreview {
         }
         self.uninstalling_runtime = true;
         let name = if variant == "fex" { "FEX" } else { "x86_64" };
-        toast::info(cx, format!("Uninstalling the {name} Wine runtime…"));
+        toast::info(cx, t!("Uninstalling the {0} Wine runtime…", name));
         cx.notify();
         live::call(
             cx,
@@ -656,17 +640,18 @@ impl SettingsPreview {
                 this.uninstalling_runtime = false;
                 match r.as_ref() {
                     Some(r) if is_ok(r) => {
-                        toast::success(cx, format!("The {name} Wine runtime is uninstalled"));
+                        toast::success(cx, t!("The {0} Wine runtime is uninstalled", name));
                         let restart = r.get("restart").and_then(Value::as_bool) == Some(true);
                         cx.emit(SettingsPreviewEvent::RuntimeUninstalled { restart });
                     }
                     r => toast::error(
                         cx,
-                        format!(
-                            "Could not uninstall the {name} Wine runtime: {}",
+                        t!(
+                            "Could not uninstall the {0} Wine runtime: {1}",
+                            name,
                             r.and_then(|r| r.get("error"))
                                 .and_then(Value::as_str)
-                                .unwrap_or("no reply")
+                                .unwrap_or(t!("no reply"))
                         ),
                     ),
                 }
@@ -682,7 +667,7 @@ impl SettingsPreview {
         };
         let key = input.read(cx).content.trim().to_owned();
         if key.is_empty() {
-            toast::error(cx, "Please enter a Steam API key");
+            toast::error(cx, t!("Please enter a Steam API key"));
             return;
         }
         live::call(
@@ -696,7 +681,7 @@ impl SettingsPreview {
                     toast::error(
                         cx,
                         error_text(r.as_ref())
-                            .unwrap_or_else(|| "Failed to save Steam API key".into()),
+                            .unwrap_or_else(|| t!("Failed to save Steam API key").into()),
                     );
                     return;
                 }
@@ -715,9 +700,9 @@ impl SettingsPreview {
                     .and_then(Value::as_bool)
                     == Some(false)
                 {
-                    toast::error(cx, "API key saved, but SteamID was not detected yet");
+                    toast::error(cx, t!("API key saved, but SteamID was not detected yet"));
                 } else {
-                    toast::success(cx, format!("API key saved — synced {total} games"));
+                    toast::success(cx, t!("API key saved — synced {0} games", total));
                 }
             },
         );
@@ -748,7 +733,7 @@ impl SettingsPreview {
                     Some(json!({"deviceName": name})),
                     live::DEFAULT_TIMEOUT,
                     move |_, _, cx| {
-                        toast::success(cx, format!("Device name changed to {name}"));
+                        toast::success(cx, t!("Device name changed to {0}", name));
                     },
                 );
             },
@@ -768,7 +753,7 @@ impl SettingsPreview {
     fn restart_wine_steam(&mut self, cx: &mut Context<Self>) {
         self.retina_restart = false;
         cx.notify();
-        toast::success(cx, "Restarting Wine Steam...");
+        toast::success(cx, t!("Restarting Wine Steam..."));
         live::call(
             cx,
             "POST",
@@ -779,7 +764,8 @@ impl SettingsPreview {
                 if !r.as_ref().is_some_and(is_ok) {
                     toast::error(
                         cx,
-                        error_text(r.as_ref()).unwrap_or_else(|| "Wine Steam did not stop".into()),
+                        error_text(r.as_ref())
+                            .unwrap_or_else(|| t!("Wine Steam did not stop").into()),
                     );
                     cx.emit(SettingsPreviewEvent::RefreshLaunchers);
                     return;
@@ -792,12 +778,15 @@ impl SettingsPreview {
                     live::STEAM_LAUNCH_TIMEOUT,
                     |_, r, cx| {
                         if r.as_ref().is_some_and(is_ok) {
-                            toast::success(cx, "Wine Steam restarted with the new Retina setting");
+                            toast::success(
+                                cx,
+                                t!("Wine Steam restarted with the new Retina setting"),
+                            );
                         } else {
                             toast::error(
                                 cx,
                                 error_text(r.as_ref())
-                                    .unwrap_or_else(|| "Failed to start Steam".into()),
+                                    .unwrap_or_else(|| t!("Failed to start Steam").into()),
                             );
                         }
                         cx.emit(SettingsPreviewEvent::RefreshLaunchers);
@@ -813,7 +802,7 @@ impl SettingsPreview {
             return;
         }
         self.steam_installing = true;
-        toast::info(cx, "Installing Wine Steam…");
+        toast::info(cx, t!("Installing Wine Steam…"));
         cx.notify();
         live::call(
             cx,
@@ -829,7 +818,7 @@ impl SettingsPreview {
                     toast::error(
                         cx,
                         error_text(r.as_ref())
-                            .unwrap_or_else(|| "Could not install Wine Steam".into()),
+                            .unwrap_or_else(|| t!("Could not install Wine Steam").into()),
                     );
                     cx.notify();
                 }
@@ -857,7 +846,7 @@ impl SettingsPreview {
                         if flag("installed") && !flag("installing") {
                             this.steam_installing = false;
                             this.app.wine_steam_installed = true;
-                            toast::success(cx, "Wine Steam is installed");
+                            toast::success(cx, t!("Wine Steam is installed"));
                             cx.emit(SettingsPreviewEvent::RefreshLaunchers);
                             cx.notify();
                         } else if !flag("installing")
@@ -865,7 +854,7 @@ impl SettingsPreview {
                             || started.elapsed() > std::time::Duration::from_secs(900)
                         {
                             this.steam_installing = false;
-                            toast::error(cx, "Wine Steam did not finish installing");
+                            toast::error(cx, t!("Wine Steam did not finish installing"));
                             cx.notify();
                         } else {
                             this.poll_wine_steam_install(started, cx);
@@ -883,7 +872,7 @@ impl SettingsPreview {
             return;
         }
         self.steam_deleting = true;
-        toast::info(cx, "Deleting Wine Steam…");
+        toast::info(cx, t!("Deleting Wine Steam…"));
         cx.notify();
         live::call(
             cx,
@@ -896,12 +885,12 @@ impl SettingsPreview {
                 if r.as_ref().is_some_and(is_ok) {
                     this.app.wine_steam_installed = false;
                     this.app.wine_steam_running = false;
-                    toast::success(cx, "Wine Steam is deleted. Its games and saves stay.");
+                    toast::success(cx, t!("Wine Steam is deleted. Its games and saves stay."));
                 } else {
                     toast::error(
                         cx,
                         error_text(r.as_ref())
-                            .unwrap_or_else(|| "Could not delete Wine Steam".into()),
+                            .unwrap_or_else(|| t!("Could not delete Wine Steam").into()),
                     );
                 }
                 cx.emit(SettingsPreviewEvent::RefreshLaunchers);
@@ -925,19 +914,19 @@ impl SettingsPreview {
                             .and_then(Value::as_bool)
                             == Some(false);
                     if stopped {
-                        toast::success(cx, "Wine Steam stopped");
+                        toast::success(cx, t!("Wine Steam stopped"));
                     } else {
                         toast::error(
                             cx,
                             error_text(r.as_ref())
-                                .unwrap_or_else(|| "Wine Steam is still running".into()),
+                                .unwrap_or_else(|| t!("Wine Steam is still running").into()),
                         );
                     }
                     cx.emit(SettingsPreviewEvent::RefreshLaunchers);
                 },
             );
         } else {
-            toast::success(cx, "Starting Steam...");
+            toast::success(cx, t!("Starting Steam..."));
             live::call(
                 cx,
                 "POST",
@@ -946,12 +935,12 @@ impl SettingsPreview {
                 live::STEAM_LAUNCH_TIMEOUT,
                 |_, r, cx| {
                     if r.as_ref().is_some_and(is_ok) {
-                        toast::success(cx, "Steam started");
+                        toast::success(cx, t!("Steam started"));
                     } else {
                         toast::error(
                             cx,
                             error_text(r.as_ref())
-                                .unwrap_or_else(|| "Failed to start Steam".into()),
+                                .unwrap_or_else(|| t!("Failed to start Steam").into()),
                         );
                     }
                     cx.emit(SettingsPreviewEvent::RefreshLaunchers);
@@ -974,15 +963,15 @@ impl SettingsPreview {
                         .and_then(Value::as_bool)
                         == Some(true)
                     {
-                        toast::success(cx, "macOS Steam is already installed");
+                        toast::success(cx, t!("macOS Steam is already installed"));
                     } else {
-                        toast::success(cx, "Steam download page opened");
+                        toast::success(cx, t!("Steam download page opened"));
                     }
                 } else {
                     toast::error(
                         cx,
                         error_text(r.as_ref())
-                            .unwrap_or_else(|| "Could not open macOS Steam installer".into()),
+                            .unwrap_or_else(|| t!("Could not open macOS Steam installer").into()),
                     );
                 }
                 cx.emit(SettingsPreviewEvent::RefreshLaunchers);
@@ -1005,12 +994,12 @@ impl SettingsPreview {
                             .and_then(Value::as_bool)
                             == Some(false);
                     if stopped {
-                        toast::success(cx, "Mac Steam stopped");
+                        toast::success(cx, t!("Mac Steam stopped"));
                     } else {
                         toast::error(
                             cx,
                             error_text(r.as_ref())
-                                .unwrap_or_else(|| "Mac Steam is still running".into()),
+                                .unwrap_or_else(|| t!("Mac Steam is still running").into()),
                         );
                     }
                     cx.emit(SettingsPreviewEvent::RefreshLaunchers);
@@ -1025,7 +1014,7 @@ impl SettingsPreview {
     }
 
     fn launch_mac_steam(&mut self, cx: &mut Context<Self>) {
-        toast::success(cx, "Starting Mac Steam...");
+        toast::success(cx, t!("Starting Mac Steam..."));
         live::call(
             cx,
             "POST",
@@ -1034,7 +1023,7 @@ impl SettingsPreview {
             live::DEFAULT_TIMEOUT,
             |_, r, cx| {
                 if r.as_ref().is_some_and(is_ok) {
-                    toast::success(cx, "Mac Steam started");
+                    toast::success(cx, t!("Mac Steam started"));
                 }
                 cx.emit(SettingsPreviewEvent::RefreshLaunchers);
             },
@@ -1058,7 +1047,7 @@ impl SettingsPreview {
                     toast::error(
                         cx,
                         error_text(r.as_ref())
-                            .unwrap_or_else(|| "Wine Steam is still running".into()),
+                            .unwrap_or_else(|| t!("Wine Steam is still running").into()),
                     );
                     cx.emit(SettingsPreviewEvent::RefreshLaunchers);
                     return;
@@ -1076,7 +1065,7 @@ impl SettingsPreview {
             return;
         };
         self.backend_restarting = true;
-        toast::success(cx, "Restarting backend...");
+        toast::success(cx, t!("Restarting backend..."));
         cx.notify();
         cx.spawn(async move |this, cx| {
             let result = cx
@@ -1089,9 +1078,9 @@ impl SettingsPreview {
             let _ = this.update(cx, |this, cx| {
                 this.backend_restarting = false;
                 match result {
-                    (Ok(()), true) => toast::success(cx, "Backend restarted"),
+                    (Ok(()), true) => toast::success(cx, t!("Backend restarted")),
                     (Err(error), _) => toast::error(cx, error),
-                    _ => toast::error(cx, "Backend did not come back online"),
+                    _ => toast::error(cx, t!("Backend did not come back online")),
                 }
                 cx.emit(SettingsPreviewEvent::BackendRestarted);
                 cx.notify();
@@ -1109,7 +1098,7 @@ impl SettingsPreview {
             std::time::Duration::from_millis(15_000),
             |_, r, cx| {
                 let Some(r) = r else {
-                    toast::error(cx, "Force kill request failed");
+                    toast::error(cx, t!("Force kill request failed"));
                     return;
                 };
                 let count = r
@@ -1126,13 +1115,12 @@ impl SettingsPreview {
                 if is_ok(&r) {
                     toast::success(
                         cx,
-                        if count > 0 {
-                            format!(
-                                "Force killed {count} process{}",
-                                if count == 1 { "" } else { "es" }
-                            )
+                        if count == 1 {
+                            t!("Force killed 1 process").to_owned()
+                        } else if count > 0 {
+                            t!("Force killed {0} processes", count)
                         } else {
-                            "No MetalSharp runtime processes found".into()
+                            t!("No MetalSharp runtime processes found").into()
                         },
                     );
                 } else {
@@ -1143,7 +1131,7 @@ impl SettingsPreview {
                     toast::error(
                         cx,
                         error_text(Some(&r)).unwrap_or_else(|| {
-                            format!("Force kill completed with {errors} error(s)")
+                            t!("Force kill completed with {0} error(s)", errors)
                         }),
                     );
                 }
@@ -1167,14 +1155,14 @@ impl SettingsPreview {
                     toast::success(
                         cx,
                         if this.graphics_logs {
-                            "Graphics runtime logs enabled for future launches"
+                            t!("Graphics runtime logs enabled for future launches")
                         } else {
-                            "Graphics runtime logs disabled"
+                            t!("Graphics runtime logs disabled")
                         },
                     );
                 } else {
                     this.graphics_logs = previous;
-                    toast::error(cx, "Failed to save graphics logging setting");
+                    toast::error(cx, t!("Failed to save graphics logging setting"));
                 }
                 cx.notify();
             },
@@ -1203,14 +1191,15 @@ impl SettingsPreview {
                     this.retina_restart = this.app.wine_steam_running;
                     toast::success(
                         cx,
-                        format!(
-                            "Retina rendering {}",
-                            if enabled { "enabled" } else { "disabled" }
-                        ),
+                        if enabled {
+                            t!("Retina rendering enabled")
+                        } else {
+                            t!("Retina rendering disabled")
+                        },
                     );
                 } else {
                     this.retina = previous;
-                    toast::error(cx, "Failed to update Retina rendering");
+                    toast::error(cx, t!("Failed to update Retina rendering"));
                 }
                 this.retina_busy = false;
                 cx.notify();
@@ -1237,14 +1226,15 @@ impl SettingsPreview {
                     this.apply_config(&r);
                     toast::success(
                         cx,
-                        format!(
-                            "Ray tracing {} — applies at the next game launch",
-                            if enabled { "enabled" } else { "disabled" }
-                        ),
+                        if enabled {
+                            t!("Ray tracing enabled — applies at the next game launch")
+                        } else {
+                            t!("Ray tracing disabled — applies at the next game launch")
+                        },
                     );
                 } else {
                     this.ray_tracing = previous;
-                    toast::error(cx, "Failed to update ray tracing");
+                    toast::error(cx, t!("Failed to update ray tracing"));
                 }
                 this.ray_tracing_busy = false;
                 cx.notify();
@@ -1272,7 +1262,7 @@ impl SettingsPreview {
                     cx.emit(SettingsPreviewEvent::ReloadLibrary);
                 } else {
                     this.exclude_native = previous;
-                    toast::error(cx, "Failed to update native Steam game visibility");
+                    toast::error(cx, t!("Failed to update native Steam game visibility"));
                 }
                 this.native_busy = false;
                 cx.notify();
@@ -1293,18 +1283,18 @@ impl SettingsPreview {
             Ok(()) => toast::success(
                 cx,
                 if logs {
-                    "Logs folder opened"
+                    t!("Logs folder opened")
                 } else {
-                    "MetalSharp data folder opened"
+                    t!("MetalSharp data folder opened")
                 },
             ),
             Err(error) => toast::error(
                 cx,
                 if error.is_empty() {
                     if logs {
-                        "Failed to open logs".into()
+                        t!("Failed to open logs").into()
                     } else {
-                        "Failed to open data folder".into()
+                        t!("Failed to open data folder").into()
                     }
                 } else {
                     error
@@ -1319,7 +1309,7 @@ impl SettingsPreview {
         };
         let result = crate::host_actions::verify_data_access(&live.home());
         if is_ok(&result) {
-            toast::success(cx, "MetalSharp data access verified");
+            toast::success(cx, t!("MetalSharp data access verified"));
         } else {
             let first = result
                 .get("checks")
@@ -1334,7 +1324,7 @@ impl SettingsPreview {
                 .map(str::to_owned);
             toast::error(
                 cx,
-                first.unwrap_or_else(|| "MetalSharp data access needs attention".into()),
+                first.unwrap_or_else(|| t!("MetalSharp data access needs attention").into()),
             );
         }
     }
@@ -1375,16 +1365,13 @@ impl SettingsPreview {
                         format_bytes(r.get("bytes_freed").and_then(Value::as_u64).unwrap_or(0));
                     toast::success(
                         cx,
-                        format!(
-                            "{} cache cleared — {freed} freed",
-                            if let Some((_, name, _)) = lane {
-                                name
-                            } else if kind == "shader" {
-                                "Shader"
-                            } else {
-                                "Pipeline"
-                            }
-                        ),
+                        if let Some((_, name, _)) = lane {
+                            t!("{0} cache cleared — {1} freed", name, freed)
+                        } else if kind == "shader" {
+                            t!("Shader cache cleared — {0} freed", freed)
+                        } else {
+                            t!("Pipeline cache cleared — {0} freed", freed)
+                        },
                     );
                     if ask_shared {
                         this.confirm = Some(ConfirmAction::ClearMullionShared);
@@ -1397,7 +1384,7 @@ impl SettingsPreview {
     }
 
     fn check_for_updates(&mut self, cx: &mut Context<Self>) {
-        toast::success(cx, "Checking for updates...");
+        toast::success(cx, t!("Checking for updates..."));
         live::call(
             cx,
             "GET",
@@ -1416,16 +1403,16 @@ impl SettingsPreview {
                     {
                         toast::success(
                             cx,
-                            format!(
-                                "Update available: v{}",
+                            t!(
+                                "Update available: v{0}",
                                 r.get("latest_version")
                                     .and_then(Value::as_str)
                                     .unwrap_or("")
                             ),
                         )
                     }
-                    Some(r) if is_ok(r) => toast::success(cx, "You're up to date!"),
-                    _ => toast::error(cx, "Could not check for updates"),
+                    Some(r) if is_ok(r) => toast::success(cx, t!("You're up to date!")),
+                    _ => toast::error(cx, t!("Could not check for updates")),
                 }
                 cx.notify();
             },
@@ -1443,7 +1430,7 @@ impl SettingsPreview {
             return;
         }
         self.uninstalling = true;
-        toast::info(cx, "Uninstalling MetalSharp…");
+        toast::info(cx, t!("Uninstalling MetalSharp…"));
         cx.notify();
         cx.spawn(async move |_, cx| {
             let failures = cx
@@ -1476,24 +1463,31 @@ impl SettingsPreview {
             let removed = failures.is_empty();
             let detail = if removed {
                 format!(
-                    "All MetalSharp-owned Wine prefixes (Steam, Ubisoft, GOG, Epic), bottles, Steam data, runtime, caches and settings have been deleted. {}\n\nClick OK to close the app.",
+                    "{} {}\n\n{}",
+                    t!(
+                        "All MetalSharp-owned Wine prefixes (Steam, Ubisoft, GOG, Epic), bottles, Steam data, runtime, caches and settings have been deleted."
+                    ),
                     if trashing {
-                        "When you close this window, MetalSharp will be moved to the Trash."
+                        t!("When you close this window, MetalSharp will be moved to the Trash.")
                     } else {
-                        "Close this window to exit MetalSharp."
-                    }
+                        t!("Close this window to exit MetalSharp.")
+                    },
+                    t!("Click OK to close the app.")
                 )
             } else {
                 format!(
-                    "Some files remain on disk. MetalSharp will not claim that uninstall completed successfully.\n\n{}",
+                    "{}\n\n{}",
+                    t!(
+                        "Some files remain on disk. MetalSharp will not claim that uninstall completed successfully."
+                    ),
                     failures.join("\n")
                 )
             };
             rfd::AsyncMessageDialog::new()
                 .set_title(if removed {
-                    "MetalSharp Uninstalled"
+                    t!("MetalSharp Uninstalled")
                 } else {
-                    "MetalSharp Uninstall Incomplete"
+                    t!("MetalSharp Uninstall Incomplete")
                 })
                 .set_description(detail)
                 .set_level(if removed {
@@ -1583,13 +1577,9 @@ impl SettingsPreview {
                     .gap(px(10.0))
                     .child(field)
                     .child(
-                        self.action_button(
-                            "steam-save",
-                            format!("{} & Sync", self.tr("actions.save")),
-                            true,
-                        )
-                        .h(px(38.0))
-                        .on_click(cx.listener(|this, _, _, cx| this.save_api_key(cx))),
+                        self.action_button("steam-save", t!("Save & Sync"), true)
+                            .h(px(38.0))
+                            .on_click(cx.listener(|this, _, _, cx| this.save_api_key(cx))),
                     ),
             )
             .child(self.badge(
@@ -1676,57 +1666,71 @@ impl SettingsPreview {
         let action = self.confirm.unwrap();
         let (title, copy, confirm): (gpui::SharedString, gpui::SharedString, gpui::SharedString) = match action {
             ConfirmAction::ForceKill => (
-                "Force Kill Processes".into(),
-                "Force kill MetalSharp Wine/runtime processes? This can stop active games, installers, and downloads.".into(),
-                "Force Kill".into(),
+                t!("Force Kill Processes").into(),
+                t!("Force kill MetalSharp Wine/runtime processes? This can stop active games, installers, and downloads.").into(),
+                t!("Force Kill").into(),
             ),
             ConfirmAction::Uninstall => (
-                "Uninstall MetalSharp?".into(),
-                "Permanently delete the Steam, Ubisoft, GOG and Epic Wine prefixes, bottles, Steam installation, both Wine runtimes (FEX and x86_64), shader caches, and settings, and move MetalSharp to the Trash? The app will close after cleanup.".into(),
-                "Uninstall".into(),
+                t!("Uninstall MetalSharp?").into(),
+                t!("Permanently delete the Steam, Ubisoft, GOG and Epic Wine prefixes, bottles, Steam installation, both Wine runtimes (FEX and x86_64), shader caches, and settings, and move MetalSharp to the Trash? The app will close after cleanup.").into(),
+                t!("Uninstall").into(),
             ),
             ConfirmAction::UninstallRuntime(variant) => {
                 let (name, other) = if variant == "fex" { ("FEX", "x86_64") } else { ("x86_64", "FEX") };
                 (
-                    format!("Uninstall the {name} Wine runtime?").into(),
-                    format!(
-                        "Delete the {name} Wine runtime and its shader caches? Your prefixes, games and settings stay, and MetalSharp keeps running on the {other} runtime. You can set {name} up again from the FEX | x86_64 toggle."
+                    t!("Uninstall the {0} Wine runtime?", name).into(),
+                    t!(
+                        "Delete the {0} Wine runtime and its shader caches? Your prefixes, games and settings stay, and MetalSharp keeps running on the {1} runtime. You can set {0} up again from the FEX | x86_64 toggle.",
+                        name,
+                        other
                     )
                     .into(),
-                    format!("Uninstall {name}").into(),
+                    t!("Uninstall {0}", name).into(),
                 )
             }
             ConfirmAction::DeleteWineSteam => (
-                "Delete Wine Steam?".into(),
-                "Stop Wine Steam and its games, then delete the Steam client from MetalSharp's Steam prefix? Installed games (steamapps) and saves (userdata) stay, and so does the Rockstar Games Launcher. Install Steam again from Settings > Integrations.".into(),
-                "Delete Wine Steam".into(),
+                t!("Delete Wine Steam?").into(),
+                t!("Stop Wine Steam and its games, then delete the Steam client from MetalSharp's Steam prefix? Installed games (steamapps) and saves (userdata) stay, and so does the Rockstar Games Launcher. Install Steam again from Settings > Integrations.").into(),
+                t!("Delete Wine Steam").into(),
             ),
             ConfirmAction::SwitchToMac => (
-                "Switch Steam Client".into(),
-                "Stop Wine Steam and start Mac Steam?".into(),
-                "OK".into(),
+                t!("Switch Steam Client").into(),
+                t!("Stop Wine Steam and start Mac Steam?").into(),
+                t!("OK").into(),
             ),
             ConfirmAction::ClearMullionShared => (
-                "Also clear Metal's Mullion cache?".into(),
-                "MetalSharp's Mullion caches are cleared. Metal also keeps a pipeline cache that every Mullion game shares, including games started outside MetalSharp. Clearing it affects every Mullion game: each rebuilds its shaders the next time it starts.".into(),
-                "Clear for Every Mullion Game".into(),
+                t!("Also clear Metal's Mullion cache?").into(),
+                t!("MetalSharp's Mullion caches are cleared. Metal also keeps a pipeline cache that every Mullion game shares, including games started outside MetalSharp. Clearing it affects every Mullion game: each rebuilds its shaders the next time it starts.").into(),
+                t!("Clear for Every Mullion Game").into(),
             ),
             ConfirmAction::MoveData => {
-                let place = match &self.move_target {
-                    Some(crate::data_location::Target::Drive(drive)) => drive.name.clone(),
-                    _ => "this Mac".to_owned(),
+                let drive = match &self.move_target {
+                    Some(crate::data_location::Target::Drive(drive)) => Some(drive.name.clone()),
+                    _ => None,
                 };
                 let size = self
                     .data_size
                     .map(|size| format!(" ({})", crate::data_location::format_size(size)))
                     .unwrap_or_default();
                 (
-                    format!("Move MetalSharp's data to {place}?").into(),
-                    format!(
-                        "MetalSharp closes Steam and any running games, copies its data{size} to {place}, checks the copy, and then deletes the original. This can take a while; keep MetalSharp open and the drive connected until it's done."
-                    )
+                    match &drive {
+                        Some(drive) => t!("Move MetalSharp's data to {0}?", drive),
+                        None => t!("Move MetalSharp's data to this Mac?").to_owned(),
+                    }
                     .into(),
-                    "Move".into(),
+                    match &drive {
+                        Some(drive) => t!(
+                            "MetalSharp closes Steam and any running games, copies its data{0} to {1}, checks the copy, and then deletes the original. This can take a while; keep MetalSharp open and the drive connected until it's done.",
+                            size,
+                            drive
+                        ),
+                        None => t!(
+                            "MetalSharp closes Steam and any running games, copies its data{0} to this Mac, checks the copy, and then deletes the original. This can take a while; keep MetalSharp open and the drive connected until it's done.",
+                            size
+                        ),
+                    }
+                    .into(),
+                    t!("Move").into(),
                 )
             }
         };
@@ -1774,7 +1778,7 @@ impl SettingsPreview {
                             .justify_end()
                             .gap(px(8.0))
                             .child(
-                                self.action_button("confirm-cancel", "Cancel", false)
+                                self.action_button("confirm-cancel", t!("Cancel"), false)
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.confirm = None;
                                         cx.notify();
@@ -2053,7 +2057,7 @@ impl Render for SettingsPreview {
         let language_row = self
             .row(
                 self.tr("language.label"),
-                "Choose the language used in MetalSharp.",
+                t!("Choose the language used in MetalSharp."),
                 self.language_control(cx),
             )
             .border_b_0();
@@ -2086,8 +2090,8 @@ impl Render for SettingsPreview {
         );
         let installing = self.steam_installing;
         let setup_row = self.row(
-            "Missing Windows Steam?",
-            "Install Wine Steam here, or re-run the setup wizard to install or repair the Steam runtime",
+            t!("Missing Windows Steam?"),
+            t!("Install Wine Steam here, or re-run the setup wizard to install or repair the Steam runtime"),
             div()
                 .flex()
                 .gap(px(8.))
@@ -2095,9 +2099,9 @@ impl Render for SettingsPreview {
                     self.action_button(
                         "install-wine-steam",
                         if installing {
-                            "Installing…"
+                            t!("Installing…")
                         } else {
-                            "Install Steam"
+                            t!("Install Steam")
                         },
                         true,
                     )
@@ -2105,7 +2109,7 @@ impl Render for SettingsPreview {
                     .on_click(cx.listener(|this, _, _, cx| this.install_wine_steam(cx))),
                 )
                 .child(
-                    self.action_button("run-setup", "Run Setup Wizard", false).on_click(
+                    self.action_button("run-setup", t!("Run Setup Wizard"), false).on_click(
                         cx.listener(|_, _, _, cx| cx.emit(SettingsPreviewEvent::ReopenSetup)),
                     ),
                 ),
@@ -2145,7 +2149,7 @@ impl Render for SettingsPreview {
                     })),
                 )
                 .when(app.mac_steam_installed, |d| {
-                    d.child(self.text_control("Exclude native"))
+                    d.child(self.text_control(t!("Exclude native")))
                         .child(
                             self.toggle("exclude-native", self.exclude_native, cx, |s, cx| {
                                 let next = !s.exclude_native;
@@ -2155,11 +2159,13 @@ impl Render for SettingsPreview {
                 }),
         );
         let retina = self.row(
-            "High Resolution (Retina)",
+            t!("High Resolution (Retina)"),
             if self.retina_restart {
-                "Wine Steam is running with the previous setting: restart it to apply Retina to Steam and its \
-                 games. Other games take it at their next start; each game can also have its own in its settings."
-                    .into()
+                t!(
+                    "Wine Steam is running with the previous setting: restart it to apply Retina to Steam and its \
+                     games. Other games take it at their next start; each game can also have its own in its settings."
+                )
+                .into()
             } else {
                 self.tr("ui.settingsDesc.retina")
             },
@@ -2169,7 +2175,7 @@ impl Render for SettingsPreview {
                 .gap(px(8.))
                 .when(self.retina_restart, |row| {
                     row.child(
-                        self.action_button("retina-restart-steam", "Restart Wine Steam", true)
+                        self.action_button("retina-restart-steam", t!("Restart Wine Steam"), true)
                             .h(px(30.))
                             .text_size(px(12.5))
                             .on_click(cx.listener(|this, _, _, cx| this.restart_wine_steam(cx))),
@@ -2184,8 +2190,8 @@ impl Render for SettingsPreview {
         // and feature level 12_2.
         let ray_tracing = Some(()).map(|_| {
             self.row(
-                "Ray Tracing (VKD3D-Proton)",
-                "MoltenVK's experimental ray tracing, so VKD3D-Proton games get DXR 1.1 and feature level 12_2",
+                t!("Ray Tracing (VKD3D-Proton)"),
+                t!("MoltenVK's experimental ray tracing, so VKD3D-Proton games get DXR 1.1 and feature level 12_2"),
                 self.toggle("ray-tracing-toggle", self.ray_tracing, cx, |s, cx| {
                     let next = !s.ray_tracing;
                     s.set_ray_tracing(next, cx)
@@ -2193,12 +2199,8 @@ impl Render for SettingsPreview {
             )
         });
         let backend = self.row(
-            if self.language == "en" {
-                "Game services".into()
-            } else {
-                self.tr("ui.settings.backendRuntime")
-            },
-            "Manages game launches and your connected libraries.",
+            t!("Game services"),
+            t!("Manages game launches and your connected libraries."),
             div()
                 .flex()
                 .items_center()
@@ -2220,7 +2222,7 @@ impl Render for SettingsPreview {
         );
         let restart = self.row(
             self.tr("ui.settings.restartBackend"),
-            "Restart game services if a launcher stops responding.",
+            t!("Restart game services if a launcher stops responding."),
             self.action_button(
                 "restart-backend",
                 if self.backend_restarting {
@@ -2253,9 +2255,9 @@ impl Render for SettingsPreview {
                 .gap(px(8.))
                 .child(self.badge(
                     if app.low_performance {
-                        "Reduced Effects"
+                        t!("Reduced Effects")
                     } else {
-                        "Full Effects"
+                        t!("Full Effects")
                     },
                     !app.low_performance,
                 ))
@@ -2266,9 +2268,9 @@ impl Render for SettingsPreview {
                         toast::success(
                             cx,
                             if next {
-                                "Low Performance Mode enabled"
+                                t!("Low Performance Mode enabled")
                             } else {
-                                "Low Performance Mode disabled"
+                                t!("Low Performance Mode disabled")
                             },
                         );
                         cx.emit(SettingsPreviewEvent::LowPerformance(next));
@@ -2277,14 +2279,15 @@ impl Render for SettingsPreview {
                 ),
         );
         let hidden_row = self.row(
-            "Show hidden games",
+            t!("Show hidden games"),
             match app.hidden_games {
-                0 => "Games hidden in Game Settings > Presentation are listed again. None are hidden."
+                0 => t!("Games hidden in Game Settings > Presentation are listed again. None are hidden.")
                     .to_string(),
-                1 => "Games hidden in Game Settings > Presentation are listed again. 1 game is hidden."
+                1 => t!("Games hidden in Game Settings > Presentation are listed again. 1 game is hidden.")
                     .to_string(),
-                count => format!(
-                    "Games hidden in Game Settings > Presentation are listed again. {count} games are hidden."
+                count => t!(
+                    "Games hidden in Game Settings > Presentation are listed again. {0} games are hidden.",
+                    count
                 ),
             },
             self.toggle("show-hidden-games", app.show_hidden_games, cx, |s, cx| {
@@ -2297,10 +2300,12 @@ impl Render for SettingsPreview {
         let glass_row = self.row(
             "Liquid Glass",
             if app.liquid_glass_available {
-                "macOS 26's translucent look: the window and its panels are frosted glass over your desktop and the \
-                 game's art. Off keeps the classic look; Low Performance Mode also turns it off."
+                t!(
+                    "macOS 26's translucent look: the window and its panels are frosted glass over your desktop and \
+                     the game's art. Off keeps the classic look; Low Performance Mode also turns it off."
+                )
             } else {
-                "macOS 26's translucent look. This Mac has an earlier macOS, so MetalSharp keeps its classic look."
+                t!("macOS 26's translucent look. This Mac has an earlier macOS, so MetalSharp keeps its classic look.")
             },
             self.toggle(
                 "liquid-glass",
@@ -2369,9 +2374,11 @@ impl Render for SettingsPreview {
                 );
             }
             self.row(
-                "Glass Transparency",
-                "How much of the game's art and your desktop shows through Liquid Glass's panels, such as the \
-                 library's: 0 % is the tinted look, higher is clearer, with a lighter blur.",
+                t!("Glass Transparency"),
+                t!(
+                    "How much of the game's art and your desktop shows through Liquid Glass's panels, such as the \
+                     library's: 0 % is the tinted look, higher is clearer, with a lighter blur."
+                ),
                 div()
                     .flex()
                     .items_center()
@@ -2452,16 +2459,16 @@ impl Render for SettingsPreview {
         );
         let logs = self.row(
             self.tr("ui.settings.graphicsLogs"),
-            "Opt in to DXMT graphics logs for future launches. Off by default to keep routine launches quiet unless requested.",
+            t!("Opt in to DXMT graphics logs for future launches. Off by default to keep routine launches quiet unless requested."),
             div()
                 .flex()
                 .items_center()
                 .gap(px(8.))
                 .child(self.badge(
                     if self.graphics_logs {
-                        "Logs On"
+                        t!("Logs On")
                     } else {
-                        "Default Off"
+                        t!("Default Off")
                     },
                     !self.graphics_logs,
                 ))
@@ -2525,7 +2532,7 @@ impl Render for SettingsPreview {
                     .children(
                         app_count
                             .filter(|_| apps)
-                            .map(|n| this.text_control(format!("{n} apps"))),
+                            .map(|n| this.text_control(t!("{0} apps", n))),
                     )
                     .children(modified.map(|m| this.text_control(m)))
                     .child(
@@ -2549,8 +2556,8 @@ impl Render for SettingsPreview {
                     cache_row(
                         self,
                         button,
-                        format!("{name} Cache").into(),
-                        (*desc).into(),
+                        t!("{0} Cache", name).into(),
+                        crate::i18n::text(desc).into(),
                         lane_sizes.as_ref().and_then(|lanes| lanes.get(*lane)),
                         lane,
                         true,
@@ -2575,8 +2582,9 @@ impl Render for SettingsPreview {
         let version = self.row(
             self.tr("ui.settings.version"),
             if available {
-                gpui::SharedString::from(format!(
-                    "v{latest} available (current: v{})",
+                gpui::SharedString::from(t!(
+                    "v{0} available (current: v{1})",
+                    latest,
                     current.clone().unwrap_or_default()
                 ))
             } else if status_ok || !app.live {
@@ -2589,7 +2597,7 @@ impl Render for SettingsPreview {
                 .items_center()
                 .gap(px(8.))
                 .child(self.badge(
-                    format!("v{}", current.unwrap_or_else(|| "unknown".into())),
+                    format!("v{}", current.unwrap_or_else(|| t!("unknown").into())),
                     status_ok,
                 ))
                 .when(!app.update_downloading, |d| {
@@ -2602,7 +2610,7 @@ impl Render for SettingsPreview {
         let update = (available && !app.update_downloading).then(|| {
             self.row(
                 self.tr("ui.settings.downloadUpdate"),
-                format!("v{latest} is ready to download"),
+                t!("v{0} is ready to download", latest),
                 self.action_button(
                     "download-update",
                     self.tr("ui.settings.downloadInstall"),
@@ -2614,17 +2622,13 @@ impl Render for SettingsPreview {
         let notes = (available && !app.update_downloading).then(|| {
             self.row(
                 self.tr("ui.settings.whatsNew"),
-                format!("What changed in v{latest}"),
+                t!("What changed in v{0}", latest),
                 self.action_button("update-notes", self.tr("ui.settings.whatsNew"), false)
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsPreviewEvent::WhatsNew))),
             )
         });
         // The other build (`switch_variant`) at the installed version is a switch, not an update.
-        let switch_build = if status.get("switch_variant").and_then(Value::as_str) == Some("fex") {
-            "Arm64 with FEX"
-        } else {
-            "x86_64"
-        };
+        let switch_to_fex = status.get("switch_variant").and_then(Value::as_str) == Some("fex");
         let switch = (crate::variant::app_is_fex()
             && status_ok
             && !available
@@ -2633,9 +2637,19 @@ impl Render for SettingsPreview {
             && same_version)
             .then(|| {
                 self.row(
-                    "Switch build",
-                    format!("MetalSharp v{latest} {switch_build} is also available for this Mac"),
-                    self.action_button("switch-build", "Switch…", false)
+                    t!("Switch build"),
+                    if switch_to_fex {
+                        t!(
+                            "MetalSharp v{0} Arm64 with FEX is also available for this Mac",
+                            latest
+                        )
+                    } else {
+                        t!(
+                            "MetalSharp v{0} x86_64 is also available for this Mac",
+                            latest
+                        )
+                    },
+                    self.action_button("switch-build", t!("Switch…"), false)
                         .on_click(
                             cx.listener(|_, _, _, cx| cx.emit(SettingsPreviewEvent::SwitchBuild)),
                         ),
@@ -2648,7 +2662,7 @@ impl Render for SettingsPreview {
                 } else {
                     app.update_message.clone().into()
                 },
-                "Do not close MetalSharp during an update.",
+                t!("Do not close MetalSharp during an update."),
                 div()
                     .flex()
                     .items_center()
@@ -2683,8 +2697,8 @@ impl Render for SettingsPreview {
             }
         };
         let runtime_uninstalls: Vec<_> = [
-            ("fex", "uninstall-fex", "Uninstall FEX", "Delete the FEX Wine runtime (Arm64 with FEX) and its shader caches, keeping the x86_64 one, your prefixes and settings"),
-            ("regular", "uninstall-x86_64", "Uninstall x86_64", "Delete the x86_64 Wine runtime (Rosetta 2) and its shader caches, keeping the FEX one, your prefixes and settings"),
+            ("fex", "uninstall-fex", t!("Uninstall FEX"), t!("Delete the FEX Wine runtime (Arm64 with FEX) and its shader caches, keeping the x86_64 one, your prefixes and settings")),
+            ("regular", "uninstall-x86_64", t!("Uninstall x86_64"), t!("Delete the x86_64 Wine runtime (Rosetta 2) and its shader caches, keeping the FEX one, your prefixes and settings")),
         ]
         .into_iter()
         .filter(|(variant, ..)| offered(variant))
@@ -2705,9 +2719,9 @@ impl Render for SettingsPreview {
         .collect();
         let delete_steam = app.wine_steam_installed.then(|| {
             self.row(
-                "Delete Wine Steam",
-                "Delete the Windows Steam client from MetalSharp's Steam prefix, keeping its installed games and saves",
-                self.action_button("delete-wine-steam", "Delete Wine Steam", false)
+                t!("Delete Wine Steam"),
+                t!("Delete the Windows Steam client from MetalSharp's Steam prefix, keeping its installed games and saves"),
+                self.action_button("delete-wine-steam", t!("Delete Wine Steam"), false)
                     .bg(rgba(crate::page_palette::tca(0xff5c5c1f)))
                     .border_color(rgba(crate::page_palette::tca(0xff5c5c8c)))
                     .text_color(rgb(if p.light { 0xa33131 } else { 0xff8585 }))
@@ -2983,7 +2997,7 @@ impl Render for SettingsPreview {
                     .bg(rgba((p.accent << 8) | 0x17))
                     .text_color(rgb(p.control_text))
                     .text_size(px(12.0))
-                    .child(note),
+                    .child(crate::i18n::text(note)),
             );
         }
         panel = panel.child(body);
@@ -3032,13 +3046,16 @@ impl Render for SettingsPreview {
 
 fn format_bytes(bytes: u64) -> String {
     if bytes < 1024 {
-        format!("{bytes} B")
+        t!("{0} B", bytes)
     } else if bytes < 1024 * 1024 {
-        format!("{:.1} KB", bytes as f64 / 1024.0)
+        t!("{0} KB", format!("{:.1}", bytes as f64 / 1024.0))
     } else if bytes < 1024 * 1024 * 1024 {
-        format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
+        t!("{0} MB", format!("{:.1}", bytes as f64 / (1024.0 * 1024.0)))
     } else {
-        format!("{:.1} GB", bytes as f64 / (1024.0 * 1024.0 * 1024.0))
+        t!(
+            "{0} GB",
+            format!("{:.1}", bytes as f64 / (1024.0 * 1024.0 * 1024.0))
+        )
     }
 }
 
@@ -3132,16 +3149,12 @@ mod tests {
         let mut preview = SettingsPreview::new();
         for (language, _) in LANGUAGES {
             preview.language = language;
-            let original_keys = preview.locales[language]
-                .keys()
-                .filter(|key| {
-                    !key.starts_with("settings.category_")
-                        && !key.starts_with("settings.window_size")
-                        && key.as_str() != "settings.device_language"
-                        && key.as_str() != "settings.library_display"
-                })
-                .count();
-            assert_eq!(original_keys, 72);
+            // every language has each of English's texts, and no others
+            let mut keys: Vec<_> = preview.locales[language].keys().collect();
+            let mut english: Vec<_> = preview.locales["en"].keys().collect();
+            keys.sort();
+            english.sort();
+            assert_eq!(keys, english, "{language}");
             assert!(!preview.tr("settings.title").is_empty());
             for category in SettingsCategory::ALL {
                 assert!(preview.locales["en"].contains_key(category.label_key()));

@@ -73,7 +73,7 @@ fn open(cx: &mut App) {
         window_min_size: Some(size(px(480.0), px(420.0))),
         is_resizable: true,
         titlebar: Some(gpui::TitlebarOptions {
-            title: Some("MetalSharp Process Manager".into()),
+            title: Some(t!("MetalSharp Process Manager").into()),
             appears_transparent: true,
             traffic_light_position: Some(point(px(16.0), px(16.0))),
         }),
@@ -138,7 +138,7 @@ impl ProcessManager {
             sample: None,
             sampling: true,
             gpu_accel_armed: false,
-            status: "Cmd+P toggles this overlay mid-session".into(),
+            status: t!("Cmd+P toggles this overlay mid-session").into(),
             metalfx: None,
             metalfx_busy: false,
             factor_menu_open: false,
@@ -296,14 +296,20 @@ impl ProcessManager {
             factor,
             move |ok, error| {
                 if ok {
-                    format!(
-                        "MetalFX {} — applies on next swapchain recreate (alt-enter/scene change)",
-                        if enabled { "enabled" } else { "disabled" }
-                    )
+                    if enabled {
+                        t!(
+                            "MetalFX enabled — applies on next swapchain recreate (alt-enter/scene change)"
+                        )
+                    } else {
+                        t!(
+                            "MetalFX disabled — applies on next swapchain recreate (alt-enter/scene change)"
+                        )
+                    }
+                    .to_owned()
                 } else {
-                    format!(
-                        "MetalFX toggle failed: {}",
-                        error.unwrap_or_else(|| "unknown".into())
+                    t!(
+                        "MetalFX toggle failed: {0}",
+                        error.unwrap_or_else(|| t!("unknown").into())
                     )
                 }
             },
@@ -319,13 +325,14 @@ impl ProcessManager {
             factor,
             move |ok, error| {
                 if ok {
-                    format!(
-                        "MetalFX factor {factor:.2}× saved — applies on relaunch (DXMT Config reloads at launch)"
+                    t!(
+                        "MetalFX factor {0}× saved — applies on relaunch (DXMT Config reloads at launch)",
+                        format!("{factor:.2}")
                     )
                 } else {
-                    format!(
-                        "MetalFX factor failed: {}",
-                        error.unwrap_or_else(|| "unknown".into())
+                    t!(
+                        "MetalFX factor failed: {0}",
+                        error.unwrap_or_else(|| t!("unknown").into())
                     )
                 }
             },
@@ -335,19 +342,17 @@ impl ProcessManager {
 
     fn toggle_gpu_acceleration(&mut self, cx: &mut Context<Self>) {
         self.gpu_accel_armed = !self.gpu_accel_armed;
-        self.status = format!(
-            "GPU acceleration visual surface {}; runtime hook pending",
-            if self.gpu_accel_armed {
-                "armed"
-            } else {
-                "parked"
-            }
-        );
+        self.status = if self.gpu_accel_armed {
+            t!("GPU acceleration visual surface armed; runtime hook pending")
+        } else {
+            t!("GPU acceleration visual surface parked; runtime hook pending")
+        }
+        .into();
         cx.notify();
     }
 
     fn quit_game(&mut self, cx: &mut Context<Self>) {
-        self.status = "Force-killing non-Steam Wine game PIDs...".into();
+        self.status = t!("Force-killing non-Steam Wine game PIDs...").into();
         cx.notify();
         cx.spawn(async move |this, cx| {
             let result = cx
@@ -357,7 +362,7 @@ impl ProcessManager {
             let _ = this.update(cx, |pm, cx| {
                 match result {
                     Ok(()) => {
-                        pm.status = "Non-Steam Wine game kill signal sent".into();
+                        pm.status = t!("Non-Steam Wine game kill signal sent").into();
                         pm.refresh(cx);
                     }
                     Err(error) => pm.status = error,
@@ -559,7 +564,7 @@ fn fallback_sample() -> Value {
         "ram_used_bytes": total.saturating_sub(free),
         "ram_total_bytes": total,
         "gpu_percent": null,
-        "gpu_label": "Metal session telemetry hook pending",
+        "gpu_label": t!("Metal session telemetry hook pending"),
         "chip": chip,
         "processes": [],
     })
@@ -633,7 +638,7 @@ fn quit_non_steam_wine_games() -> Result<(), String> {
     if errors.is_empty() {
         Ok(())
     } else {
-        Err("Action failed".into())
+        Err(t!("Action failed").into())
     }
 }
 
@@ -641,17 +646,23 @@ fn fmt_bytes(value: f64) -> String {
     if !value.is_finite() || value <= 0.0 {
         return "--".into();
     }
-    let units = ["B", "KB", "MB", "GB", "TB"];
     let mut n = value;
     let mut i = 0;
-    while n >= 1024.0 && i < units.len() - 1 {
+    while n >= 1024.0 && i < 4 {
         n /= 1024.0;
         i += 1;
     }
-    if n >= 10.0 {
-        format!("{n:.1} {}", units[i])
+    let n = if n >= 10.0 {
+        format!("{n:.1}")
     } else {
-        format!("{n:.2} {}", units[i])
+        format!("{n:.2}")
+    };
+    match i {
+        0 => t!("{0} B", n),
+        1 => t!("{0} KB", n),
+        2 => t!("{0} MB", n),
+        3 => t!("{0} GB", n),
+        _ => t!("{0} TB", n),
     }
 }
 
@@ -800,27 +811,27 @@ impl Render for ProcessManager {
         let gpu = num(s, "gpu_percent");
         let gpu_pct = gpu.unwrap_or(0.0).clamp(0.0, 100.0);
         let fps = num(s, "fps");
-        let fps_label = fps.map_or("WAIT".to_owned(), |f| f.round().to_string());
+        let fps_label = fps.map_or(t!("WAIT").to_owned(), |f| f.round().to_string());
         let gpu_mem = num(s, "gpu_mem_used_bytes").filter(|b| *b > 0.0);
         let cpu_temp = num(s, "cpu_temp_c");
         let temp_label = match (gpu_mem, cpu_temp) {
             (Some(bytes), _) => {
                 let gb = bytes / (1024.0 * 1024.0 * 1024.0);
                 if gb >= 1.0 {
-                    format!("{gb:.1}GB")
+                    t!("{0}GB", format!("{gb:.1}"))
                 } else {
-                    format!("{}MB", (bytes / (1024.0 * 1024.0)).round())
+                    t!("{0}MB", (bytes / (1024.0 * 1024.0)).round())
                 }
             }
             (None, Some(temp)) => format!("{}°C", temp.round()),
             (None, None) => "VRAM".into(),
         };
         let temp_note = if gpu_mem.is_some() {
-            "allocated VRAM".to_owned()
+            t!("allocated VRAM").to_owned()
         } else if cpu_temp.is_none() {
-            "unavailable".to_owned()
+            t!("unavailable").to_owned()
         } else {
-            text(s, "cpu_temp_source").unwrap_or_else(|| "PMU sensor".into())
+            text(s, "cpu_temp_source").unwrap_or_else(|| t!("PMU sensor").into())
         };
         let ram_label = if ram_total > 0.0 {
             format!("{} / {}", fmt_bytes(ram_used), fmt_bytes(ram_total))
@@ -836,9 +847,9 @@ impl Render for ProcessManager {
             None => "--".into(),
         };
         let fps_note = if fps.is_none() {
-            "waiting for non-Steam Wine FPS".to_owned()
+            t!("waiting for non-Steam Wine FPS").to_owned()
         } else {
-            text(s, "fps_source").unwrap_or_else(|| "frames/sec".into())
+            text(s, "fps_source").unwrap_or_else(|| t!("frames/sec").into())
         };
         let processes: Vec<Value> = s
             .and_then(|s| s.get("processes"))
@@ -885,14 +896,14 @@ impl Render for ProcessManager {
                                     .font_family(MONO)
                                     .text_size(px(9.0))
                                     .text_color(color(ACCENT_HOVER))
-                                    .child("LIVE SESSION HUD"),
+                                    .child(t!("LIVE SESSION HUD")),
                             )
                             .child(
                                 div()
                                     .text_size(px(16.0))
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(color(TEXT_PRIMARY))
-                                    .child("MetalSharp Process Manager"),
+                                    .child(t!("MetalSharp Process Manager")),
                             ),
                     ),
             )
@@ -926,28 +937,28 @@ impl Render for ProcessManager {
                     .flex()
                     .gap(px(9.0))
                     .child(Self::stat_card(
-                        "Active FPS",
+                        t!("Active FPS"),
                         fps_label,
                         fps_note,
                         None,
                         ACCENT,
                     ))
                     .child(Self::stat_card(
-                        "GPU Memory",
+                        t!("GPU Memory"),
                         temp_label,
                         temp_note,
                         None,
                         TEXT_BRIGHT,
                     ))
                     .child(Self::stat_card(
-                        "Cores Used",
+                        t!("Cores Used"),
                         cores_label,
-                        format!("{cpu_pct:.1}% CPU"),
+                        t!("{0}% CPU", format!("{cpu_pct:.1}")),
                         Some((cpu_pct, ACCENT, ACCENT_HOVER)),
                         TEXT_BRIGHT,
                     ))
                     .child(Self::stat_card(
-                        "RAM Usage",
+                        t!("RAM Usage"),
                         format!("{ram_pct:.0}%"),
                         ram_label,
                         Some((ram_pct, ACCENT, ACCENT_HOVER)),
@@ -956,10 +967,10 @@ impl Render for ProcessManager {
             )
             .child(
                 Self::stat_card(
-                    "GPU Usage",
-                    gpu.map_or("SYS".to_owned(), |_| format!("{gpu_pct:.0}%")),
+                    t!("GPU Usage"),
+                    gpu.map_or(t!("SYS").to_owned(), |_| format!("{gpu_pct:.0}%")),
                     text(s, "gpu_label")
-                        .unwrap_or_else(|| "system GPU telemetry unavailable".into()),
+                        .unwrap_or_else(|| t!("system GPU telemetry unavailable").into()),
                     Some((gpu_pct, ACCENT_DIM, ACCENT_HOVER)),
                     TEXT_BRIGHT,
                 )
@@ -967,12 +978,12 @@ impl Render for ProcessManager {
             );
 
         let [mfx_span, mfx_strong, mfx_small] = Self::action_text(
-            "MetalFX Spatial",
-            if metalfx_on { "ON" } else { "OFF" }.into(),
+            t!("MetalFX Spatial"),
+            if metalfx_on { t!("ON") } else { t!("OFF") }.into(),
             if metalfx_on {
-                "upscaling armed"
+                t!("upscaling armed")
             } else {
-                "native res"
+                t!("native res")
             },
             ACCENT,
         );
@@ -1013,7 +1024,12 @@ impl Render for ProcessManager {
                     .child(
                         mono_button(
                             "pm-metalfx-toggle",
-                            if metalfx_on { "Disable" } else { "Enable" }.into(),
+                            if metalfx_on {
+                                t!("Disable")
+                            } else {
+                                t!("Enable")
+                            }
+                            .into(),
                         )
                         .border_color(color(ACCENT))
                         .on_click(
@@ -1079,12 +1095,12 @@ impl Render for ProcessManager {
                     .mt(px(6.0))
                     .text_size(px(10.0))
                     .text_color(color(TEXT_DIM))
-                    .child("on/off: next swapchain recreate · factor: relaunch"),
+                    .child(t!("on/off: next swapchain recreate · factor: relaunch")),
             );
         let [q_span, q_strong, q_small] = Self::action_text(
-            "Quit Game",
-            "Force Kill".into(),
-            "non-Steam Wine PIDs",
+            t!("Quit Game"),
+            t!("Force Kill").into(),
+            t!("non-Steam Wine PIDs"),
             ERROR,
         );
         let quit_card = Self::action_card("pm-quit", false, true)
@@ -1094,9 +1110,9 @@ impl Render for ProcessManager {
             .child(q_small)
             .on_click(cx.listener(|pm, _, _, cx| pm.quit_game(cx)));
         let [g_span, g_strong, g_small] = Self::action_text(
-            "GPU Acceleration",
-            "Planned".into(),
-            "runtime control coming soon",
+            t!("GPU Acceleration"),
+            t!("Planned").into(),
+            t!("runtime control coming soon"),
             ACCENT,
         );
         let gpu_card = Self::action_card("pm-gpu", self.gpu_accel_armed, false)
@@ -1124,7 +1140,9 @@ impl Render for ProcessManager {
                     .font_family(MONO)
                     .text_size(px(10.0))
                     .text_color(color(TEXT_DIM))
-                    .child("No Wine/Steam/MetalSharp session processes detected yet.")
+                    .child(t!(
+                        "No Wine/Steam/MetalSharp session processes detected yet."
+                    ))
                     .into_any_element(),
             ]
         } else {
@@ -1144,7 +1162,7 @@ impl Render for ProcessManager {
                         .get("fps")
                         .and_then(Value::as_f64)
                         .filter(|_| fresh)
-                        .map_or("-- FPS".to_owned(), |f| format!("{} FPS", f.round()));
+                        .map_or(t!("-- FPS").to_owned(), |f| t!("{0} FPS", f.round()));
                     let cpu = p.get("cpu_percent").and_then(Value::as_f64).unwrap_or(0.0);
                     let mem = p.get("mem_percent").and_then(Value::as_f64).unwrap_or(0.0);
                     let cell = |label: String| div().w(px(64.0)).flex_none().child(label);
@@ -1178,12 +1196,12 @@ impl Render for ProcessManager {
                                         .whitespace_nowrap()
                                         .text_ellipsis()
                                         .overflow_hidden()
-                                        .child(format!("pid {pid} · {command}")),
+                                        .child(t!("pid {0} · {1}", pid, command)),
                                 ),
                         )
                         .child(cell(fps))
-                        .child(cell(format!("{cpu:.1}% CPU")))
-                        .child(cell(format!("{mem:.1}% MEM")))
+                        .child(cell(t!("{0}% CPU", format!("{cpu:.1}"))))
+                        .child(cell(t!("{0}% MEM", format!("{mem:.1}"))))
                         .into_any_element()
                 })
                 .collect()
@@ -1213,14 +1231,14 @@ impl Render for ProcessManager {
                                     .font_family(MONO)
                                     .text_size(px(9.0))
                                     .text_color(color(ACCENT_HOVER))
-                                    .child("PROCESS VIEW"),
+                                    .child(t!("PROCESS VIEW")),
                             )
                             .child(
                                 div()
                                     .text_size(px(14.0))
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(color(TEXT_PRIMARY))
-                                    .child("Wine / Steam Session"),
+                                    .child(t!("Wine / Steam Session")),
                             ),
                     )
                     .child(
@@ -1229,9 +1247,11 @@ impl Render for ProcessManager {
                             .text_size(px(10.0))
                             .text_color(color(TEXT_DIM))
                             .child(if self.sampling {
-                                "sampling".to_owned()
+                                t!("sampling").to_owned()
+                            } else if processes.len() == 1 {
+                                t!("1 row").to_owned()
                             } else {
-                                format!("{} rows", processes.len())
+                                t!("{0} rows", processes.len())
                             }),
                     ),
             )
@@ -1256,7 +1276,7 @@ impl Render for ProcessManager {
             .child(
                 div()
                     .flex_none()
-                    .child(text(s, "source").unwrap_or_else(|| "waiting".into())),
+                    .child(text(s, "source").unwrap_or_else(|| t!("waiting").into())),
             );
 
         div()

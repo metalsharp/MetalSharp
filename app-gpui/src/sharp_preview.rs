@@ -31,44 +31,24 @@ pub enum SharpSource {
 }
 impl SharpSource {
     pub const ALL: [Self; 3] = [Self::Installers, Self::Gog, Self::GameJolt];
-    pub fn id(self) -> &'static str {
-        match self {
-            Self::Installers => "installers",
-            Self::Gog => "gog",
-            Self::GameJolt => "gamejolt",
-        }
-    }
-    fn icon(self, color: u32, size: f32) -> gpui::Svg {
-        gpui::svg()
-            .path(format!("source-{}.svg", self.id()))
-            .size(px(size))
-            .text_color(rgb(color))
-    }
     fn index(self) -> usize {
         Self::ALL.iter().position(|s| *s == self).unwrap()
     }
     fn title(self) -> &'static str {
         match self {
-            Self::Installers => "Installers",
+            Self::Installers => t!("Installers"),
             Self::Gog => "GOG",
             Self::GameJolt => "Game Jolt",
-        }
-    }
-    fn menu_detail(self) -> &'static str {
-        match self {
-            Self::Installers => "Windows applications",
-            Self::Gog => "GOG games library",
-            Self::GameJolt => "Indie games library",
         }
     }
     fn header(self) -> (&'static str, &'static str) {
         match self {
             Self::Installers => (
                 "Sharp Library",
-                "Install and manage Windows applications outside Steam.",
+                t!("Install and manage Windows applications outside Steam."),
             ),
-            Self::Gog => ("GOG Library", "GOG games library"),
-            Self::GameJolt => ("Game Jolt Library", "Indie games library"),
+            Self::Gog => (t!("GOG Library"), t!("GOG games library")),
+            Self::GameJolt => (t!("Game Jolt Library"), t!("Indie games library")),
         }
     }
 }
@@ -76,7 +56,6 @@ impl SharpSource {
 #[derive(Clone, Debug)]
 struct PreviewState {
     source: SharpSource,
-    picker: bool,
     dialog: Option<&'static str>,
     notice: String,
     samples: [bool; 3],
@@ -91,8 +70,6 @@ struct PreviewState {
     card_engines: [HashMap<&'static str, usize>; 3],
     card_picker: Option<&'static str>,
     selected_card: Option<&'static str>,
-    launch_settings_open: bool,
-    resolution_open: bool,
     browser_height: f32,
     browser_drag: Option<(f32, f32)>,
 }
@@ -100,9 +77,8 @@ impl Default for PreviewState {
     fn default() -> Self {
         Self {
             source: SharpSource::Installers,
-            picker: false,
             dialog: None,
-            notice: "Preview data only · no files, accounts, or services are accessed".into(),
+            notice: t!("Preview data only · no files, accounts, or services are accessed").into(),
             samples: [false; 3],
             installed: [false; 3],
             authenticated: [false; 3],
@@ -115,8 +91,6 @@ impl Default for PreviewState {
             card_engines: std::array::from_fn(|_| HashMap::new()),
             card_picker: None,
             selected_card: None,
-            launch_settings_open: false,
-            resolution_open: false,
             // half the panel, so Game Jolt's pages are usable without dragging it up first (#822)
             browser_height: 50.0,
             browser_drag: None,
@@ -126,13 +100,10 @@ impl Default for PreviewState {
 impl PreviewState {
     fn choose(&mut self, source: SharpSource) {
         self.source = source;
-        self.picker = false;
-        self.launch_settings_open = false;
-        self.resolution_open = false;
         self.card_picker = None;
         self.selected_card = None;
         self.dialog = None;
-        self.notice = format!("{} sample selected · preview only", source.title());
+        self.notice = t!("{0} sample selected · preview only", source.title());
     }
     fn confirm_dialog(&mut self, kind: &'static str) {
         self.dialog = None;
@@ -151,64 +122,62 @@ impl PreviewState {
     fn act(&mut self, action: &'static str) {
         let i = self.source.index();
         match action {
-            "install" | "initialize" => {
+            "install" => {
                 self.installed[i] = true;
                 self.runtime_ready[i] = true;
-                self.notice = "Simulated setup complete · no installer was run".into()
+                self.notice = t!("Simulated setup complete · no installer was run").into()
             }
             "login" => {
                 self.authenticated[i] = true;
-                self.notice = "Sample account connected · no sign-in or network request".into()
+                self.notice = t!("Sample account connected · no sign-in or network request").into()
             }
             "logout" => {
                 self.authenticated[i] = false;
-                self.notice = "Sample account disconnected".into()
+                self.notice = t!("Sample account disconnected").into()
             }
             "play" => {
                 self.running[i] = true;
-                self.notice = "Simulated launch · no executable was opened".into()
+                self.notice = t!("Simulated launch · no executable was opened").into()
             }
             "stop" => {
                 self.running[i] = false;
-                self.notice = "Sample session stopped".into()
+                self.notice = t!("Sample session stopped").into()
             }
             "refresh" => {
-                self.notice = "Sample library refreshed · no local library was scanned".into()
+                self.notice = t!("Sample library refreshed · no local library was scanned").into()
             }
             "sync" => {
                 self.samples[i] = true;
-                self.notice = "Preview library synchronized · no account or network was used".into()
+                self.notice =
+                    t!("Preview library synchronized · no account or network was used").into()
             }
             "add_sample" => {
                 self.samples[i] = true;
-                self.notice = "Sample location added · no directory was accessed".into();
+                self.notice = t!("Sample location added · no directory was accessed").into();
             }
             "game-install" => {
                 if let Some(title) = self.selected_card {
                     self.game_installed[i].insert(title);
                     self.game_removed[i].remove(title);
                 }
-                self.notice = "Sample game installed · no downloads or disk writes".into();
+                self.notice = t!("Sample game installed · no downloads or disk writes").into();
             }
             "game-remove" => {
                 if let Some(title) = self.selected_card {
                     self.game_removed[i].insert(title);
                     self.game_installed[i].remove(title);
                 }
-                self.notice = "Sample game uninstalled · no files deleted".into();
+                self.notice = t!("Sample game uninstalled · no files deleted").into();
             }
             "remove" => {
                 self.installed[i] = false;
                 self.runtime_ready[i] = false;
                 self.running[i] = false;
                 self.running_app[i] = None;
-                self.notice = "Sample runtime removed; fixtures preserved · no disk changes".into();
+                self.notice =
+                    t!("Sample runtime removed; fixtures preserved · no disk changes").into();
             }
-            "sample" => {
-                self.samples[i] = !self.samples[i];
-                self.notice = "Preview fixture visibility changed".into()
-            }
-            _ => self.notice = format!("{} preview action · no external operation", action),
+            _ => self.notice = t!("{0} preview action · no external operation", action),
         }
     }
 }
@@ -233,8 +202,6 @@ pub struct SharpPreview {
     state: PreviewState,
     focus: Option<gpui::FocusHandle>,
     live: Option<sharp_live::SharpLive>,
-    /// Sources the picker offers; the app's sidebar page decides them.
-    sources: &'static [SharpSource],
     /// Games hidden from their pages (`library_model::external_appid`s), which the collections leave out.
     pub hidden: std::collections::HashSet<u64>,
 }
@@ -247,180 +214,26 @@ impl SharpPreview {
             state: PreviewState::default(),
             focus: None,
             live: None,
-            sources: &SharpSource::ALL,
             hidden: Default::default(),
         }
     }
     /// Show one sidebar page's source: "gog", "gamejolt" (its own page since #822), or "installers"
     /// (Windows Programs).
     pub fn show_source(&mut self, id: &str, cx: &mut Context<Self>) {
-        self.sources = match id {
-            "gog" => &[SharpSource::Gog],
-            "gamejolt" => &[SharpSource::GameJolt],
-            _ => &[SharpSource::Installers],
+        let choice = match id {
+            "gog" => SharpSource::Gog,
+            "gamejolt" => SharpSource::GameJolt,
+            _ => SharpSource::Installers,
         };
-        if self.sources.contains(&self.state.source) {
+        if self.state.source == choice {
             return;
         }
-        let choice = self.sources[0];
         self.state.choose(choice);
         if self.live.is_some() {
             self.state.notice.clear();
         }
         cx.notify();
     }
-    fn source_menu(
-        &self,
-        viewport: gpui::Size<gpui::Pixels>,
-        cx: &mut Context<Self>,
-    ) -> gpui::Stateful<gpui::Div> {
-        let source = self.state.source;
-        let mut options = div()
-            .id("sharp-source-list")
-            .max_h(px((f32::from(viewport.height) * 0.62).min(440.0)))
-            .overflow_y_scroll()
-            .flex()
-            .flex_wrap()
-            .gap(px(8.));
-        for choice in self.sources.iter().copied() {
-            let selected = choice == source;
-            options = options.child(
-                div()
-                    .id(choice.id())
-                    .w(px(218.))
-                    .min_h(px(64.))
-                    .flex()
-                    .items_center()
-                    .gap(px(9.))
-                    .p(px(8.))
-                    .rounded(px(10.))
-                    .border_1()
-                    .border_color(rgb(if selected {
-                        self.palette.accent
-                    } else {
-                        self.palette.border
-                    }))
-                    .bg(rgb(if selected {
-                        if self.palette.light {
-                            0xf0eee8
-                        } else {
-                            0x25231f
-                        }
-                    } else {
-                        self.palette.menu_bg
-                    }))
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.state.choose(choice);
-                        if this.live.is_some() {
-                            this.state.notice.clear();
-                        }
-                        cx.notify();
-                    }))
-                    .child(
-                        div()
-                            .w(px(32.))
-                            .h(px(32.))
-                            .rounded(px(9.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .bg(rgb(if self.palette.light {
-                                0xe9e5dc
-                            } else {
-                                0x29261f
-                            }))
-                            .text_color(rgb(self.palette.accent))
-                            .child(choice.icon(self.palette.accent, 16.0)),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .gap(px(3.))
-                            .child(
-                                div()
-                                    .text_size(px(12.))
-                                    .text_color(rgb(self.palette.control_text))
-                                    .font_weight(FontWeight::BOLD)
-                                    .child(choice.title()),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(10.))
-                                    .text_color(rgb(if self.palette.light {
-                                        0x686d70
-                                    } else {
-                                        MUTED
-                                    }))
-                                    .child(choice.menu_detail()),
-                            ),
-                    )
-                    .child(if selected {
-                        div().text_color(rgb(self.palette.accent)).child("✓")
-                    } else {
-                        div()
-                    }),
-            );
-        }
-        let fixture_label = if self.state.samples[source.index()] {
-            "Hide preview-only sample fixture"
-        } else {
-            "Show preview-only sample fixture"
-        };
-        let fixture = self
-            .palette
-            .button("source-preview-fixture", fixture_label, false)
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.state.act("sample");
-                cx.notify();
-            }));
-        let overlay = div()
-            .id("sharp-source-picker-overlay")
-            .occlude()
-            .absolute()
-            .top(px(52.0))
-            .right(px(0.0))
-            .w(px(470.))
-            .max_w(px((f32::from(viewport.width) - 36.0).min(470.0)))
-            .rounded(px(14.))
-            .border_1()
-            .border_color(gpui::rgba(self.palette.control_border))
-            .bg(rgb(self.palette.menu_bg))
-            .shadow_lg()
-            .p(px(12.))
-            .flex()
-            .flex_col()
-            .gap(px(9.))
-            .child(
-                div()
-                    .flex()
-                    .justify_between()
-                    .items_center()
-                    .pb(px(8.))
-                    .border_b_1()
-                    .border_color(gpui::rgba(self.palette.control_border))
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(rgb(self.palette.control_text))
-                            .font_weight(FontWeight::BOLD)
-                            .child("Sharp Source"),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(10.))
-                            .text_color(rgb(if self.palette.light { 0x686d70 } else { MUTED }))
-                            .child("Choose a collection"),
-                    ),
-            )
-            .child(options)
-            .children(self.live.is_none().then_some(fixture));
-        overlay
-    }
-
     fn preview_dialog(
         &self,
         kind: &'static str,
@@ -429,15 +242,11 @@ impl SharpPreview {
     ) -> gpui::Stateful<gpui::Div> {
         let (head, desc, confirm) = dialog_copy(kind);
         let head = if kind == "install" {
-            format!(
-                "{} {}",
-                if self.state.installed[self.state.source.index()] {
-                    "Update"
-                } else {
-                    "Install"
-                },
-                self.state.source.title()
-            )
+            if self.state.installed[self.state.source.index()] {
+                t!("Update {0}", self.state.source.title())
+            } else {
+                t!("Install {0}", self.state.source.title())
+            }
         } else {
             head.to_owned()
         };
@@ -445,8 +254,8 @@ impl SharpPreview {
         let dialog = div().id("sharp-preview-dialog").occlude().on_click(|_,_,cx|cx.stop_propagation()).w(px(440.0)).max_w(px(f32::from(viewport.width)-48.0)).max_h(px(f32::from(viewport.height)-120.0)).overflow_y_scroll().rounded(px(16.0)).border_1().border_color(gpui::rgba(self.palette.control_border)).bg(rgb(self.palette.menu_bg)).p(px(22.0)).flex().flex_col().gap(px(14.0))
             .child(div().text_size(px(17.0)).text_color(rgb(self.palette.control_text)).font_weight(FontWeight::BOLD).child(head))
             .child(div().text_size(px(12.0)).line_height(px(18.0)).text_color(rgb(muted)).child(desc))
-            .child(div().rounded(px(8.0)).bg(gpui::rgba((self.palette.accent<<8)|0x14)).p(px(10.0)).text_size(px(10.0)).line_height(px(15.0)).text_color(rgb(muted)).child("Safe preview: no credentials, executables, network, or disk changes. All values are synthetic."))
-            .child(div().flex().justify_end().gap(px(8.0)).child(self.small_button("dialog-cancel","Cancel",false).on_click(cx.listener(|this,_,_,cx| {this.state.dialog=None;cx.notify();})))
+            .child(div().rounded(px(8.0)).bg(gpui::rgba((self.palette.accent<<8)|0x14)).p(px(10.0)).text_size(px(10.0)).line_height(px(15.0)).text_color(rgb(muted)).child(t!("Safe preview: no credentials, executables, network, or disk changes. All values are synthetic.")))
+            .child(div().flex().justify_end().gap(px(8.0)).child(self.small_button("dialog-cancel",t!("Cancel"),false).on_click(cx.listener(|this,_,_,cx| {this.state.dialog=None;cx.notify();})))
                 .child(self.small_button("dialog-confirm",confirm,true).on_click(cx.listener(move |this,_,_,cx| {
                     this.state.confirm_dialog(kind);
                     cx.notify();
@@ -516,7 +325,7 @@ impl SharpPreview {
             .child(tool("gamejolt-back", "←".into(), can_back).on_click(act(A::Back)))
             .child(tool("gamejolt-forward", "→".into(), can_forward).on_click(act(A::Forward)))
             .child(tool("gamejolt-reload", "↻".into(), true).on_click(act(A::Reload)))
-            .child(tool("gamejolt-home", "Games".into(), true).on_click(act(A::Home)))
+            .child(tool("gamejolt-home", t!("Games").into(), true).on_click(act(A::Home)))
             .child(div().flex_1())
             .child(
                 tool("gamejolt-zoom-out", "−".into(), zoom > 0.5)
@@ -601,11 +410,11 @@ impl SharpPreview {
                 .button(
                     ("sample-play", title.as_ptr() as usize),
                     if running {
-                        "Stop"
+                        t!("Stop")
                     } else if installed {
-                        "Play"
+                        t!("Play")
                     } else {
-                        "Install"
+                        t!("Install")
                     },
                     true,
                 )
@@ -628,7 +437,7 @@ impl SharpPreview {
                     self.palette
                         .button(
                             ("sample-uninstall", title.as_ptr() as usize),
-                            "Uninstall",
+                            t!("Uninstall"),
                             false,
                         )
                         .h(px(32.0))
@@ -648,7 +457,11 @@ impl SharpPreview {
                     self.palette
                         .button(
                             ("sample-tools", title.as_ptr() as usize),
-                            if bottle { "Tools  ⌃" } else { "Tools  ⌄" },
+                            if bottle {
+                                t!("Tools  ⌃")
+                            } else {
+                                t!("Tools  ⌄")
+                            },
                             false,
                         )
                         .h(px(32.0))
@@ -668,7 +481,7 @@ impl SharpPreview {
                     .ml_auto()
                     .text_size(px(10.0))
                     .text_color(rgb(MUTED))
-                    .child("No bottle required"),
+                    .child(t!("No bottle required")),
             );
         }
         let meta = if running {
@@ -717,9 +530,13 @@ impl SharpPreview {
             )
             .child(actions);
         if bottle && installed {
-            let engines = [
-                "Auto", "D3DMetal", "DXMT", "M13", "VKD3D", "DXVK", "FNA/Mono",
-            ];
+            let engines: Vec<&'static str> = std::iter::once(t!("Auto"))
+                .chain(
+                    crate::variant::X86_64_PIPELINE_OPTIONS
+                        .iter()
+                        .map(|(_, label)| *label),
+                )
+                .collect();
             let selected = *self.state.card_engines[i].get(title).unwrap_or(&0);
             let mut field = div().relative().w_full().child(
                 self.palette
@@ -768,7 +585,7 @@ impl SharpPreview {
                                 this.state.card_engines[i].insert(title, index);
                                 this.state.card_picker = None;
                                 this.state.notice =
-                                    "Sample bottle backend changed · not persisted".into();
+                                    t!("Sample bottle backend changed · not persisted").into();
                                 cx.notify();
                             })),
                     );
@@ -789,15 +606,15 @@ impl SharpPreview {
                         .text_size(px(9.0))
                         .font_weight(FontWeight::BOLD)
                         .text_color(rgb(MUTED))
-                        .child("GRAPHICS BACKEND"),
+                        .child(t!("GRAPHICS BACKEND")),
                 )
                 .child(field);
             if source == SharpSource::Installers {
                 for (index, label, kind) in [
-                    (0, "Launch Doctor", "doctor"),
-                    (1, "Logs and crash reports", "diagnostics"),
-                    (2, "Open Bottle Folder", "bottle"),
-                    (3, "Choose EXE", "bottle"),
+                    (0, t!("Launch Doctor"), "doctor"),
+                    (1, t!("Logs and crash reports"), "diagnostics"),
+                    (2, t!("Open Bottle Folder"), "bottle"),
+                    (3, t!("Choose EXE"), "bottle"),
                 ] {
                     tools = tools.child(
                         self.palette
@@ -812,10 +629,9 @@ impl SharpPreview {
                             })),
                     );
                 }
-                tools =
-                    tools.child(div().text_size(px(9.0)).text_color(rgb(MUTED)).child(
-                        "Advanced bottle and diagnostic controls use synthetic preview state.",
-                    ));
+                tools = tools.child(div().text_size(px(9.0)).text_color(rgb(MUTED)).child(t!(
+                    "Advanced bottle and diagnostic controls use synthetic preview state."
+                )));
             }
             body = body.child(tools);
         }
@@ -925,88 +741,20 @@ impl Render for SharpPreview {
                 gpui::linear_color_stop(gpui::rgba(crate::page_palette::tca(0xffffff00)), 1.0),
             ))
             .child(header_copy);
-        let source_picker = div()
-            .relative()
-            .flex_none()
-            .child(
-                div()
-                    .id("sharp-source-trigger")
-                    .w(px(226.))
-                    .h(px(44.))
-                    .flex()
-                    .items_center()
-                    .gap(px(10.))
-                    .px(px(9.))
-                    .rounded(px(10.))
-                    .border_1()
-                    .border_color(gpui::rgba(self.palette.control_border))
-                    .bg(rgb(self.palette.control_bg))
-                    .cursor_pointer()
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.state.picker = !this.state.picker;
-                        this.state.launch_settings_open = false;
-                        this.state.resolution_open = false;
-                        cx.notify();
-                    }))
-                    .child(
-                        div()
-                            .w(px(30.))
-                            .h(px(30.))
-                            .rounded(px(8.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .bg(rgb(if self.palette.light {
-                                0xece8df
-                            } else {
-                                0x28251f
-                            }))
-                            .text_color(rgb(self.palette.accent))
-                            .child(source.icon(self.palette.accent, 17.0)),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .flex()
-                            .flex_col()
-                            .gap(px(1.))
-                            .child(
-                                div()
-                                    .text_size(px(9.))
-                                    .text_color(rgb(if self.palette.light {
-                                        0x777b7c
-                                    } else {
-                                        MUTED
-                                    }))
-                                    .child("Sharp Source"),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(12.))
-                                    .text_color(rgb(self.palette.control_text))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(source.title()),
-                            ),
-                    )
-                    .child(div().text_color(rgb(self.palette.control_text)).child("⌄")),
-            )
-            .children(self.state.picker.then(|| {
-                gpui::deferred(self.source_menu(window.viewport_size(), cx)).with_priority(30)
-            }));
         let i = source.index();
         let installed = self.state.runtime_ready[i];
         let actions: Vec<(&str, &str, bool, bool)> = match source {
             SharpSource::Installers => vec![
-                ("installer", "Install Windows Program", true, true),
-                ("refresh", "↻  Refresh", false, true),
+                ("installer", t!("Install Windows Program"), true, true),
+                ("refresh", t!("↻  Refresh"), false, true),
             ],
             SharpSource::Gog => vec![
                 (
                     if installed { "remove" } else { "install" },
                     if installed {
-                        "Uninstall"
+                        t!("Uninstall")
                     } else {
-                        "Install GOG"
+                        t!("Install GOG")
                     },
                     false,
                     true,
@@ -1018,18 +766,18 @@ impl Render for SharpPreview {
                         "login"
                     },
                     if self.state.authenticated[i] {
-                        "GOG Connected"
+                        t!("GOG Connected")
                     } else {
-                        "Open GOG"
+                        t!("Open GOG")
                     },
                     true,
                     installed,
                 ),
-                ("sync", "↻  Sync GOG", false, true),
+                ("sync", t!("↻  Sync GOG"), false, true),
             ],
             SharpSource::GameJolt => vec![
-                ("storage", "Open GameJolt", false, true),
-                ("sync", "↻  Sync GameJolt", false, true),
+                ("storage", t!("Open GameJolt"), false, true),
+                ("sync", t!("↻  Sync GameJolt"), false, true),
             ],
         };
         let live_pc = self.live.is_some();
@@ -1067,8 +815,6 @@ impl Render for SharpPreview {
                     if !enabled {
                         return;
                     }
-                    this.state.picker = false;
-                    this.state.launch_settings_open = false;
                     if matches!(
                         action,
                         "installer" | "install" | "remove" | "login" | "storage"
@@ -1090,22 +836,18 @@ impl Render for SharpPreview {
         if self.back_to_play {
             source_controls = source_controls.child(
                 self.palette
-                    .button("sharp-back-to-play", "⌂  Back to Play", false)
+                    .button("sharp-back-to-play", t!("⌂  Back to Play"), false)
                     .h(px(42.0))
                     .px(px(14.0))
                     .rounded(px(10.0))
                     .text_size(px(13.0))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.state.picker = false;
-                        this.state.launch_settings_open = false;
-                        this.state.resolution_open = false;
+                    .on_click(cx.listener(|_, _, _, cx| {
                         cx.emit(SharpPreviewEvent::BackToPlay);
                         cx.notify();
                     })),
             );
         }
-        controls = controls
-            .child(source_controls.children((self.sources.len() > 1).then_some(source_picker)));
+        controls = controls.child(source_controls);
         controls = if stacked {
             controls.w_full().min_w_0()
         } else {
@@ -1159,36 +901,34 @@ impl Render for SharpPreview {
         } else {
             match source {
                 SharpSource::Installers => Some((
-                    "No applications installed",
-                    "Install a Windows program to add it to the Sharp Library.",
-                    "Install Windows Program",
+                    t!("No applications installed"),
+                    t!("Install a Windows program to add it to the Sharp Library."),
                 )),
-                SharpSource::Gog if !self.state.installed[source.index()] => Some((
-                    "Initialize Prefix To Get Started",
-                    "",
-                    "Initialize GOG Prefix",
-                )),
+                SharpSource::Gog if !self.state.installed[source.index()] => {
+                    Some((t!("Initialize Prefix To Get Started"), ""))
+                }
                 SharpSource::Gog if !self.state.authenticated[source.index()] => Some((
-                    "Login to GOG to connect your games",
-                    "MetalSharp will capture the GOG login code from a controlled sign-in window.",
-                    "Login to GOG",
+                    t!("Login to GOG to connect your games"),
+                    t!(
+                        "MetalSharp will capture the GOG login code from a controlled sign-in window."
+                    ),
                 )),
                 SharpSource::Gog => Some((
-                    "No GOG games synced",
-                    "Click Sync Library after adding games to your GOG account.",
-                    "Sync GOG",
+                    t!("No GOG games synced"),
+                    t!("Click Sync Library after adding games to your GOG account."),
                 )),
                 SharpSource::GameJolt => Some((
-                    "No GameJolt games found",
-                    "Place each game in its own folder inside the GameJolt directory, then sync.",
-                    "Add GameJolt Folder",
+                    t!("No GameJolt games found"),
+                    t!(
+                        "Place each game in its own folder inside the GameJolt directory, then sync."
+                    ),
                 )),
             }
         };
         if live_pc {
             content = content.child(self.live_content(card_width, cx));
         } else {
-            if let Some((heading, desc, _button)) = gate {
+            if let Some((heading, desc)) = gate {
                 if source == SharpSource::Installers {
                     content = content.child(
                         div()
@@ -1393,7 +1133,7 @@ impl Render for SharpPreview {
                             .justify_center()
                             .text_size(px(12.0))
                             .text_color(rgb(crate::page_palette::tc(0x6f777a)))
-                            .child("GameJolt browser · disabled in the offline preview"),
+                            .child(t!("GameJolt browser · disabled in the offline preview")),
                     ),
             );
         }
@@ -1451,9 +1191,6 @@ impl Render for SharpPreview {
             )
             .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
                 if event.keystroke.key == "escape" {
-                    this.state.picker = false;
-                    this.state.launch_settings_open = false;
-                    this.state.resolution_open = false;
                     this.state.dialog = None;
                     cx.notify();
                 }
@@ -1461,11 +1198,10 @@ impl Render for SharpPreview {
             .on_mouse_move(
                 cx.listener(move |this, event: &gpui::MouseMoveEvent, _, cx| {
                     if let Some((y, height)) = this.state.browser_drag {
-                        // `updateGameJoltBrowserHeight`: 10–100 % of the panel.
-                        let max = if this.live.is_some() { 100.0 } else { 90.0 };
+                        // the offline preview's stand-in for the Game Jolt browser: 10–90 % of the panel
                         this.state.browser_height = (height
                             + (y - f32::from(event.position.y)) / panel_height * 100.0)
-                            .clamp(10.0, max);
+                            .clamp(10.0, 90.0);
                         cx.notify();
                     }
                     if this.live.as_ref().is_some_and(|l| l.cover_drag.is_some()) {
@@ -1489,29 +1225,6 @@ impl Render for SharpPreview {
                     cx.notify();
                 }),
             );
-        if self.state.picker || self.state.launch_settings_open {
-            let priority = if self.state.launch_settings_open {
-                49
-            } else {
-                29
-            };
-            root = root.child(
-                gpui::deferred(
-                    div()
-                        .id("sharp-menu-backdrop")
-                        .absolute()
-                        .inset_0()
-                        .occlude()
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.state.picker = false;
-                            this.state.launch_settings_open = false;
-                            this.state.resolution_open = false;
-                            cx.notify();
-                        })),
-                )
-                .with_priority(priority),
-            );
-        }
         if let Some(kind) = self.state.dialog {
             let modal = self.preview_dialog(kind, window.viewport_size(), cx);
             root = root.child(gpui::deferred(modal).with_priority(100));
@@ -1571,59 +1284,64 @@ fn empty_state(palette: PagePalette, heading: &'static str, desc: &'static str) 
 fn dialog_copy(k: &str) -> (&'static str, &'static str, &'static str) {
     match k {
         "game-install" => (
-            "Install Game",
-            "Install only the selected synthetic game fixture. No account, download, installer, or disk changes are involved.",
-            "Simulate installation",
+            t!("Install Game"),
+            t!(
+                "Install only the selected synthetic game fixture. No account, download, installer, or disk changes are involved."
+            ),
+            t!("Simulate installation"),
         ),
         "game-remove" => (
-            "Uninstall Game",
-            "Remove only the selected game from preview memory. Nothing is deleted from disk.",
-            "Simulate uninstall",
+            t!("Uninstall Game"),
+            t!("Remove only the selected game from preview memory. Nothing is deleted from disk."),
+            t!("Simulate uninstall"),
         ),
         "installer" => (
-            "Install Windows Program",
-            "The production app asks for a Windows installer. This offline preview uses an explicit synthetic application fixture instead; no installer is selected or run.",
-            "Use sample application",
+            t!("Install Windows Program"),
+            t!(
+                "The production app asks for a Windows installer. This offline preview uses an explicit synthetic application fixture instead; no installer is selected or run."
+            ),
+            t!("Use sample application"),
         ),
         "install" => (
-            "Install Runtime",
-            "Simulate the source's isolated runtime setup. No software is downloaded, installed, or executed. Games and settings remain synthetic.",
-            "Simulate setup",
+            t!("Install Runtime"),
+            t!(
+                "Simulate the source's isolated runtime setup. No software is downloaded, installed, or executed. Games and settings remain synthetic."
+            ),
+            t!("Simulate setup"),
         ),
         "remove" => (
-            "Remove Runtime",
-            "Remove only this source's simulated runtime. Sample games and settings are preserved. Nothing on disk is changed.",
-            "Simulate removal",
+            t!("Remove Runtime"),
+            t!(
+                "Remove only this source's simulated runtime. Sample games and settings are preserved. Nothing on disk is changed."
+            ),
+            t!("Simulate removal"),
         ),
         "login" => (
-            "Connect account",
-            "Preview-only sign-in simulation; no credentials are requested and no provider page is opened.",
-            "Simulate connection",
+            t!("Connect account"),
+            t!(
+                "Preview-only sign-in simulation; no credentials are requested and no provider page is opened."
+            ),
+            t!("Simulate connection"),
         ),
         "doctor" => (
-            "Launch Doctor",
-            "Checks bottle health, runtime, executable selection, and launch recipe.",
-            "Run sample checks",
+            t!("Launch Doctor"),
+            t!("Checks bottle health, runtime, executable selection, and launch recipe."),
+            t!("Run sample checks"),
         ),
         "diagnostics" => (
-            "Logs & crash reports",
-            "Review recent launch logs and crash reports for the selected app.",
-            "Load sample report",
-        ),
-        "details" => (
-            "Application details",
-            "Preview metadata, installed state, version, and source information.",
-            "Close details",
+            t!("Logs & crash reports"),
+            t!("Review recent launch logs and crash reports for the selected app."),
+            t!("Load sample report"),
         ),
         "bottle" => (
-            "Bottle tools",
-            "Manage graphics pipeline, components, cover art, and isolated app files.",
-            "Open sample tools",
+            t!("Bottle tools"),
+            t!("Manage graphics pipeline, components, cover art, and isolated app files."),
+            t!("Open sample tools"),
         ),
         _ => (
-            "Game Jolt storage",
-            "Choose internal or external storage for local Game Jolt installs.",
-            "Use sample storage",
+            t!("Game Jolt storage"),
+            t!("Choose internal or external storage for local Game Jolt installs."),
+            t!("Use sample storage"),
         ),
     }
 }
@@ -1632,9 +1350,7 @@ fn dialog_copy(k: &str) -> (&'static str, &'static str, &'static str) {
 mod tests {
     use super::*;
     #[test]
-    fn all_three_sources_are_selectable_and_have_distinct_ids() {
-        let ids: std::collections::HashSet<_> = SharpSource::ALL.iter().map(|s| s.id()).collect();
-        assert_eq!(ids.len(), 3);
+    fn all_three_sources_are_selectable() {
         for s in SharpSource::ALL {
             let mut state = PreviewState::default();
             state.choose(s);

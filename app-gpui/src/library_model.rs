@@ -381,7 +381,16 @@ impl LibraryPage {
         Self::GameJolt,
         Self::WindowsPrograms,
     ];
+    /// The page's name as the user reads it.
     pub fn label(self) -> &'static str {
+        match self {
+            Self::WindowsPrograms => t!("Windows Programs"),
+            Self::Logs => t!("Logs"),
+            page => page.english_label(),
+        }
+    }
+    /// The page's name in English, for what is kept on disk (a folder's name).
+    pub fn english_label(self) -> &'static str {
         match self {
             Self::Steam => "Steam",
             Self::Ubisoft => "Ubisoft",
@@ -543,9 +552,9 @@ pub fn apply_card_order(games: Vec<LibGame>, order: &[u64]) -> Vec<LibGame> {
 pub fn playtime_label(minutes: u64) -> Option<String> {
     match (minutes / 60, minutes % 60) {
         (0, 0) => None,
-        (0, m) => Some(format!("Played {m}m")),
-        (h, 0) => Some(format!("Played {h}h")),
-        (h, m) => Some(format!("Played {h}h {m}m")),
+        (0, m) => Some(t!("Played {0}m", m)),
+        (h, 0) => Some(t!("Played {0}h", h)),
+        (h, m) => Some(t!("Played {0}h {1}m", h, m)),
     }
 }
 
@@ -555,7 +564,7 @@ pub const PIPELINE_OPTIONS: [(&str, &str); 5] = crate::variant::X86_64_PIPELINE_
 pub fn pipeline_label(id: &str) -> String {
     if crate::variant::is_fex() {
         return crate::variant::fex_pipeline_label(id)
-            .unwrap_or("Auto")
+            .unwrap_or(t!("Auto"))
             .to_owned();
     }
     let id = crate::variant::x86_64_pipeline(id);
@@ -566,7 +575,7 @@ pub fn pipeline_label(id: &str) -> String {
         .iter()
         .find(|(pid, _)| *pid == id)
         .map(|(_, label)| (*label).to_owned())
-        .unwrap_or_else(|| "Auto".into())
+        .unwrap_or_else(|| t!("Auto").into())
 }
 
 pub fn normalize_pipeline(id: &str) -> String {

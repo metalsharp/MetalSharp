@@ -173,7 +173,7 @@ pub fn x86_64_options(
 /// FEX keeps the Sharp tools' D3DMetal flow: Apple's Game Porting Toolkit in its own prefix,
 /// through Rosetta. These name it so.
 pub const FEX_GPTK_LABEL: &str = "GPTK (Rosetta)";
-pub const FEX_GPTK_PLAY_LABEL: &str = "Play with GPTK (Rosetta)";
+pub const FEX_GPTK_PLAY_LABEL: &str = tn!("Play with GPTK (Rosetta)");
 
 /// The Wine the backend runs, for the Settings backend row.
 pub const FEX_WINE_LABEL: &str = "MetalSharp Wine (Arm64, FEX)";

@@ -53,7 +53,7 @@ impl SearchInput {
         Self {
             focus_handle: cx.focus_handle(),
             content: "".into(),
-            placeholder: "Search".into(),
+            placeholder: t!("Search").into(),
             text_color: 0xffffff,
             font_size: 14.0,
             placeholder_color: 0xaaaaaa,

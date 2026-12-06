@@ -30,21 +30,26 @@ pub fn install(cx: &mut App) {
     cx.set_menus(menus());
 }
 
+/// The menu again, in the language chosen since.
+pub fn rebuild(cx: &mut App) {
+    cx.set_menus(menus());
+}
+
 fn menus() -> Vec<Menu> {
     vec![Menu {
         name: "MetalSharp".into(),
         items: vec![
-            MenuItem::action("About MetalSharp", About),
+            MenuItem::action(t!("About MetalSharp"), About),
             MenuItem::separator(),
-            MenuItem::action("Settings…", OpenSettings),
+            MenuItem::action(t!("Settings…"), OpenSettings),
             MenuItem::separator(),
-            MenuItem::os_submenu("Services", SystemMenuType::Services),
+            MenuItem::os_submenu(t!("Services"), SystemMenuType::Services),
             MenuItem::separator(),
-            MenuItem::action("Hide MetalSharp", Hide),
-            MenuItem::action("Hide Others", HideOthers),
-            MenuItem::action("Show All", ShowAll),
+            MenuItem::action(t!("Hide MetalSharp"), Hide),
+            MenuItem::action(t!("Hide Others"), HideOthers),
+            MenuItem::action(t!("Show All"), ShowAll),
             MenuItem::separator(),
-            MenuItem::action("Quit MetalSharp", Quit),
+            MenuItem::action(t!("Quit MetalSharp"), Quit),
         ],
     }]
 }

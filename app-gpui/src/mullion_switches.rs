@@ -18,26 +18,32 @@ pub struct Switch {
 pub const SWITCHES: &[Switch] = &[
     Switch {
         id: "mullion-memory-saver",
-        title: "Memory saver",
-        hint: "A Direct3D 12 game's large HDR textures take half the memory with lossy compression, at a small cost \
-               in precision (M2 and later). For a game that runs out of memory on this Mac.",
+        title: tn!("Memory saver"),
+        hint: tn!(
+            "A Direct3D 12 game's large HDR textures take half the memory with lossy compression, at a small cost \
+               in precision (M2 and later). For a game that runs out of memory on this Mac."
+        ),
         variable: "MULLION_LOSSY_TEXTURES",
         value: "1",
         default_on: false,
     },
     Switch {
         id: "mullion-keep-wired",
-        title: "Keep memory ready while idle",
-        hint: "Keeps the game's GPU memory in place through pauses, loading screens and time in the background, so its \
-               first frames after are not slow.",
+        title: tn!("Keep memory ready while idle"),
+        hint: tn!(
+            "Keeps the game's GPU memory in place through pauses, loading screens and time in the background, so its \
+               first frames after are not slow."
+        ),
         variable: "MULLION_RESIDENCY_HEARTBEAT",
         value: "0",
         default_on: true,
     },
     Switch {
         id: "mullion-detailed-log",
-        title: "Detailed log",
-        hint: "Mullion's log also notes GPU errors, memory, slow shaders and late frames, for a problem report.",
+        title: tn!("Detailed log"),
+        hint: tn!(
+            "Mullion's log also notes GPU errors, memory, slow shaders and late frames, for a problem report."
+        ),
         variable: "MULLION_TRACE_GPU",
         value: "1",
         default_on: false,
@@ -49,9 +55,11 @@ pub const SWITCHES: &[Switch] = &[
 /// display mode changes (winemac.drv's `macdrv` and `display` channels). Fixmes stay off, as without it.
 pub const DISPLAY_LOG: Switch = Switch {
     id: "game-display-log",
-    title: "Display log",
-    hint: "The game's launch log also notes its window's size and position, fullscreen, focus and display mode \
-           changes, for a problem report about the screen. It makes the log much longer.",
+    title: tn!("Display log"),
+    hint: tn!(
+        "The game's launch log also notes its window's size and position, fullscreen, focus and display mode \
+           changes, for a problem report about the screen. It makes the log much longer."
+    ),
     variable: "WINEDEBUG",
     value: "fixme-all,+macdrv,+display",
     default_on: false,

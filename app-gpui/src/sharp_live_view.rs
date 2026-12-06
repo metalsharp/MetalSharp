@@ -13,13 +13,16 @@ fn b(value: &Value, key: &str) -> bool {
 
 fn format_bytes(bytes: u64) -> String {
     if bytes < 1024 {
-        format!("{bytes} B")
+        t!("{0} B", bytes)
     } else if bytes < 1024 * 1024 {
-        format!("{:.1} KB", bytes as f64 / 1024.0)
+        t!("{0} KB", format!("{:.1}", bytes as f64 / 1024.0))
     } else if bytes < 1024 * 1024 * 1024 {
-        format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
+        t!("{0} MB", format!("{:.1}", bytes as f64 / (1024.0 * 1024.0)))
     } else {
-        format!("{:.1} GB", bytes as f64 / (1024.0 * 1024.0 * 1024.0))
+        t!(
+            "{0} GB",
+            format!("{:.1}", bytes as f64 / (1024.0 * 1024.0 * 1024.0))
+        )
     }
 }
 
@@ -55,7 +58,7 @@ impl SharpPreview {
                     button(
                         self,
                         "sharp-install-exe",
-                        "Install Windows Program".into(),
+                        t!("Install Windows Program").into(),
                         true,
                         true,
                     )
@@ -69,11 +72,11 @@ impl SharpPreview {
                 let authenticated = b(&status, "authenticated");
                 let login_busy = live.gog_loading.contains("login");
                 let label = if authenticated {
-                    "GOG Connected".to_owned()
+                    t!("GOG Connected").to_owned()
                 } else if login_busy {
-                    "Checking…".to_owned()
+                    t!("Checking…").to_owned()
                 } else {
-                    "Open GOG".to_owned()
+                    t!("Open GOG").to_owned()
                 };
                 let enabled = !login_busy && initialized;
                 controls = controls.child(
@@ -91,7 +94,7 @@ impl SharpPreview {
                     button(
                         self,
                         "sharp-gj-storage",
-                        "Game Jolt Folder".into(),
+                        t!("Game Jolt Folder").into(),
                         false,
                         true,
                     )
@@ -102,21 +105,21 @@ impl SharpPreview {
         let (label, busy) = match self.state.source {
             SharpSource::Gog => (
                 if live.gog_loading.contains("sync") {
-                    "↻  Sync"
+                    t!("↻  Sync")
                 } else {
-                    "↻  Sync GOG"
+                    t!("↻  Sync GOG")
                 },
                 live.gog_loading.contains("sync"),
             ),
             SharpSource::GameJolt => (
                 if live.gj_loading {
-                    "↻  Sync"
+                    t!("↻  Sync")
                 } else {
-                    "↻  Sync Game Jolt"
+                    t!("↻  Sync Game Jolt")
                 },
                 false,
             ),
-            _ => ("↻  Refresh", false),
+            _ => (t!("↻  Refresh"), false),
         };
         controls.child(
             button(self, "sharp-refresh", label.into(), false, !busy).on_click(cx.listener(
@@ -161,7 +164,7 @@ impl SharpPreview {
             .or_else(|| gptk.then(|| crate::variant::FEX_GPTK_LABEL.to_owned()))
             .unwrap_or_else(|| {
                 if current.is_empty() || current == "auto" {
-                    "Auto".into()
+                    t!("Auto").into()
                 } else {
                     current.clone()
                 }
@@ -593,11 +596,11 @@ impl SharpPreview {
                                     .text_size(px(18.))
                                     .text_color(rgb(TEXT))
                                     .font_weight(FontWeight::BOLD)
-                                    .child("No applications installed"),
+                                    .child(t!("No applications installed")),
                             )
-                            .child(div().text_size(px(12.)).text_color(rgb(MUTED)).child(
-                                "Install a Windows program to add it to the Sharp Library.",
-                            )),
+                            .child(div().text_size(px(12.)).text_color(rgb(MUTED)).child(t!(
+                                "Install a Windows program to add it to the Sharp Library."
+                            ))),
                     );
                 }
                 for app in live.apps.clone() {
@@ -625,7 +628,7 @@ impl SharpPreview {
                     let mut actions = div().flex().items_center().gap(px(8.0)).child(
                         self.action(
                             format!("app-play-{id}"),
-                            if running { "Stop" } else { "Play" },
+                            if running { t!("Stop") } else { t!("Play") },
                             true,
                             false,
                             true,
@@ -646,7 +649,11 @@ impl SharpPreview {
                     actions = actions.child(
                         self.action(
                             format!("app-tools-{id}"),
-                            if open { "Tools  ⌃" } else { "Tools  ⌄" },
+                            if open {
+                                t!("Tools  ⌃")
+                            } else {
+                                t!("Tools  ⌄")
+                            },
                             false,
                             false,
                             true,
@@ -663,9 +670,9 @@ impl SharpPreview {
                     let mut body = self.card_body(
                         title,
                         if running {
-                            "Running".into()
+                            t!("Running").into()
                         } else {
-                            "Ready".into()
+                            t!("Ready").into()
                         },
                         meta,
                         None,
@@ -674,8 +681,10 @@ impl SharpPreview {
                         body = body.child(div().flex().child(live_pill(
                             super::sharp_tools::bottle_badge_label(bottle).into(),
                         )));
-                        let log = s(bottle, "last_launch_log").to_owned();
-                        if s(bottle, "last_launch_status") == "exited" && !log.is_empty() {
+                        let executable = s(&app, "exe_path").to_owned();
+                        if s(bottle, "last_launch_status") == "exited"
+                            && !s(bottle, "last_launch_log").is_empty()
+                        {
                             body = body.child(
                                 div()
                                     .id(gpui::SharedString::from(format!("app-launch-log-{id}")))
@@ -683,9 +692,9 @@ impl SharpPreview {
                                     .text_color(rgb(self.palette.accent))
                                     .cursor_pointer()
                                     .hover(|style| style.underline())
-                                    .child("Open launch log")
+                                    .child(t!("Open launch log"))
                                     .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.open_bottle_launch_log(log.clone(), cx)
+                                        this.open_bottle_launch_log(executable.clone(), cx)
                                     })),
                             );
                         }
@@ -717,7 +726,7 @@ impl SharpPreview {
                                     .child(
                                         self.action(
                                             format!("app-cover-{id}"),
-                                            "Change Image",
+                                            t!("Change Image"),
                                             false,
                                             false,
                                             true,
@@ -732,7 +741,7 @@ impl SharpPreview {
                                     .child(
                                         self.action(
                                             format!("app-asset-{id}"),
-                                            "Add Asset",
+                                            t!("Add Asset"),
                                             false,
                                             false,
                                             !running,
@@ -754,7 +763,7 @@ impl SharpPreview {
                         content = content.child(
                             self.action(
                                 format!("app-uninstall-{id}"),
-                                "Uninstall",
+                                t!("Uninstall"),
                                 false,
                                 true,
                                 !running,
@@ -771,7 +780,7 @@ impl SharpPreview {
                                 },
                             )),
                         );
-                        body = body.child(self.bottle_panel("GRAPHICS BACKEND", content));
+                        body = body.child(self.bottle_panel(t!("GRAPHICS BACKEND"), content));
                     }
                     body = body.child(self.app_diagnostics(&app, cx));
                     let banner =
@@ -792,24 +801,24 @@ impl SharpPreview {
                     && live.gog_status.is_some()
                     && !b(&status, "prefixInitialized")
                 {
-                    return self.gate("Initialize Prefix To Get Started", "");
+                    return self.gate(t!("Initialize Prefix To Get Started"), "");
                 }
                 if !b(&status, "prefixInitialized") {
                     return self.gate(
-                        "Initialize GOG Prefix",
-                        "Create the isolated Wine prefix before connecting games.",
+                        t!("Initialize GOG Prefix"),
+                        t!("Create the isolated Wine prefix before connecting games."),
                     );
                 }
                 if !b(&status, "authenticated") {
                     return self.gate(
-                        "Login to GOG to connect your games",
-                        "MetalSharp will capture the GOG login code from a controlled sign-in window.",
+                        t!("Login to GOG to connect your games"),
+                        t!("MetalSharp will capture the GOG login code from a controlled sign-in window."),
                     );
                 }
                 if live.gog_games.is_empty() {
                     return self.gate(
-                        "No GOG games synced",
-                        "Click Sync Library after adding games to your GOG account.",
+                        t!("No GOG games synced"),
+                        t!("Click Sync Library after adding games to your GOG account."),
                     );
                 }
                 for game in live.gog_games.clone() {
@@ -824,11 +833,11 @@ impl SharpPreview {
                     let installed = b(&game, "installed");
                     let downloading = s(&game, "status") == "downloading";
                     let pill = if running {
-                        "Running"
+                        t!("Running")
                     } else if installed {
-                        "Installed"
+                        t!("Installed")
                     } else if downloading {
-                        "Downloading"
+                        t!("Downloading")
                     } else {
                         "GOG"
                     };
@@ -845,7 +854,7 @@ impl SharpPreview {
                     let g = game.clone();
                     let primary = if running {
                         let busy = live.gog_loading.contains(&format!("{id}:stop"));
-                        self.action(format!("gog-stop-{id}"), "Stop", true, false, !busy)
+                        self.action(format!("gog-stop-{id}"), t!("Stop"), true, false, !busy)
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 if !this
                                     .live
@@ -859,7 +868,7 @@ impl SharpPreview {
                             }))
                     } else if installed {
                         let busy = live.gog_loading.contains(&format!("{id}:play"));
-                        self.action(format!("gog-play-{id}"), "Play", true, false, !busy)
+                        self.action(format!("gog-play-{id}"), t!("Play"), true, false, !busy)
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 if !this
                                     .live
@@ -877,9 +886,9 @@ impl SharpPreview {
                         self.action(
                             format!("gog-install-{id}"),
                             if downloading {
-                                "Downloading…"
+                                t!("Downloading…")
                             } else {
-                                "Install"
+                                t!("Install")
                             },
                             true,
                             false,
@@ -931,14 +940,14 @@ impl SharpPreview {
                             div()
                                 .text_size(px(11.0))
                                 .text_color(rgb(MUTED))
-                                .child(format!("Library folder: {dir}")),
+                                .child(t!("Library folder: {0}", dir)),
                         );
                     }
                 }
                 if live.gj_games.is_empty() {
                     return content.child(self.gate(
-                        "No Game Jolt games yet",
-                        "Download a game in the Game Jolt browser below, or put each game in its own folder in the Game Jolt folder and sync.",
+                        t!("No Game Jolt games yet"),
+                        t!("Download a game in the Game Jolt browser below, or put each game in its own folder in the Game Jolt folder and sync."),
                     ));
                 }
                 for game in live.gj_games.clone() {
@@ -955,12 +964,12 @@ impl SharpPreview {
                     let mut body = self.card_body(
                         title,
                         if running {
-                            "Running".into()
+                            t!("Running").into()
                         } else {
-                            "Ready".into()
+                            t!("Ready").into()
                         },
                         if native {
-                            "Native".into()
+                            t!("Native").into()
                         } else {
                             "Windows".into()
                         },
@@ -970,7 +979,7 @@ impl SharpPreview {
                     let mut actions = div().flex().items_center().gap(px(8.0)).child(
                         self.action(
                             format!("gj-play-{id}"),
-                            if running { "Stop" } else { "Play" },
+                            if running { t!("Stop") } else { t!("Play") },
                             true,
                             false,
                             true,
@@ -995,7 +1004,7 @@ impl SharpPreview {
                     actions = actions.child(
                         self.action(
                             format!("gj-uninstall-{id}"),
-                            "Uninstall",
+                            t!("Uninstall"),
                             false,
                             true,
                             !running,
@@ -1022,7 +1031,7 @@ impl SharpPreview {
                                 .ml_auto()
                                 .text_size(px(10.0))
                                 .text_color(rgb(MUTED))
-                                .child("No bottle required"),
+                                .child(t!("No bottle required")),
                         );
                     }
                     body = body.child(actions);
@@ -1030,7 +1039,7 @@ impl SharpPreview {
                         let options = super::sharp_live::gamejolt_engine_options(&game);
                         let engine_id = id.clone();
                         body = body.child(self.bottle_panel(
-                            "GRAPHICS BACKEND",
+                            t!("GRAPHICS BACKEND"),
                             div().child(self.engine_picker(
                                 format!("gj-{id}"),
                                 super::sharp_live::gamejolt_engine(&game),
@@ -1103,7 +1112,7 @@ impl SharpPreview {
                     .gap(px(8.0))
                     .child(
                         self.palette
-                            .button("sharp-live-cancel", "Cancel", false)
+                            .button("sharp-live-cancel", t!("Cancel"), false)
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.live.as_mut().unwrap().confirm = None;
                                 cx.notify();

@@ -56,8 +56,8 @@ pub fn ensure_ready(live: &Live) -> Result<PathBuf, String> {
     if let Some(script) = extract_bundled_updater(live) {
         return Ok(script);
     }
-    Err(format!(
-        "Updater install script not found. Checked: {}",
+    Err(t!(
+        "Updater install script not found. Checked: {0}",
         candidates
             .iter()
             .map(|c| c.to_string_lossy().into_owned())
@@ -146,13 +146,13 @@ pub fn spawn_install(
     variant: &str,
 ) -> Result<(), String> {
     if variant != "regular" && variant != "fex" {
-        return Err("Invalid update variant".into());
+        return Err(t!("Invalid update variant").into());
     }
     if !script.exists() {
-        return Err("Updater not ready — update.sh missing".into());
+        return Err(t!("Updater not ready — update.sh missing").into());
     }
     if !Path::new(dmg_path).exists() {
-        return Err(format!("DMG file not found: {dmg_path}"));
+        return Err(t!("DMG file not found: {0}", dmg_path));
     }
     let home = live.home();
     let _ = std::fs::create_dir_all(&home);

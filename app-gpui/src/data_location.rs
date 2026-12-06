@@ -160,7 +160,7 @@ fn write_marker(folder: &Path, id: &str) -> Result<()> {
         "id": id,
         "note": "MetalSharp's data folder. Its ~/.metalsharp links here.",
     }))?;
-    std::fs::write(folder.join(MARKER), text).context("Write the data folder's marker")
+    std::fs::write(folder.join(MARKER), text).context(t!("Write the data folder's marker"))
 }
 
 fn new_id() -> String {
@@ -194,7 +194,7 @@ fn write_record(home: &Path, folder: &Path, id: &str) -> Result<()> {
         "id": id,
         "folder": folder.to_string_lossy(),
     }))?;
-    std::fs::write(path, text).context("Record the data folder's drive")
+    std::fs::write(path, text).context(t!("Record the data folder's drive"))
 }
 
 fn recorded_id(home: &Path) -> Option<String> {
@@ -207,11 +207,11 @@ fn recorded_id(home: &Path) -> Option<String> {
 fn link(home: &Path, folder: &Path) -> Result<()> {
     if let Ok(meta) = std::fs::symlink_metadata(home) {
         if !meta.file_type().is_symlink() {
-            bail!("{} is a folder, not a link", home.display());
+            bail!("{}", t!("{0} is a folder, not a link", home.display()));
         }
-        std::fs::remove_file(home).context("Replace the data folder link")?;
+        std::fs::remove_file(home).context(t!("Replace the data folder link"))?;
     }
-    std::os::unix::fs::symlink(folder, home).context("Link the data folder")
+    std::os::unix::fs::symlink(folder, home).context(t!("Link the data folder"))
 }
 
 /// A first launch on `drive`: its MetalSharp folder (made now, or the one an earlier install left there) becomes
@@ -227,13 +227,17 @@ pub fn use_drive(home: &Path, drive: &Drive) -> Result<()> {
                     .unwrap_or(true)
             {
                 bail!(
-                    "{} already has a folder named {DRIVE_FOLDER} that is not MetalSharp's data",
-                    drive.name
+                    "{}",
+                    t!(
+                        "{0} already has a folder named {1} that is not MetalSharp's data",
+                        drive.name,
+                        DRIVE_FOLDER
+                    )
                 );
             }
             std::fs::create_dir_all(&folder).with_context(|| {
-                format!(
-                    "Could not create {} — allow MetalSharp to use files on removable volumes in System Settings > Privacy & Security > Files and Folders",
+                t!(
+                    "Could not create {0} — allow MetalSharp to use files on removable volumes in System Settings > Privacy & Security > Files and Folders",
                     folder.display()
                 )
             })?;
@@ -244,8 +248,11 @@ pub fn use_drive(home: &Path, drive: &Drive) -> Result<()> {
     };
     if location(home) == Location::ThisMac {
         bail!(
-            "{} already exists on this Mac; move it from Settings instead",
-            home.display()
+            "{}",
+            t!(
+                "{0} already exists on this Mac; move it from Settings instead",
+                home.display()
+            )
         );
     }
     link(home, &folder)?;
@@ -310,9 +317,9 @@ fn tree_size(root: &Path) -> (u64, u64) {
 pub fn format_size(bytes: u64) -> String {
     let gb = bytes as f64 / (1024.0 * 1024.0 * 1024.0);
     if gb >= 1.0 {
-        format!("{gb:.1} GB")
+        t!("{0} GB", format!("{gb:.1}"))
     } else {
-        format!("{:.0} MB", bytes as f64 / (1024.0 * 1024.0))
+        t!("{0} MB", format!("{:.0}", bytes as f64 / (1024.0 * 1024.0)))
     }
 }
 
@@ -340,24 +347,28 @@ pub fn data_size(home: &Path) -> u64 {
 /// the copy has every file and byte, points `~/.metalsharp` at it, and only then deletes the original. `progress`
 /// gets (bytes copied, bytes in all) while it copies.
 pub fn move_data(home: &Path, target: &Target, progress: &dyn Fn(u64, u64)) -> Result<()> {
-    let user = home.parent().context("The data folder has no parent")?;
-    let source = std::fs::canonicalize(home).context("Find the data folder")?;
+    let user = home.parent().context(t!("The data folder has no parent"))?;
+    let source = std::fs::canonicalize(home).context(t!("Find the data folder"))?;
     let destination = match target {
         Target::ThisMac => {
             if location(home) == Location::ThisMac {
-                bail!("MetalSharp's data is already on this Mac");
+                bail!("{}", t!("MetalSharp's data is already on this Mac"));
             }
             user.join(".metalsharp.moving")
         }
         Target::Drive(drive) => {
             if same_volume(&source, &drive.mount) {
-                bail!("MetalSharp's data is already on {}", drive.name);
+                bail!("{}", t!("MetalSharp's data is already on {0}", drive.name));
             }
             let folder = drive.folder();
             if folder.exists() {
                 bail!(
-                    "{} already has a folder named {DRIVE_FOLDER}; move or rename it first",
-                    drive.name
+                    "{}",
+                    t!(
+                        "{0} already has a folder named {1}; move or rename it first",
+                        drive.name,
+                        DRIVE_FOLDER
+                    )
                 );
             }
             folder
@@ -370,13 +381,16 @@ pub fn move_data(home: &Path, target: &Target, progress: &dyn Fn(u64, u64)) -> R
     let (total, entries) = tree_size(&source);
     let volume = destination
         .parent()
-        .context("The destination has no parent")?;
-    let free = free_bytes(volume).context("Read the destination's free space")?;
+        .context(t!("The destination has no parent"))?;
+    let free = free_bytes(volume).context(t!("Read the destination's free space"))?;
     if free < total + MOVE_MARGIN {
         bail!(
-            "Not enough space: the data needs {}, and {} is free",
-            format_size(total + MOVE_MARGIN),
-            format_size(free)
+            "{}",
+            t!(
+                "Not enough space: the data needs {0}, and {1} is free",
+                format_size(total + MOVE_MARGIN),
+                format_size(free)
+            )
         );
     }
     progress(0, total);
@@ -387,7 +401,7 @@ pub fn move_data(home: &Path, target: &Target, progress: &dyn Fn(u64, u64)) -> R
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
-        .context("Start ditto")?;
+        .context(t!("Start ditto"))?;
     let status = loop {
         if let Some(status) = ditto.try_wait()? {
             break status;
@@ -402,14 +416,21 @@ pub fn move_data(home: &Path, target: &Target, progress: &dyn Fn(u64, u64)) -> R
             let _ = std::io::Read::read_to_string(&mut stderr, &mut detail);
         }
         crate::host_actions::remove_path(&destination);
-        bail!("The copy failed: {}", detail.trim());
+        bail!("{}", t!("The copy failed: {0}", detail.trim()));
     }
     progress(total, total);
     let (copied, copied_entries) = tree_size(&destination);
     if copied != total || copied_entries != entries {
         crate::host_actions::remove_path(&destination);
         bail!(
-            "The copy is incomplete ({copied_entries} of {entries} items, {copied} of {total} bytes); nothing was changed"
+            "{}",
+            t!(
+                "The copy is incomplete ({0} of {1} items, {2} of {3} bytes); nothing was changed",
+                copied_entries,
+                entries,
+                copied,
+                total
+            )
         );
     }
     match target {
@@ -420,7 +441,7 @@ pub fn move_data(home: &Path, target: &Target, progress: &dyn Fn(u64, u64)) -> R
             let kept = user.join(format!(".metalsharp.moved-{}", std::process::id()));
             let was_folder = location(home) == Location::ThisMac;
             if was_folder {
-                std::fs::rename(home, &kept).context("Set the old data folder aside")?;
+                std::fs::rename(home, &kept).context(t!("Set the old data folder aside"))?;
             }
             if let Err(error) = link(home, &destination) {
                 if was_folder {
@@ -434,10 +455,10 @@ pub fn move_data(home: &Path, target: &Target, progress: &dyn Fn(u64, u64)) -> R
         }
         Target::ThisMac => {
             let _ = std::fs::remove_file(destination.join(MARKER));
-            std::fs::remove_file(home).context("Remove the data folder link")?;
+            std::fs::remove_file(home).context(t!("Remove the data folder link"))?;
             if let Err(error) = std::fs::rename(&destination, home) {
                 let _ = std::os::unix::fs::symlink(&source, home);
-                return Err(error).context("Put the data folder in place");
+                return Err(error).context(t!("Put the data folder in place"));
             }
             let _ = std::fs::remove_file(record_path(home));
             crate::host_actions::remove_path(&source);

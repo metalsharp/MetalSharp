@@ -6,41 +6,52 @@
 use super::*;
 use crate::live::{self, is_ok};
 
-pub(super) const FEX_WELCOME_TITLE: &str = "Welcome To MetalSharp 1.1.0: An Arm64 Wine with FEX";
+pub(super) const FEX_WELCOME_TITLE: &str =
+    tn!("Welcome To MetalSharp 1.1.0: An Arm64 Wine with FEX");
 const ISSUES_URL: &str = "https://github.com/metalsharp/MetalSharp/issues";
 
 /// The welcome's pages: heading and paragraphs. The graphics page follows the FEX build's routing
 /// in steam_actions.c and wine_runtime.c (ms_wine_route_pipeline).
 pub(super) const FEX_WELCOME_PAGES: [(&str, &[&str]); 3] = [
     (
-        "Early access",
+        tn!("Early access"),
         &[
-            "This MetalSharp runs your games on MetalSharp Wine, a native Arm64 Wine that translates Windows x86 \
+            tn!(
+                "This MetalSharp runs your games on MetalSharp Wine, a native Arm64 Wine that translates Windows x86 \
              code with FEX instead of Rosetta. It is early access: expect bugs, games that don't start yet, and \
-             rough edges.",
-            "When something goes wrong, please report it. The Logs tab has each game's live log and its crash \
-             reports (Settings > Open Logs opens the folder); attach them to an issue on MetalSharp's GitHub.",
+             rough edges."
+            ),
+            tn!(
+                "When something goes wrong, please report it. The Logs tab has each game's live log and its crash \
+             reports (Settings > Open Logs opens the folder); attach them to an issue on MetalSharp's GitHub."
+            ),
         ],
     ),
     (
-        "The new graphics layout",
+        tn!("The new graphics layout"),
         &[
-            "VKD3D / DXVK: one lane for Direct3D 12 down to 3 on Vulkan, through MetalSharp's MoltenVK to Metal: \
+            tn!(
+                "VKD3D / DXVK: one lane for Direct3D 12 down to 3 on Vulkan, through MetalSharp's MoltenVK to Metal: \
              VKD3D-Proton runs Direct3D 12, and DXVK Direct3D 11 to 3, for 64-bit and 32-bit games. Games that \
-             used D3DMetal or GPTK on the x86_64 build, DXVK or the D3D9 route move to this lane.",
-            "Mullion (DXMT): Direct3D 12, 11 and 10 straight to Metal for 64-bit games, and Direct3D 11 and \
-             10 for 32-bit ones. It is the default lane, and the one for D3D11 and D3D10 games.",
-            "OpenGL: Wine's own Direct3D on WineMetalGL; games with an OpenGL renderer (Unity, Unreal, Source) \
-             are started with it.",
-            "Each game's lane is in the pipeline menu on its card in the library.",
+             used D3DMetal or GPTK on the x86_64 build, DXVK or the D3D9 route move to this lane."
+            ),
+            tn!(
+                "Mullion (DXMT): Direct3D 12, 11 and 10 straight to Metal for 64-bit games, and Direct3D 11 and \
+             10 for 32-bit ones. It is the default lane, and the one for D3D11 and D3D10 games."
+            ),
+            tn!(
+                "OpenGL: Wine's own Direct3D on WineMetalGL; games with an OpenGL renderer (Unity, Unreal, Source) \
+             are started with it."
+            ),
+            tn!("Each game's lane is in the pipeline menu on its card in the library."),
         ],
     ),
     (
-        "Get Into It",
-        &[
+        tn!("Get Into It"),
+        &[tn!(
             "Your library, Steam and settings came across from the x86_64 build, and your Wine prefixes were moved \
-             to MetalSharp Wine with a backup. That's it: pick a game and play.",
-        ],
+             to MetalSharp Wine with a backup. That's it: pick a game and play."
+        )],
     ),
 ];
 
@@ -138,20 +149,20 @@ impl MetalSharpApp {
         let mut buttons = div().flex().items_center().gap(px(8.0));
         if page == 0 {
             buttons = buttons.child(
-                button("fex-welcome-report", "Report an issue", false)
+                button("fex-welcome-report", t!("Report an issue"), false)
                     .on_click(|_, _, cx| cx.open_url(ISSUES_URL)),
             );
         } else {
             buttons = buttons.child(
-                button("fex-welcome-back", "Back", false)
+                button("fex-welcome-back", t!("Back"), false)
                     .on_click(cx.listener(|this, _, _, cx| this.turn_fex_welcome(-1, cx))),
             );
         }
         buttons = buttons.child(if last {
-            button("fex-welcome-done", "Get Into It", true)
+            button("fex-welcome-done", t!("Get Into It"), true)
                 .on_click(cx.listener(|this, _, _, cx| this.dismiss_fex_welcome(cx)))
         } else {
-            button("fex-welcome-next", "Next", true)
+            button("fex-welcome-next", t!("Next"), true)
                 .on_click(cx.listener(|this, _, _, cx| this.turn_fex_welcome(1, cx)))
         });
         div()
@@ -188,18 +199,17 @@ impl MetalSharpApp {
                             .flex()
                             .flex_col()
                             .gap(px(6.0))
-                            .child(
-                                div()
-                                    .text_size(px(12.0))
-                                    .text_color(rgb(MUTED))
-                                    .child(format!("{} of {}", page + 1, FEX_WELCOME_PAGES.len())),
-                            )
+                            .child(div().text_size(px(12.0)).text_color(rgb(MUTED)).child(t!(
+                                "{0} of {1}",
+                                page + 1,
+                                FEX_WELCOME_PAGES.len()
+                            )))
                             .child(
                                 div()
                                     .text_size(px(19.0))
                                     .line_height(px(25.0))
                                     .font_weight(FontWeight::BOLD)
-                                    .child(FEX_WELCOME_TITLE),
+                                    .child(crate::i18n::text(FEX_WELCOME_TITLE)),
                             ),
                     )
                     .child(
@@ -211,14 +221,14 @@ impl MetalSharpApp {
                                 div()
                                     .text_size(px(15.0))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .child(heading),
+                                    .child(crate::i18n::text(heading)),
                             )
                             .children(paragraphs.iter().map(|text| {
                                 div()
                                     .text_size(px(13.0))
                                     .line_height(px(19.0))
                                     .text_color(rgb(crate::page_palette::tc(0xc9cdcb)))
-                                    .child(*text)
+                                    .child(crate::i18n::text(*text))
                             })),
                     )
                     .child(

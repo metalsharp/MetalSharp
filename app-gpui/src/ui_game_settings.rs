@@ -17,35 +17,39 @@ pub(super) enum GameSettingsTab {
 impl GameSettingsTab {
     fn label(self) -> &'static str {
         match self {
-            Self::Graphics => "Graphics",
-            Self::Runtime => "Runtime",
-            Self::Advanced => "Advanced",
-            Self::Presentation => "Presentation",
-            Self::Headset => "Headset",
-            Self::Uninstall => "Uninstall",
+            Self::Graphics => t!("Graphics"),
+            Self::Runtime => t!("Runtime"),
+            Self::Advanced => t!("Advanced"),
+            Self::Presentation => t!("Presentation"),
+            Self::Headset => t!("Headset"),
+            Self::Uninstall => t!("Uninstall"),
         }
     }
 
     fn description(self, vr: bool) -> &'static str {
         match self {
             Self::Graphics if vr => {
-                "What the game keeps on MetalVR: synchronization, MetalFX and the Metal HUD."
+                t!("What the game keeps on MetalVR: synchronization, MetalFX and the Metal HUD.")
             }
             Self::Graphics => {
-                "Synchronization, upscaling and the drivers the game's graphics run on."
+                t!("Synchronization, upscaling and the drivers the game's graphics run on.")
             }
             Self::Runtime => {
-                "The Metal HUD, which executable starts, the Steam emulator, Easy Anti-Cheat and controllers."
+                t!(
+                    "The Metal HUD, which executable starts, the Steam emulator, Easy Anti-Cheat and controllers."
+                )
             }
             Self::Advanced => {
-                "The game's own environment, DLL overrides, Windows version, CPU cores and priority."
+                t!(
+                    "The game's own environment, DLL overrides, Windows version, CPU cores and priority."
+                )
             }
             Self::Presentation => {
-                "How the game is shown: its name, window, resolution, frame rate and Retina."
+                t!("How the game is shown: its name, window, resolution, frame rate and Retina.")
             }
-            Self::Headset => "The headset MetalVR streams this game to, and its setup.",
+            Self::Headset => t!("The headset MetalVR streams this game to, and its setup."),
             Self::Uninstall => {
-                "Remove the game from this Mac, or a Windows program from the library."
+                t!("Remove the game from this Mac, or a Windows program from the library.")
             }
         }
     }
@@ -53,26 +57,26 @@ impl GameSettingsTab {
 
 /// The Metal HUD's metrics (MTL_HUD_ELEMENTS), as Apple's "Customizing Metal Performance HUD" names them.
 const HUD_METRICS: [(&str, &str); 20] = [
-    ("fps", "FPS"),
-    ("fpsgraph", "FPS graph"),
-    ("frameinterval", "Frame interval"),
-    ("frameintervalgraph", "Frame interval graph"),
-    ("frameintervalhistogram", "Frame interval histogram"),
-    ("presentdelay", "Present delay"),
-    ("gputime", "GPU time"),
-    ("gputimeline", "GPU timeline"),
-    ("metalcpu", "Command buffers"),
-    ("toplabeledcommandbuffers", "Top command buffers"),
-    ("toplabeledencoders", "Top encoders"),
-    ("shaders", "Shader compiler"),
-    ("memory", "Memory"),
-    ("thermal", "Thermal state"),
-    ("disk", "Disk"),
-    ("framenumber", "Frame number"),
-    ("device", "Device"),
+    ("fps", tn!("FPS")),
+    ("fpsgraph", tn!("FPS graph")),
+    ("frameinterval", tn!("Frame interval")),
+    ("frameintervalgraph", tn!("Frame interval graph")),
+    ("frameintervalhistogram", tn!("Frame interval histogram")),
+    ("presentdelay", tn!("Present delay")),
+    ("gputime", tn!("GPU time")),
+    ("gputimeline", tn!("GPU timeline")),
+    ("metalcpu", tn!("Command buffers")),
+    ("toplabeledcommandbuffers", tn!("Top command buffers")),
+    ("toplabeledencoders", tn!("Top encoders")),
+    ("shaders", tn!("Shader compiler")),
+    ("memory", tn!("Memory")),
+    ("thermal", tn!("Thermal state")),
+    ("disk", tn!("Disk")),
+    ("framenumber", tn!("Frame number")),
+    ("device", tn!("Device")),
     ("rosetta", "Rosetta"),
-    ("layersize", "Layer size"),
-    ("layerscale", "Layer scale"),
+    ("layersize", tn!("Layer size")),
+    ("layerscale", tn!("Layer scale")),
 ];
 
 /// The macOS major version (26 for macOS 26), or 0 when it can't be read.
@@ -218,7 +222,7 @@ impl MetalSharpApp {
                     .pt(px(14.0))
                     .text_size(px(12.0))
                     .text_color(rgba((p.control_text << 8) | 0x80))
-                    .child("Changes apply when the game next starts.")
+                    .child(t!("Changes apply when the game next starts."))
             }));
         let scroller = div()
             .relative()
@@ -273,9 +277,9 @@ impl MetalSharpApp {
                             .text_size(px(10.0))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(if vr {
-                                "GAME SETTINGS · METALVR"
+                                t!("GAME SETTINGS · METALVR")
                             } else {
-                                "GAME SETTINGS"
+                                t!("GAME SETTINGS")
                             }),
                     )
                     .child(
@@ -364,7 +368,8 @@ impl MetalSharpApp {
         )
     }
 
-    /// Choices for one setting: (label, value) pairs, the current value, and what a click on one does.
+    /// Choices for one setting: (label, value) pairs, the current value, and what a click on one does. A label is
+    /// English (`tn!`) and shown in the chosen language.
     fn choices(
         &self,
         id: &'static str,
@@ -384,13 +389,14 @@ impl MetalSharpApp {
         for (index, (label, value)) in options.iter().copied().enumerate() {
             let active = current == value;
             let pick = on_pick.clone();
-            row = row.child(p.choice((id, index), label, active).on_click(cx.listener(
-                move |this, _, _, cx| {
-                    if enabled && !active {
-                        pick(this, value, cx);
-                    }
-                },
-            )));
+            row = row.child(
+                p.choice((id, index), crate::i18n::text(label), active)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if enabled && !active {
+                            pick(this, value, cx);
+                        }
+                    })),
+            );
         }
         row
     }
@@ -454,18 +460,18 @@ impl MetalSharpApp {
         let msync = self.live.msync;
         rows.push(p.setting_row(
             "msync",
-            "Shared-memory synchronization, faster than Wine's own in most games. For every game.",
+            t!("Shared-memory synchronization, faster than Wine's own in most games. For every game."),
             p.switch("game-setting-msync", msync)
                 .on_click(cx.listener(move |this, _, _, cx| this.set_msync(!msync, cx))),
             narrow,
         ));
         rows.push(p.setting_row(
             "MetalFX",
-            "Renders below the display and upscales with MetalFX: the factor divides the resolution the game \
-             is shown. For every game.",
+            t!("Renders below the display and upscales with MetalFX: the factor divides the resolution the game \
+             is shown. For every game."),
             self.choices(
                 "game-setting-metalfx",
-                &[("1.5×", "1.5"), ("1.75×", "1.75"), ("2×", "2.0"), ("Off", "off")],
+                &[("1.5×", "1.5"), ("1.75×", "1.75"), ("2×", "2.0"), (tn!("Off"), "off")],
                 self.live.metal_fx_mode,
                 true,
                 cx,
@@ -481,8 +487,8 @@ impl MetalSharpApp {
         if !crate::variant::is_fex() {
             let x87 = self.live.x87;
             rows.push(p.setting_row(
-                "x87 acceleration",
-                "Rosetta's x87 sidecar, which speeds up old x87 floating point. For every game.",
+                t!("x87 acceleration"),
+                t!("Rosetta's x87 sidecar, which speeds up old x87 floating point. For every game."),
                 p.switch("game-setting-x87", x87)
                     .on_click(cx.listener(move |this, _, _, cx| this.set_x87(!x87, cx))),
                 narrow,
@@ -491,9 +497,9 @@ impl MetalSharpApp {
         if crate::variant::is_fex() {
             let ray_tracing = self.live.ray_tracing;
             rows.push(p.setting_row(
-                "MoltenVK ray tracing",
-                "MoltenVK's ray tracing pipelines on the VKD3D-Proton lane: DXR 1.1 and feature level 12_2. \
-                 MoltenVK calls them experimental. For every game.",
+                t!("MoltenVK ray tracing"),
+                t!("MoltenVK's ray tracing pipelines on the VKD3D-Proton lane: DXR 1.1 and feature level 12_2. \
+                 MoltenVK calls them experimental. For every game."),
                 p.switch("game-setting-ray-tracing", ray_tracing).on_click(cx.listener(
                     move |this, _, _, cx| this.set_ray_tracing(!ray_tracing, cx),
                 )),
@@ -504,12 +510,12 @@ impl MetalSharpApp {
         let tunable = self.tunable(game);
         let enabled = tunable && tuning.loaded && !tuning.busy;
         rows.push(p.setting_row(
-            "OpenGL renderer",
+            t!("OpenGL renderer"),
             if tunable {
-                "WineMetalGL runs OpenGL on Metal directly. Zink is Mesa's OpenGL on Vulkan, for games \
-                 WineMetalGL doesn't draw right. This game only."
+                t!("WineMetalGL runs OpenGL on Metal directly. Zink is Mesa's OpenGL on Vulkan, for games \
+                 WineMetalGL doesn't draw right. This game only.")
             } else {
-                "Install the game to choose its renderers."
+                t!("Install the game to choose its renderers.")
             },
             self.choices(
                 "game-setting-opengl",
@@ -525,14 +531,14 @@ impl MetalSharpApp {
         ));
         let kosmickrisp = macos_major() >= 26;
         rows.push(p.setting_row(
-            "Vulkan renderer",
+            t!("Vulkan renderer"),
             if !kosmickrisp {
-                "MoltenVK. KosmicKrisp, Mesa's Vulkan on Metal, needs macOS 26 or later."
+                t!("MoltenVK. KosmicKrisp, Mesa's Vulkan on Metal, needs macOS 26 or later.")
             } else if tunable {
-                "MoltenVK, or KosmicKrisp: Mesa's Vulkan driver on Metal, for Vulkan games and Zink. This \
-                 game only."
+                t!("MoltenVK, or KosmicKrisp: Mesa's Vulkan driver on Metal, for Vulkan games and Zink. This \
+                 game only.")
             } else {
-                "Install the game to choose its renderers."
+                t!("Install the game to choose its renderers.")
             },
             self.choices(
                 "game-setting-vulkan",
@@ -564,9 +570,9 @@ impl MetalSharpApp {
         let open = self.hud_metrics_open;
         let chosen = &self.live.metal_hud_elements;
         let summary = if chosen.is_empty() {
-            "Metrics: HUD default".to_string()
+            t!("Metrics: HUD default").to_string()
         } else {
-            format!("Metrics: {}", chosen.len())
+            t!("Metrics: {0}", chosen.len())
         };
         let control =
             div()
@@ -589,7 +595,7 @@ impl MetalSharpApp {
                 ));
         let mut rows = vec![p.setting_row(
             "Metal HUD",
-            "Apple's Metal performance HUD over the game, with the metrics chosen under Metrics. For every game.",
+            t!("Apple's Metal performance HUD over the game, with the metrics chosen under Metrics. For every game."),
             control,
             narrow,
         )];
@@ -608,7 +614,11 @@ impl MetalSharpApp {
                     list.child(
                         p.choice(
                             ("game-setting-hud-metric", index),
-                            format!("{} {label}", if on { "✓" } else { "+" }),
+                            format!(
+                                "{} {}",
+                                if on { "✓" } else { "+" },
+                                crate::i18n::text(label)
+                            ),
                             on,
                         )
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -626,7 +636,7 @@ impl MetalSharpApp {
                             .pt(px(10.0))
                             .text_size(px(12.0))
                             .text_color(rgba((p.control_text << 8) | 0x99))
-                            .child("None chosen shows the HUD's own selection."),
+                            .child(t!("None chosen shows the HUD's own selection.")),
                     )
                     .child(list),
             );
@@ -647,14 +657,18 @@ impl MetalSharpApp {
                 .as_deref()
                 .or(game.launched_executable.as_deref())
                 .filter(|path| !path.is_empty())
-                .and_then(|path| path.rsplit(['/', '\\']).next())
-                .map(str::to_owned)
-                .unwrap_or_else(|| "Automatically detected".to_string());
+                .and_then(|path| path.rsplit(['/', '\\']).next());
             rows.push(
                 p.setting_row(
-                    "Launch executable",
-                    format!("The program MetalSharp starts for this game: {executable_name}."),
-                    p.button("choose-game-executable", "Choose EXE", false)
+                    t!("Launch executable"),
+                    match executable_name {
+                        Some(name) => t!("The program MetalSharp starts for this game: {0}.", name),
+                        None => t!(
+                            "The program MetalSharp starts for this game: Automatically detected."
+                        )
+                        .to_owned(),
+                    },
+                    p.button("choose-game-executable", t!("Choose EXE"), false)
                         .on_click(
                             cx.listener(|this, _, _, cx| this.choose_featured_executable(cx)),
                         ),
@@ -667,8 +681,8 @@ impl MetalSharpApp {
             let active = self.live.steam_emu_active;
             let enabled = game.installed && !self.live.steam_emu_busy;
             rows.push(p.setting_row(
-                "Steam emulator",
-                "Goldberg's Steam API in the game's folder, so it starts without the Steam client. This game only.",
+                t!("Steam emulator"),
+                t!("Goldberg's Steam API in the game's folder, so it starts without the Steam client. This game only."),
                 p.switch("game-setting-steam-emu", active)
                     .opacity(if enabled { 1.0 } else { 0.5 })
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -694,11 +708,11 @@ impl MetalSharpApp {
             rows.push(p.setting_row(
                 "EAC",
                 if steam {
-                    "For games with Easy Anti-Cheat: the game starts on MetalSharp Wine's Linux engine, where EAC's \
-                     Linux support runs, connected to the Steam client that is already open. This game only."
+                    t!("For games with Easy Anti-Cheat: the game starts on MetalSharp Wine's Linux engine, where EAC's \
+                     Linux support runs, connected to the Steam client that is already open. This game only.")
                 } else {
-                    "For games with Easy Anti-Cheat: the game starts on MetalSharp Wine's Linux engine, where EAC's \
-                     Linux support runs. This game only."
+                    t!("For games with Easy Anti-Cheat: the game starts on MetalSharp Wine's Linux engine, where EAC's \
+                     Linux support runs. This game only.")
                 },
                 p.switch("game-setting-eac", eac)
                     .debug_selector(|| "game-setting-eac".into())
@@ -707,9 +721,9 @@ impl MetalSharpApp {
                         this.save_game_tuning(
                             json!({"eac": !eac}),
                             Some(if eac {
-                                "EAC off: the game starts on MetalSharp Wine (FEX)"
+                                t!("EAC off: the game starts on MetalSharp Wine (FEX)")
                             } else {
-                                "EAC on: the game starts on the Linux engine"
+                                t!("EAC on: the game starts on the Linux engine")
                             }),
                             cx,
                         )
@@ -722,13 +736,13 @@ impl MetalSharpApp {
             if let Some(settings) = game.sharp_settings.as_ref() {
                 let current = settings.controller_input.clone().unwrap_or_default();
                 rows.push(p.setting_row(
-                    "Controller input",
-                    "Shared uses the Windows Programs collection's choice.",
+                    t!("Controller input"),
+                    t!("Shared uses the Windows Programs collection's choice."),
                     self.choices(
                         "game-setting-sharp-controller",
                         &[
-                            ("Shared", ""),
-                            ("Off", "off"),
+                            (tn!("Shared"), ""),
+                            (tn!("Off"), "off"),
                             ("XInput", "x"),
                             ("DInput", "d"),
                         ],
@@ -747,11 +761,11 @@ impl MetalSharpApp {
                 ));
             } else {
                 rows.push(p.setting_row(
-                    "Controller input",
-                    "The controller API the game is given. For every game.",
+                    t!("Controller input"),
+                    t!("The controller API the game is given. For every game."),
                     self.choices(
                         "game-setting-controller",
-                        &[("Off", "off"), ("XInput", "x"), ("DInput", "d")],
+                        &[(tn!("Off"), "off"), ("XInput", "x"), ("DInput", "d")],
                         self.live.controller_input,
                         true,
                         cx,
@@ -776,10 +790,10 @@ impl MetalSharpApp {
             rows.push(row);
         }
         rows.push(p.setting_row(
-            "Report a problem",
-            "Puts MetalSharp's and this game's logs, its settings and the Mac's details in a zip on the Desktop, to \
-             attach to an issue. Nothing is sent.",
-            p.button("game-report-problem", "Make report", false)
+            t!("Report a problem"),
+            t!("Puts MetalSharp's and this game's logs, its settings and the Mac's details in a zip on the Desktop, to \
+             attach to an issue. Nothing is sent."),
+            p.button("game-report-problem", t!("Make report"), false)
                 .debug_selector(|| "game-report-problem".into())
                 .on_click(cx.listener(|this, _, _, cx| this.make_problem_report(cx))),
             narrow,
@@ -794,7 +808,7 @@ impl MetalSharpApp {
                 .field_with_button(
                     "sharp-setting-args",
                     &inputs.args,
-                    p.button("sharp-setting-args-save", "Save", false)
+                    p.button("sharp-setting-args-save", t!("Save"), false)
                         .on_click(cx.listener(|this, _, _, cx| this.save_sharp_launch_args(cx))),
                     cx,
                 )
@@ -805,8 +819,8 @@ impl MetalSharpApp {
                     }
                 }));
             rows.push(p.setting_row(
-                "Launch arguments",
-                "Passed to the program at each start; quotes keep spaces in an argument.",
+                t!("Launch arguments"),
+                t!("Passed to the program at each start; quotes keep spaces in an argument."),
                 div(),
                 narrow,
             ));
@@ -814,9 +828,9 @@ impl MetalSharpApp {
         }
         if !self.tunable(game) {
             rows.push(p.setting_row(
-                "Game settings",
-                "Environment variables, DLL overrides, the Windows version, CPU cores and priority are for an \
-                 installed Windows game.",
+                t!("Game settings"),
+                t!("Environment variables, DLL overrides, the Windows version, CPU cores and priority are for an \
+                 installed Windows game."),
                 div(),
                 narrow,
             ));
@@ -829,12 +843,12 @@ impl MetalSharpApp {
         let enabled = tuning.loaded && !tuning.busy;
         for (field, (title, hint)) in [
             (
-                "Environment variables",
-                "NAME=value, separated by spaces; quotes keep spaces in a value, -NAME removes one.",
+                t!("Environment variables"),
+                t!("NAME=value, separated by spaces; quotes keep spaces in a value, -NAME removes one."),
             ),
             (
-                "DLL overrides",
-                "For this game's executable: name=n (native), b (builtin), n,b, b,n or d (disabled).",
+                t!("DLL overrides"),
+                t!("For this game's executable: name=n (native), b (builtin), n,b, b,n or d (disabled)."),
             ),
         ]
         .into_iter()
@@ -846,7 +860,7 @@ impl MetalSharpApp {
                     self.field_with_button(
                         if field == 0 { "game-tuning-env" } else { "game-tuning-dlls" },
                         &inputs[field],
-                        p.button(("game-tuning-save", field), "Save", false)
+                        p.button(("game-tuning-save", field), t!("Save"), false)
                             .on_click(cx.listener(move |this, _, _, cx| this.save_tuning_text(field, cx))),
                         cx,
                     ),
@@ -854,12 +868,12 @@ impl MetalSharpApp {
             );
         }
         rows.push(p.setting_row(
-            "Windows version",
-            "The version Wine reports to this game's executable.",
+            t!("Windows version"),
+            t!("The version Wine reports to this game's executable."),
             self.choices(
                 "game-tuning-windows",
                 &[
-                    ("Default", "default"),
+                    (tn!("Default"), "default"),
                     ("XP", "winxp"),
                     ("7", "win7"),
                     ("8.1", "win81"),
@@ -877,12 +891,12 @@ impl MetalSharpApp {
         ));
         let cores = tuning.cpu_cores.to_string();
         rows.push(p.setting_row(
-            "CPU cores",
-            "The processor count the game sees, where MetalSharp starts the game itself.",
+            t!("CPU cores"),
+            t!("The processor count the game sees, where MetalSharp starts the game itself."),
             self.choices(
                 "game-tuning-cores",
                 &[
-                    ("Auto", "0"),
+                    (tn!("Auto"), "0"),
                     ("1", "1"),
                     ("2", "2"),
                     ("4", "4"),
@@ -902,8 +916,8 @@ impl MetalSharpApp {
         let low = tuning.low_priority;
         rows.push(
             p.setting_row(
-                "Low priority",
-                "Runs the game at a lower scheduling priority, so the Mac stays responsive.",
+                t!("Low priority"),
+                t!("Runs the game at a lower scheduling priority, so the Mac stays responsive."),
                 p.switch("game-tuning-priority", low)
                     .opacity(if enabled { 1.0 } else { 0.5 })
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -915,8 +929,8 @@ impl MetalSharpApp {
         let display_log = crate::mullion_switches::DISPLAY_LOG.is_on(&tuning.env);
         rows.push(
             p.setting_row(
-                crate::mullion_switches::DISPLAY_LOG.title,
-                crate::mullion_switches::DISPLAY_LOG.hint,
+                crate::i18n::text(crate::mullion_switches::DISPLAY_LOG.title),
+                crate::i18n::text(crate::mullion_switches::DISPLAY_LOG.hint),
                 p.switch(crate::mullion_switches::DISPLAY_LOG.id, display_log)
                     .debug_selector(|| crate::mullion_switches::DISPLAY_LOG.id.into())
                     .opacity(if enabled { 1.0 } else { 0.5 })
@@ -925,7 +939,9 @@ impl MetalSharpApp {
                             .turned(&this.live.tuning.env, !display_log);
                         this.save_game_tuning(
                             json!({"env": env}),
-                            Some("Display log saved (it applies at the game's next start)"),
+                            Some(t!(
+                                "Display log saved (it applies at the game's next start)"
+                            )),
                             cx,
                         )
                     })),
@@ -934,8 +950,8 @@ impl MetalSharpApp {
         );
         rows.push(p.setting_row(
             "Mullion",
-            "For Direct3D 10, 11 and 12 on the Mullion route. Each switch is a variable in the environment variables \
-             above, and applies at the game's next start.",
+            t!("For Direct3D 10, 11 and 12 on the Mullion route. Each switch is a variable in the environment variables \
+             above, and applies at the game's next start."),
             div(),
             narrow,
         ));
@@ -943,8 +959,8 @@ impl MetalSharpApp {
             let on = switch.is_on(&tuning.env);
             rows.push(
                 p.setting_row(
-                    switch.title,
-                    switch.hint,
+                    crate::i18n::text(switch.title),
+                    crate::i18n::text(switch.hint),
                     p.switch(switch.id, on)
                         .debug_selector(|| switch.id.into())
                         .opacity(if enabled { 1.0 } else { 0.5 })
@@ -953,7 +969,7 @@ impl MetalSharpApp {
                             let env = switch.turned(&this.live.tuning.env, !on);
                             this.save_game_tuning(
                                 json!({"env": env}),
-                                Some("Mullion setting saved (it applies at its next start)"),
+                                Some(t!("Mullion setting saved (it applies at its next start)")),
                                 cx,
                             )
                         })),
@@ -1005,7 +1021,7 @@ impl MetalSharpApp {
         else {
             return;
         };
-        crate::toast::info(cx, format!("Making a problem report for {}…", facts.name));
+        crate::toast::info(cx, t!("Making a problem report for {0}…", facts.name));
         cx.spawn(async move |_, cx| {
             let made = cx
                 .background_executor()
@@ -1018,11 +1034,9 @@ impl MetalSharpApp {
                         .file_name()
                         .map(|n| n.to_string_lossy().into_owned())
                         .unwrap_or_default();
-                    crate::toast::success(cx, format!("{name} is on the Desktop"));
+                    crate::toast::success(cx, t!("{0} is on the Desktop", name));
                 }
-                Err(error) => {
-                    crate::toast::error(cx, format!("Could not make the report: {error}"))
-                }
+                Err(error) => crate::toast::error(cx, t!("Could not make the report: {0}", error)),
             });
         })
         .detach();
@@ -1046,11 +1060,10 @@ impl MetalSharpApp {
             Some(path) => path
                 .rsplit('/')
                 .next()
-                .map(|name| format!("In Applications as {name}."))
-                .unwrap_or_else(|| "In Applications.".to_string()),
-            None => {
-                "The game as its own app, which opens from Applications or the Dock.".to_string()
-            }
+                .map(|name| t!("In Applications as {0}.", name))
+                .unwrap_or_else(|| t!("In Applications.").to_string()),
+            None => t!("The game as its own app, which opens from Applications or the Dock.")
+                .to_string(),
         };
         let mut buttons = div()
             .flex()
@@ -1060,9 +1073,9 @@ impl MetalSharpApp {
                 p.button(
                     "pack-game-app",
                     if packed.is_some() {
-                        "Update .app"
+                        t!("Update .app")
                     } else {
-                        "Pack as .app"
+                        t!("Pack as .app")
                     },
                     false,
                 )
@@ -1070,11 +1083,11 @@ impl MetalSharpApp {
             );
         if packed.is_some() {
             buttons = buttons.child(
-                p.button("remove-game-app", "Remove .app", false)
+                p.button("remove-game-app", t!("Remove .app"), false)
                     .on_click(cx.listener(|this, _, _, cx| this.remove_featured_app(cx))),
             );
         }
-        Some(p.setting_row("Standalone app", detail, buttons, narrow))
+        Some(p.setting_row(t!("Standalone app"), detail, buttons, narrow))
     }
 
     /// The Uninstall tab: what uninstalling the game removes and keeps, and the button that asks to (the same
@@ -1088,19 +1101,23 @@ impl MetalSharpApp {
         let p = self.theme.page_palette();
         let (title, desc, label) = match game.source.as_deref() {
             Some("windows") => (
-                "Remove from Library",
-                "MetalSharp stops listing it. Its files and the Windows Programs prefix (saves and settings) stay on disk.",
-                "Remove…",
+                t!("Remove from Library"),
+                t!(
+                    "MetalSharp stops listing it. Its files and the Windows Programs prefix (saves and settings) stay on disk."
+                ),
+                t!("Remove…"),
             ),
             Some("gamejolt") => (
-                "Uninstall",
-                "Removes its Game Jolt folder. This cannot be undone.",
-                "Uninstall…",
+                t!("Uninstall"),
+                t!("Removes its Game Jolt folder. This cannot be undone."),
+                t!("Uninstall…"),
             ),
             _ => (
-                "Uninstall",
-                "Deletes the game's folder. The GOG prefix (saves and settings) and your GOG library stay.",
-                "Uninstall…",
+                t!("Uninstall"),
+                t!(
+                    "Deletes the game's folder. The GOG prefix (saves and settings) and your GOG library stay."
+                ),
+                t!("Uninstall…"),
             ),
         };
         let target = game.clone();
@@ -1136,8 +1153,8 @@ impl MetalSharpApp {
             .filter(|inputs| inputs.key == game.key())
         {
             rows.push(p.setting_row(
-                "Name",
-                "How the game is listed in your library.",
+                t!("Name"),
+                t!("How the game is listed in your library."),
                 div(),
                 narrow,
             ));
@@ -1146,7 +1163,7 @@ impl MetalSharpApp {
                     self.field_with_button(
                         "sharp-setting-name",
                         &inputs.name,
-                        p.button("sharp-setting-name-save", "Rename", false)
+                        p.button("sharp-setting-name-save", t!("Rename"), false)
                             .on_click(cx.listener(|this, _, _, cx| this.save_sharp_name(cx))),
                         cx,
                     )
@@ -1162,12 +1179,12 @@ impl MetalSharpApp {
             );
         }
         const MODES: [(&str, &str); 3] = [
-            ("Game default", "default"),
-            ("Windowed", "windowed"),
-            ("Fullscreen", "fullscreen"),
+            (tn!("Game default"), "default"),
+            (tn!("Windowed"), "windowed"),
+            (tn!("Fullscreen"), "fullscreen"),
         ];
         const RESOLUTIONS: [(&str, &str); 5] = [
-            ("Game default", "default"),
+            (tn!("Game default"), "default"),
             ("720p", "1280x720"),
             ("1080p", "1920x1080"),
             ("1440p", "2560x1440"),
@@ -1176,15 +1193,15 @@ impl MetalSharpApp {
         if let Some(settings) = game.sharp_settings.as_ref() {
             // A Windows program's own display mode and resolution, over the collection's.
             let with_shared = |options: &[(&'static str, &'static str)]| {
-                let mut all = vec![("Shared", "")];
+                let mut all = vec![(tn!("Shared"), "")];
                 all.extend_from_slice(options);
                 all
             };
             let mode = settings.window_mode.clone().unwrap_or_default();
             rows.push(p.setting_row(
-                "Display mode",
-                "Windowed and a resolution use a Wine virtual desktop. Shared uses the Windows Programs \
-                 collection's choice.",
+                t!("Display mode"),
+                t!("Windowed and a resolution use a Wine virtual desktop. Shared uses the Windows Programs \
+                 collection's choice."),
                 self.choices(
                     "sharp-setting-window-mode",
                     &with_shared(&MODES),
@@ -1199,8 +1216,8 @@ impl MetalSharpApp {
             ));
             let resolution = settings.game_resolution.clone().unwrap_or_default();
             rows.push(p.setting_row(
-                "Resolution",
-                "The size of the program's virtual desktop.",
+                t!("Resolution"),
+                t!("The size of the program's virtual desktop."),
                 self.choices(
                     "sharp-setting-resolution",
                     &with_shared(&RESOLUTIONS),
@@ -1219,8 +1236,8 @@ impl MetalSharpApp {
             ));
         } else {
             rows.push(p.setting_row(
-                "Display mode",
-                "Windowed and a resolution use a Wine virtual desktop. For every game.",
+                t!("Display mode"),
+                t!("Windowed and a resolution use a Wine virtual desktop. For every game."),
                 self.choices(
                     "game-setting-window-mode",
                     &MODES,
@@ -1232,8 +1249,8 @@ impl MetalSharpApp {
                 narrow,
             ));
             rows.push(p.setting_row(
-                "Resolution",
-                "The size of the virtual desktop games start in. For every game.",
+                t!("Resolution"),
+                t!("The size of the virtual desktop games start in. For every game."),
                 self.choices(
                     "game-setting-resolution",
                     &RESOLUTIONS,
@@ -1250,11 +1267,11 @@ impl MetalSharpApp {
         if let Some(limit) = self.frame_rate_limit() {
             let current = limit.to_string();
             rows.push(p.setting_row(
-                "Limit framerate",
-                "A ceiling on the game's frame rate, for the graphics lane it runs on.",
+                t!("Limit framerate"),
+                t!("A ceiling on the game's frame rate, for the graphics lane it runs on."),
                 self.choices(
                     "game-setting-frame-rate",
-                    &[("30", "30"), ("60", "60"), ("Off", "0")],
+                    &[("30", "30"), ("60", "60"), (tn!("Off"), "0")],
                     &current,
                     true,
                     cx,
@@ -1268,17 +1285,17 @@ impl MetalSharpApp {
         if self.tunable(game) {
             let tuning = &self.live.tuning;
             rows.push(p.setting_row(
-                "High resolution (Retina)",
+                t!("High resolution (Retina)"),
                 if game.page() == LibraryPage::Steam {
-                    "The game at the display's full resolution. Default follows Settings > General. Wine Steam \
-                     restarts for a game whose setting is not the one it is running with."
+                    t!("The game at the display's full resolution. Default follows Settings > General. Wine Steam \
+                     restarts for a game whose setting is not the one it is running with.")
                 } else {
-                    "The game at the display's full resolution. Default follows Settings > General. A launcher \
-                     that is already running keeps the one it started with."
+                    t!("The game at the display's full resolution. Default follows Settings > General. A launcher \
+                     that is already running keeps the one it started with.")
                 },
                 self.choices(
                     "game-setting-retina",
-                    &[("Default", "default"), ("On", "on"), ("Off", "off")],
+                    &[(tn!("Default"), "default"), (tn!("On"), "on"), (tn!("Off"), "off")],
                     &tuning.retina,
                     tuning.loaded && !tuning.busy,
                     cx,
@@ -1290,8 +1307,8 @@ impl MetalSharpApp {
         let hidden = self.live.hidden_games.contains(&game.hide_key());
         let target = game.clone();
         rows.push(p.setting_row(
-            "Hide from library",
-            "Takes this game off its store page. Settings > General > Show hidden games lists hidden games again.",
+            t!("Hide from library"),
+            t!("Takes this game off its store page. Settings > General > Show hidden games lists hidden games again."),
             p.switch("game-setting-hidden", hidden)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.set_game_hidden(&target, !hidden, cx)
@@ -1308,20 +1325,22 @@ impl MetalSharpApp {
         let vr = &self.live.vr_headset;
         let mut rows = Vec::new();
         if !vr.loaded {
-            rows.push(p.setting_row("Headset", "Asking MetalVR…", div(), narrow));
+            rows.push(p.setting_row(t!("Headset"), t!("Asking MetalVR…"), div(), narrow));
             return rows;
         }
         let current = vr.model(&vr.headset);
         let open = self.headset_menu_open;
         rows.push(
             p.setting_row(
-                "Headset",
+                t!("Headset"),
                 match current {
                     Some(model) if model.streamed => {
-                        "Streamed over Wi-Fi or USB with ALVR's client on the headset."
+                        t!("Streamed over Wi-Fi or USB with ALVR's client on the headset.")
                     }
-                    Some(_) => "Plugged into this Mac's video output and USB.",
-                    None => "Choose the headset you play with. It is saved for every MetalVR game.",
+                    Some(_) => t!("Plugged into this Mac's video output and USB."),
+                    None => {
+                        t!("Choose the headset you play with. It is saved for every MetalVR game.")
+                    }
                 },
                 p.choice(
                     "vr-headset-menu",
@@ -1329,7 +1348,7 @@ impl MetalSharpApp {
                         "{} {}",
                         current
                             .map(|model| model.name.as_str())
-                            .unwrap_or("Choose a headset"),
+                            .unwrap_or(t!("Choose a headset")),
                         if open { "▴" } else { "▾" }
                     ),
                     open,
@@ -1372,15 +1391,15 @@ impl MetalSharpApp {
         }
         rows.push(
             p.setting_row(
-                "Setup",
+                t!("Setup"),
                 match current {
-                    Some(model) => format!(
-                        "A guided setup for the {}: what to connect, and each step.",
+                    Some(model) => t!(
+                        "A guided setup for the {0}: what to connect, and each step.",
                         model.name
                     ),
-                    None => "Choose a headset first.".to_string(),
+                    None => t!("Choose a headset first.").to_string(),
                 },
-                p.button("vr-headset-setup", "Setup", true)
+                p.button("vr-headset-setup", t!("Setup"), true)
                     .opacity(if current.is_some() { 1.0 } else { 0.5 })
                     .on_click(cx.listener(|this, _, _, cx| this.open_vr_setup(cx))),
                 narrow,
@@ -1389,9 +1408,9 @@ impl MetalSharpApp {
         rows.push(p.setting_row(
             "MetalVR",
             if vr.installed {
-                "Installed. Start the VR server from the game's hero before you play."
+                t!("Installed. Start the VR server from the game's hero before you play.")
             } else {
-                "Not installed yet: the setup installs it."
+                t!("Not installed yet: the setup installs it.")
             },
             div(),
             narrow,
@@ -1453,99 +1472,119 @@ impl MetalSharpApp {
         }
         let connect = match (model.driver.as_str(), model.key.as_str()) {
             ("rift", "rift-cv1") => {
-                "The headset's HDMI into this Mac's own HDMI port (not a hub or adapter: macOS may never turn its \
+                t!(
+                    "The headset's HDMI into this Mac's own HDMI port (not a hub or adapter: macOS may never turn its \
                  display on through one), its USB into a USB 3 port. Rift Sensors are optional: with them the \
                  headset and Touch controllers are tracked in position."
+                )
             }
             ("rift", _) => {
-                "The Rift S's DisplayPort through a USB-C to DisplayPort cable, its USB into a USB 3 port. The \
+                t!(
+                    "The Rift S's DisplayPort through a USB-C to DisplayPort cable, its USB into a USB 3 port. The \
                  first time the server starts, allow the camera (\"Rift S Sensor\") when macOS asks: without it the \
                  headset tracks rotation only."
+                )
             }
             ("lighthouse", _) => {
-                "DisplayPort through a USB-C or Thunderbolt port (Vive and Vive Pro: through the link box), USB \
+                t!(
+                    "DisplayPort through a USB-C or Thunderbolt port (Vive and Vive Pro: through the link box), USB \
                  into a USB 3 port, and power. Base stations set up, and the controllers already paired with the \
                  headset (pairing is done once in SteamVR on Windows or Linux)."
+                )
             }
             ("psvr2", _) => {
-                "Sony's PlayStation VR2 PC adapter with its power supply: a USB-C to DisplayPort cable into the \
+                t!(
+                    "Sony's PlayStation VR2 PC adapter with its power supply: a USB-C to DisplayPort cable into the \
                  adapter's DisplayPort input, and the adapter's USB into a USB 3 port."
+                )
             }
             _ if model.key == "steam-frame" => {
-                "The Frame and this Mac on the same network (Wi-Fi 6E or 7 on the Frame; the Mac preferably \
+                t!(
+                    "The Frame and this Mac on the same network (Wi-Fi 6E or 7 on the Frame; the Mac preferably \
                  wired). Install MetalVR's patched ALVR client on the Frame (MetalVR's scripts/build-alvr-client.sh, \
                  then adb install with the Frame in developer mode)."
+                )
             }
             _ => {
-                "The headset and this Mac on the same network (5 or 6 GHz Wi-Fi, the Mac preferably wired), or the \
+                t!(
+                    "The headset and this Mac on the same network (5 or 6 GHz Wi-Fi, the Mac preferably wired), or the \
                  headset on USB with developer mode and USB debugging on. Install ALVR's client v20 on the headset \
                  from the Meta store or ALVR's releases."
+                )
             }
         };
         let mut steps: Vec<(&'static str, String, Action)> = vec![
-            ("Connect", connect.to_string(), Action::None),
+            (t!("Connect"), connect.to_string(), Action::None),
             (
-                "Install MetalVR",
+                t!("Install MetalVR"),
                 if installed {
-                    "Installed in MetalSharp's folder (metalvr-runtime).".to_string()
+                    t!("Installed in MetalSharp's folder (metalvr-runtime).").to_string()
                 } else {
-                    "Downloads MetalVR 0.2.5, checks it, and installs it in Terminal.".to_string()
+                    t!("Downloads MetalVR 0.2.5, checks it, and installs it in Terminal.")
+                        .to_string()
                 },
-                Action::Step(if installed { "Reinstall" } else { "Install" }, "install"),
+                Action::Step(
+                    if installed {
+                        t!("Reinstall")
+                    } else {
+                        t!("Install")
+                    },
+                    "install",
+                ),
             ),
         ];
         if model.driver == "psvr2" {
             steps.push((
-                "Pair the Sense controllers",
-                "In Bluetooth settings: hold a controller's Create or Options button and the PS button until its \
-                 light blinks, then connect it. Do this for both."
+                t!("Pair the Sense controllers"),
+                t!("In Bluetooth settings: hold a controller's Create or Options button and the PS button until its \
+                 light blinks, then connect it. Do this for both.")
                     .to_string(),
-                Action::Step("Open Bluetooth", "bluetooth"),
+                Action::Step(t!("Open Bluetooth"), "bluetooth"),
             ));
         }
         if model.display {
             steps.push((
-                "Let macOS show the headset",
-                "macOS keeps a headset's display off the desktop. This writes the override that lifts that, in \
+                t!("Let macOS show the headset"),
+                t!("macOS keeps a headset's display off the desktop. This writes the override that lifts that, in \
                  Terminal (it asks for your password once per Mac). Then unplug the headset's video cable and plug \
-                 it in again; if macOS makes it the main display, move the menu bar back in Displays."
+                 it in again; if macOS makes it the main display, move the menu bar back in Displays.")
                     .to_string(),
-                Action::Step("Run in Terminal", "display"),
+                Action::Step(t!("Run in Terminal"), "display"),
             ));
             steps.push((
-                "Displays",
-                "Only if the headset became the main display.".to_string(),
-                Action::Step("Open Displays", "displays"),
+                t!("Displays"),
+                t!("Only if the headset became the main display.").to_string(),
+                Action::Step(t!("Open Displays"), "displays"),
             ));
         }
         steps.push((
             "SteamVR",
-            "Gives SteamVR in MetalSharp's Steam MetalVR's driver, for SteamVR games (OpenXR games need nothing). \
-             Install SteamVR in MetalSharp's Steam first."
+            t!("Gives SteamVR in MetalSharp's Steam MetalVR's driver, for SteamVR games (OpenXR games need nothing). \
+             Install SteamVR in MetalSharp's Steam first.")
                 .to_string(),
-            Action::Step("Set up SteamVR", "steamvr"),
+            Action::Step(t!("Set up SteamVR"), "steamvr"),
         ));
         if model.streamed {
             steps.push((
-                "Trust the headset",
-                "Start ALVR's client on the headset: it shows its name, such as 1234.client. Only a trusted headset \
-                 may connect; on USB, the name is client.wired."
+                t!("Trust the headset"),
+                t!("Start ALVR's client on the headset: it shows its name, such as 1234.client. Only a trusted headset \
+                 may connect; on USB, the name is client.wired.")
                     .to_string(),
                 Action::Trust,
             ));
         }
         if model.driver == "lighthouse" {
             steps.push((
-                "First start",
-                "Keep the headset still in view of the base stations for a few seconds while MetalVR finds them; \
-                 it remembers where they stand."
+                t!("First start"),
+                t!("Keep the headset still in view of the base stations for a few seconds while MetalVR finds them; \
+                 it remembers where they stand.")
                     .to_string(),
                 Action::None,
             ));
         }
         steps.push((
-            "Play",
-            "Start the VR server with the VR Server button beside the game's settings, then press Play.".to_string(),
+            t!("Play"),
+            t!("Start the VR server with the VR Server button beside the game's settings, then press Play.").to_string(),
             Action::None,
         ));
 
@@ -1561,7 +1600,7 @@ impl MetalSharpApp {
                         .field_with_button(
                             "vr-setup-trust",
                             input,
-                            p.button("vr-setup-trust-save", "Trust", false)
+                            p.button("vr-setup-trust-save", t!("Trust"), false)
                                 .on_click(cx.listener(|this, _, _, cx| this.save_vr_trust(cx))),
                             cx,
                         )
@@ -1664,7 +1703,7 @@ impl MetalSharpApp {
                                     .text_color(rgba((p.control_text << 8) | 0x99))
                                     .text_size(px(10.0))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .child("METALVR SETUP"),
+                                    .child(t!("METALVR SETUP")),
                             )
                             .child(
                                 div()
@@ -1675,7 +1714,7 @@ impl MetalSharpApp {
                             ),
                     )
                     .child(
-                        p.button("vr-setup-done", "Done", true)
+                        p.button("vr-setup-done", t!("Done"), true)
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.vr_setup_open = false;
                                 this.load_vr_headset(cx);

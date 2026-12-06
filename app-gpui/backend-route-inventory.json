@@ -2,7 +2,7 @@
   "schema_version": 1,
   "generator": "app-gpui/inventory-backend-routes.py",
   "router": "app/src-c/runtime/backend.c",
-  "router_sha256": "1b9c0fc82509998a17ab12732128b451f28c5af5bc93c15c1d59baa520dc3f1f",
+  "router_sha256": "29ecde7f52884c5928b4f5b938746fa63917732e6622c5a58b77e2849ea56e4b",
   "limitations": [
     "This is a migration discovery inventory, not a full C/Rust parser or a parity report.",
     "Dynamic/prefix routes and unmatched comparisons require manual expansion.",
@@ -15,7 +15,7 @@
       "method": "POST",
       "path": "/battlenet/launch",
       "router_lines": [
-        2405
+        1547
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -26,7 +26,7 @@
       "method": "POST",
       "path": "/battlenet/launch-game",
       "router_lines": [
-        2421
+        1563
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -37,12 +37,12 @@
       "method": "GET",
       "path": "/battlenet/library",
       "router_lines": [
-        1278
+        841
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1400,
+          "line": 1397,
           "kind": "literal-candidate"
         }
       ],
@@ -54,12 +54,12 @@
       "method": "POST",
       "path": "/battlenet/save-executable",
       "router_lines": [
-        2430
+        1572
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 919,
+          "line": 928,
           "kind": "literal-candidate"
         }
       ],
@@ -71,12 +71,12 @@
       "method": "POST",
       "path": "/battlenet/save-pipeline",
       "router_lines": [
-        2439
+        1581
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 912,
+          "line": 921,
           "kind": "literal-candidate"
         }
       ],
@@ -88,7 +88,7 @@
       "method": "GET",
       "path": "/battlenet/status",
       "router_lines": [
-        1271
+        834
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -99,7 +99,7 @@
       "method": "POST",
       "path": "/battlenet/stop",
       "router_lines": [
-        2413
+        1555
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -110,12 +110,12 @@
       "method": "GET",
       "path": "/bottles",
       "router_lines": [
-        2187
+        1408
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_tools.rs",
-          "line": 143,
+          "line": 140,
           "kind": "literal-candidate"
         }
       ],
@@ -124,75 +124,20 @@
       "acceptance": "not-verified"
     },
     {
-      "method": "GET",
-      "path": "/bottles/compatibility-matrix",
-      "router_lines": [
-        2202
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "GET",
-      "path": "/bottles/profiles",
-      "router_lines": [
-        2195
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "GET",
-      "path": "/bottles/redist-sources",
-      "router_lines": [
-        2209
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/bottles/relaunch-installer",
-      "router_lines": [
-        2087
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "GET",
-      "path": "/bottles/route-contracts",
-      "router_lines": [
-        2216
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
       "method": "POST",
       "path": "/cache/clear",
       "router_lines": [
-        1075
+        646
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1369,
+          "line": 1359,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/sharp_tools.rs",
-          "line": 687,
+          "line": 693,
           "kind": "literal-candidate"
         }
       ],
@@ -204,17 +149,17 @@
       "method": "GET",
       "path": "/cache/size",
       "router_lines": [
-        1082
+        653
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 206,
+          "line": 183,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 581,
+          "line": 567,
           "kind": "literal-candidate"
         }
       ],
@@ -226,82 +171,107 @@
       "method": "GET",
       "path": "/config",
       "router_lines": [
-        579
+        510
       ],
       "literal_references": [
         {
-          "file": "app-gpui/src/backend.rs",
-          "line": 321,
+          "file": "app-gpui/src/backend_host.rs",
+          "line": 436,
           "kind": "literal-candidate"
         },
         {
-          "file": "app-gpui/src/backend.rs",
-          "line": 327,
+          "file": "app-gpui/src/backend_host.rs",
+          "line": 439,
+          "kind": "literal-candidate"
+        },
+        {
+          "file": "app-gpui/src/backend_host.rs",
+          "line": 498,
+          "kind": "literal-candidate"
+        },
+        {
+          "file": "app-gpui/src/backend_host.rs",
+          "line": 499,
+          "kind": "literal-candidate"
+        },
+        {
+          "file": "app-gpui/src/backend_host.rs",
+          "line": 500,
+          "kind": "literal-candidate"
+        },
+        {
+          "file": "app-gpui/src/backend_host.rs",
+          "line": 501,
+          "kind": "literal-candidate"
+        },
+        {
+          "file": "app-gpui/src/backend_host.rs",
+          "line": 522,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 551,
+          "line": 537,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1161,
+          "line": 1149,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1195,
+          "line": 1183,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1232,
+          "line": 1221,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1266,
+          "line": 1256,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2187,
+          "line": 2183,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2457,
+          "line": 2453,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2483,
+          "line": 2479,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2574,
+          "line": 2570,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2608,
+          "line": 2604,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2645,
+          "line": 2641,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2671,
+          "line": 2667,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2790,
+          "line": 2789,
           "kind": "literal-candidate"
         }
       ],
@@ -313,217 +283,110 @@
       "method": "POST",
       "path": "/config",
       "router_lines": [
-        586
+        517
       ],
       "literal_references": [
         {
-          "file": "app-gpui/src/backend.rs",
-          "line": 321,
+          "file": "app-gpui/src/backend_host.rs",
+          "line": 436,
           "kind": "literal-candidate"
         },
         {
-          "file": "app-gpui/src/backend.rs",
-          "line": 327,
+          "file": "app-gpui/src/backend_host.rs",
+          "line": 439,
+          "kind": "literal-candidate"
+        },
+        {
+          "file": "app-gpui/src/backend_host.rs",
+          "line": 498,
+          "kind": "literal-candidate"
+        },
+        {
+          "file": "app-gpui/src/backend_host.rs",
+          "line": 499,
+          "kind": "literal-candidate"
+        },
+        {
+          "file": "app-gpui/src/backend_host.rs",
+          "line": 500,
+          "kind": "literal-candidate"
+        },
+        {
+          "file": "app-gpui/src/backend_host.rs",
+          "line": 501,
+          "kind": "literal-candidate"
+        },
+        {
+          "file": "app-gpui/src/backend_host.rs",
+          "line": 522,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 551,
+          "line": 537,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1161,
+          "line": 1149,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1195,
+          "line": 1183,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1232,
+          "line": 1221,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1266,
+          "line": 1256,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2187,
+          "line": 2183,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2457,
+          "line": 2453,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2483,
+          "line": 2479,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2574,
+          "line": 2570,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2608,
+          "line": 2604,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2645,
+          "line": 2641,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2671,
+          "line": 2667,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2790,
+          "line": 2789,
           "kind": "literal-candidate"
         }
       ],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/diagnostics/binding-contract/validate",
-      "router_lines": [
-        1657
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "GET",
-      "path": "/diagnostics/cache-doctor",
-      "router_lines": [
-        1577
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/diagnostics/command-replay/validate",
-      "router_lines": [
-        1665
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "GET",
-      "path": "/diagnostics/fna/classify",
-      "router_lines": [
-        1585
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "GET",
-      "path": "/diagnostics/fna/explain",
-      "router_lines": [
-        1593
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "GET",
-      "path": "/diagnostics/fna/signals",
-      "router_lines": [
-        1601
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "GET",
-      "path": "/diagnostics/launch",
-      "router_lines": [
-        1609
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "GET",
-      "path": "/diagnostics/launch/timing",
-      "router_lines": [
-        1617
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "GET",
-      "path": "/diagnostics/pipeline/dry-run",
-      "router_lines": [
-        1625
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "GET",
-      "path": "/diagnostics/pso-manifests",
-      "router_lines": [
-        1633
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "GET",
-      "path": "/diagnostics/runtime-artifacts",
-      "router_lines": [
-        1641
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "GET",
-      "path": "/diagnostics/wineboot-state",
-      "router_lines": [
-        1649
-      ],
-      "literal_references": [],
       "request_contract": "manual-review",
       "response_contract": "manual-review",
       "acceptance": "not-verified"
@@ -532,7 +395,7 @@
       "method": "POST",
       "path": "/epiclauncher/launch",
       "router_lines": [
-        2448
+        1590
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -543,7 +406,7 @@
       "method": "POST",
       "path": "/epiclauncher/launch-game",
       "router_lines": [
-        2464
+        1606
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -554,12 +417,12 @@
       "method": "GET",
       "path": "/epiclauncher/library",
       "router_lines": [
-        1292
+        855
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1401,
+          "line": 1398,
           "kind": "literal-candidate"
         }
       ],
@@ -571,7 +434,7 @@
       "method": "POST",
       "path": "/epiclauncher/save-executable",
       "router_lines": [
-        2473
+        1615
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -582,12 +445,12 @@
       "method": "POST",
       "path": "/epiclauncher/save-pipeline",
       "router_lines": [
-        2482
+        1624
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 874,
+          "line": 883,
           "kind": "literal-candidate"
         }
       ],
@@ -599,7 +462,7 @@
       "method": "GET",
       "path": "/epiclauncher/status",
       "router_lines": [
-        1285
+        848
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -610,7 +473,7 @@
       "method": "POST",
       "path": "/epiclauncher/stop",
       "router_lines": [
-        2456
+        1598
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -621,17 +484,17 @@
       "method": "GET",
       "path": "/framerate",
       "router_lines": [
-        609
+        540
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2231,
+          "line": 2227,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2552,
+          "line": 2548,
           "kind": "literal-candidate"
         }
       ],
@@ -643,17 +506,17 @@
       "method": "POST",
       "path": "/framerate",
       "router_lines": [
-        616
+        547
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2231,
+          "line": 2227,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2552,
+          "line": 2548,
           "kind": "literal-candidate"
         }
       ],
@@ -665,7 +528,7 @@
       "method": "GET",
       "path": "/game-tuning",
       "router_lines": [
-        1408
+        896
       ],
       "literal_references": [
         {
@@ -680,22 +543,22 @@
         },
         {
           "file": "app-gpui/src/ui_game_settings.rs",
-          "line": 552,
+          "line": 558,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 205,
+          "line": 204,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 231,
+          "line": 230,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2358,
+          "line": 2354,
           "kind": "literal-candidate"
         }
       ],
@@ -707,7 +570,7 @@
       "method": "POST",
       "path": "/game-tuning",
       "router_lines": [
-        1416
+        904
       ],
       "literal_references": [
         {
@@ -722,36 +585,25 @@
         },
         {
           "file": "app-gpui/src/ui_game_settings.rs",
-          "line": 552,
+          "line": 558,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 205,
+          "line": 204,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 231,
+          "line": 230,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2358,
+          "line": 2354,
           "kind": "literal-candidate"
         }
       ],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "GET",
-      "path": "/game/dual-info",
-      "router_lines": [
-        1399
-      ],
-      "literal_references": [],
       "request_contract": "manual-review",
       "response_contract": "manual-review",
       "acceptance": "not-verified"
@@ -760,37 +612,22 @@
       "method": "POST",
       "path": "/game/launch-auto",
       "router_lines": [
-        2585
+        1700
       ],
       "literal_references": [
         {
-          "file": "app-gpui/src/backend.rs",
-          "line": 410,
-          "kind": "literal-candidate"
-        },
-        {
-          "file": "app-gpui/src/backend.rs",
-          "line": 670,
-          "kind": "literal-candidate"
-        },
-        {
-          "file": "app-gpui/src/backend.rs",
-          "line": 671,
+          "file": "app-gpui/src/library_model.rs",
+          "line": 726,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 717,
+          "line": 1147,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 1138,
-          "kind": "literal-candidate"
-        },
-        {
-          "file": "app-gpui/src/library_model.rs",
-          "line": 1143,
+          "line": 1152,
           "kind": "literal-candidate"
         }
       ],
@@ -799,42 +636,20 @@
       "acceptance": "not-verified"
     },
     {
-      "method": "POST",
-      "path": "/game/prepare",
-      "router_lines": [
-        2567
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/game/resolve-routing",
-      "router_lines": [
-        1391
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
       "method": "GET",
       "path": "/game/running",
       "router_lines": [
-        2650
+        1765
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1167,
+          "line": 1164,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1998,
+          "line": 1994,
           "kind": "literal-candidate"
         }
       ],
@@ -846,12 +661,12 @@
       "method": "GET",
       "path": "/gamejolt",
       "router_lines": [
-        1911
+        1175
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1249,
+          "line": 1250,
           "kind": "literal-candidate"
         }
       ],
@@ -863,7 +678,7 @@
       "method": "GET",
       "path": "/gamejolt/cover",
       "router_lines": [
-        1962
+        1219
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -874,12 +689,12 @@
       "method": "POST",
       "path": "/gamejolt/engine",
       "router_lines": [
-        1897
+        1161
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1552,
+          "line": 1554,
           "kind": "literal-candidate"
         }
       ],
@@ -891,12 +706,12 @@
       "method": "POST",
       "path": "/gamejolt/launch",
       "router_lines": [
-        1925
+        1189
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1455,
+          "line": 1458,
           "kind": "literal-candidate"
         }
       ],
@@ -908,17 +723,17 @@
       "method": "POST",
       "path": "/gamejolt/name",
       "router_lines": [
-        1883
+        1147
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_deck.rs",
-          "line": 304,
+          "line": 308,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/sharp_tools.rs",
-          "line": 907,
+          "line": 913,
           "kind": "literal-candidate"
         }
       ],
@@ -930,12 +745,12 @@
       "method": "GET",
       "path": "/gamejolt/running",
       "router_lines": [
-        1932
+        1196
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1420,
+          "line": 1423,
           "kind": "literal-candidate"
         }
       ],
@@ -947,7 +762,7 @@
       "method": "POST",
       "path": "/gamejolt/save-executable",
       "router_lines": [
-        1890
+        1154
       ],
       "literal_references": [
         {
@@ -957,7 +772,7 @@
         },
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 924,
+          "line": 933,
           "kind": "literal-candidate"
         }
       ],
@@ -967,25 +782,14 @@
     },
     {
       "method": "POST",
-      "path": "/gamejolt/status",
-      "router_lines": [
-        1955
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
       "path": "/gamejolt/stop",
       "router_lines": [
-        1939
+        1203
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1486,
+          "line": 1488,
           "kind": "literal-candidate"
         }
       ],
@@ -997,12 +801,12 @@
       "method": "POST",
       "path": "/gamejolt/stop-all",
       "router_lines": [
-        1947
+        1211
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1165,
+          "line": 1162,
           "kind": "literal-candidate"
         }
       ],
@@ -1014,17 +818,17 @@
       "method": "GET",
       "path": "/gamejolt/storage",
       "router_lines": [
-        1869
+        1133
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1276,
+          "line": 1277,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1385,
+          "line": 1387,
           "kind": "literal-candidate"
         }
       ],
@@ -1036,17 +840,17 @@
       "method": "POST",
       "path": "/gamejolt/storage",
       "router_lines": [
-        1876
+        1140
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1276,
+          "line": 1277,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1385,
+          "line": 1387,
           "kind": "literal-candidate"
         }
       ],
@@ -1058,17 +862,17 @@
       "method": "POST",
       "path": "/gamejolt/sync",
       "router_lines": [
-        1918
+        1182
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1332,
+          "line": 1333,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1082,
+          "line": 1081,
           "kind": "literal-candidate"
         }
       ],
@@ -1080,12 +884,12 @@
       "method": "POST",
       "path": "/gamejolt/uninstall",
       "router_lines": [
-        1904
+        1168
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1514,
+          "line": 1516,
           "kind": "literal-candidate"
         }
       ],
@@ -1097,12 +901,12 @@
       "method": "POST",
       "path": "/games/force-quit",
       "router_lines": [
-        2667
+        1782
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1187,
+          "line": 1184,
           "kind": "literal-candidate"
         }
       ],
@@ -1114,7 +918,7 @@
       "method": "GET",
       "path": "/goldberg/status",
       "router_lines": [
-        1462
+        950
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -1125,554 +929,15 @@
       "method": "POST",
       "path": "/goldberg/toggle",
       "router_lines": [
-        1470
+        958
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2820,
+          "line": 2819,
           "kind": "literal-candidate"
         }
       ],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/anti-debug/add-sanitize-rule",
-      "router_lines": [
-        1532
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/anti-debug/check-results",
-      "router_lines": [
-        1496
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/anti-debug/filesystem-check",
-      "router_lines": [
-        1550
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/anti-debug/full-breakpoint-map",
-      "router_lines": [
-        1514
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/anti-debug/hw-breakpoint-map",
-      "router_lines": [
-        1505
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/anti-debug/module-sanitize",
-      "router_lines": [
-        1523
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/anti-debug/run-all-checks",
-      "router_lines": [
-        1487
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/anti-debug/seed-demo",
-      "router_lines": [
-        1568
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/anti-debug/simulate-check",
-      "router_lines": [
-        1478
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/anti-debug/status-survey",
-      "router_lines": [
-        1559
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/anti-debug/timing-analysis",
-      "router_lines": [
-        1541
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/apc/allocate-trampoline",
-      "router_lines": [
-        837
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/apc/get-thread-context",
-      "router_lines": [
-        852
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/apc/inject-sequence",
-      "router_lines": [
-        868
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/apc/queue",
-      "router_lines": [
-        816
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/apc/queue-status",
-      "router_lines": [
-        875
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/apc/set-thread-context",
-      "router_lines": [
-        860
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/apc/suspend-thread",
-      "router_lines": [
-        845
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/apc/test-alert",
-      "router_lines": [
-        823
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/apc/trampoline-status",
-      "router_lines": [
-        882
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/apc/wait-alertable",
-      "router_lines": [
-        830
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/driver/create-device",
-      "router_lines": [
-        966
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/driver/decode-ioctl",
-      "router_lines": [
-        1003
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/driver/dispatch-irp",
-      "router_lines": [
-        981
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/driver/extension-template",
-      "router_lines": [
-        1025
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/driver/list",
-      "router_lines": [
-        959
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/driver/list-devices",
-      "router_lines": [
-        974
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/driver/list-ioctls",
-      "router_lines": [
-        1010
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/driver/list-irps",
-      "router_lines": [
-        988
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/driver/load",
-      "router_lines": [
-        945
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/driver/register-ioctl",
-      "router_lines": [
-        995
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/driver/seed-demo",
-      "router_lines": [
-        1033
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/driver/type-mapping-survey",
-      "router_lines": [
-        1017
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/driver/unload",
-      "router_lines": [
-        952
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/handle/close",
-      "router_lines": [
-        767
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/handle/create",
-      "router_lines": [
-        760
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/handle/duplicate",
-      "router_lines": [
-        774
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/handle/enumerate",
-      "router_lines": [
-        788
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/handle/query",
-      "router_lines": [
-        781
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/handle/seed-demo",
-      "router_lines": [
-        809
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/handle/system-info",
-      "router_lines": [
-        795
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/handle/table-status",
-      "router_lines": [
-        802
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/integrity/list-modules",
-      "router_lines": [
-        930
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/integrity/query-process-signing",
-      "router_lines": [
-        898
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/integrity/query-signing-level",
-      "router_lines": [
-        890
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/integrity/register-macho-module",
-      "router_lines": [
-        914
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/integrity/register-pe-module",
-      "router_lines": [
-        906
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/integrity/seed-demo",
-      "router_lines": [
-        938
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/kernel-translation/integrity/set-cached-signing-level",
-      "router_lines": [
-        922
-      ],
-      "literal_references": [],
       "request_contract": "manual-review",
       "response_contract": "manual-review",
       "acceptance": "not-verified"
@@ -1681,22 +946,17 @@
       "method": "POST",
       "path": "/kill",
       "router_lines": [
-        2658
+        1773
       ],
       "literal_references": [
         {
-          "file": "app-gpui/src/backend.rs",
-          "line": 509,
+          "file": "app-gpui/src/ui_live.rs",
+          "line": 1178,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1181,
-          "kind": "literal-candidate"
-        },
-        {
-          "file": "app-gpui/src/ui_live.rs",
-          "line": 2038,
+          "line": 2034,
           "kind": "literal-candidate"
         }
       ],
@@ -1706,41 +966,19 @@
     },
     {
       "method": "POST",
-      "path": "/launch",
-      "router_lines": [
-        2576
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/launcher/evidence",
-      "router_lines": [
-        1673
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
       "path": "/launchers/uninstall",
       "router_lines": [
-        1233
+        796
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 891,
+          "line": 880,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_drive.rs",
-          "line": 388,
+          "line": 386,
           "kind": "literal-candidate"
         }
       ],
@@ -1752,22 +990,22 @@
       "method": "GET",
       "path": "/library-locations",
       "router_lines": [
-        1217
+        780
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/ui_drive.rs",
-          "line": 88,
+          "line": 86,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_drive.rs",
-          "line": 123,
+          "line": 121,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_drive.rs",
-          "line": 354,
+          "line": 352,
           "kind": "literal-candidate"
         }
       ],
@@ -1779,12 +1017,12 @@
       "method": "POST",
       "path": "/library-locations/set",
       "router_lines": [
-        1224
+        787
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/ui_drive.rs",
-          "line": 158,
+          "line": 156,
           "kind": "literal-candidate"
         }
       ],
@@ -1796,22 +1034,22 @@
       "method": "GET",
       "path": "/logs",
       "router_lines": [
-        1089
+        660
       ],
       "literal_references": [
         {
-          "file": "app-gpui/src/backend.rs",
-          "line": 309,
+          "file": "app-gpui/src/backend_host.rs",
+          "line": 478,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/logs_preview.rs",
-          "line": 206,
+          "line": 202,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/sharp_tools.rs",
-          "line": 523,
+          "line": 529,
           "kind": "literal-candidate"
         }
       ],
@@ -1823,17 +1061,17 @@
       "method": "GET",
       "path": "/logs/crash-reports",
       "router_lines": [
-        1103
+        674
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/logs_preview.rs",
-          "line": 162,
+          "line": 158,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/sharp_tools.rs",
-          "line": 523,
+          "line": 529,
           "kind": "literal-candidate"
         }
       ],
@@ -1845,12 +1083,12 @@
       "method": "GET",
       "path": "/logs/stream",
       "router_lines": [
-        1096
+        667
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/logs_preview.rs",
-          "line": 92,
+          "line": 88,
           "kind": "literal-candidate"
         }
       ],
@@ -1862,7 +1100,7 @@
       "method": "GET",
       "path": "/metalfx/state",
       "router_lines": [
-        594
+        525
       ],
       "literal_references": [
         {
@@ -1872,7 +1110,7 @@
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2245,
+          "line": 2241,
           "kind": "literal-candidate"
         }
       ],
@@ -1884,7 +1122,7 @@
       "method": "POST",
       "path": "/metalfx/toggle",
       "router_lines": [
-        601
+        532
       ],
       "literal_references": [
         {
@@ -1894,7 +1132,7 @@
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2431,
+          "line": 2427,
           "kind": "literal-candidate"
         }
       ],
@@ -1906,27 +1144,27 @@
       "method": "GET",
       "path": "/metalvr/headset",
       "router_lines": [
-        1442
+        930
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 173,
+          "line": 172,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 270,
+          "line": 269,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2690,
+          "line": 2686,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2721,
+          "line": 2717,
           "kind": "literal-candidate"
         }
       ],
@@ -1938,17 +1176,17 @@
       "method": "GET",
       "path": "/metalvr/status",
       "router_lines": [
-        1425
+        913
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 169,
+          "line": 168,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2864,
+          "line": 2865,
           "kind": "literal-candidate"
         }
       ],
@@ -1957,84 +1195,15 @@
       "acceptance": "not-verified"
     },
     {
-      "method": "GET",
-      "path": "/mtsp/default-rules",
-      "router_lines": [
-        1054,
-        1353
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/mtsp/doctor",
-      "router_lines": [
-        1383
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "GET",
-      "path": "/mtsp/launch-shape",
-      "router_lines": [
-        1061,
-        1360
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "GET",
-      "path": "/mtsp/pipelines",
-      "router_lines": [
-        1068,
-        1346
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/mtsp/prepare",
-      "router_lines": [
-        1367
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/mtsp/recipe",
-      "router_lines": [
-        1375
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
       "method": "POST",
       "path": "/pack-app/create",
       "router_lines": [
-        2594
+        1709
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 3003,
+          "line": 3004,
           "kind": "literal-candidate"
         }
       ],
@@ -2046,7 +1215,7 @@
       "method": "POST",
       "path": "/pack-app/launch",
       "router_lines": [
-        2622
+        1737
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -2057,12 +1226,12 @@
       "method": "POST",
       "path": "/pack-app/remove",
       "router_lines": [
-        2613
+        1728
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 3057,
+          "line": 3055,
           "kind": "literal-candidate"
         }
       ],
@@ -2074,7 +1243,7 @@
       "method": "POST",
       "path": "/pack-app/stop",
       "router_lines": [
-        2641
+        1756
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -2085,17 +1254,17 @@
       "method": "POST",
       "path": "/processes/force-kill",
       "router_lines": [
-        2675
+        1790
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1107,
+          "line": 1096,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1463,
+          "line": 1450,
           "kind": "literal-candidate"
         }
       ],
@@ -2107,7 +1276,7 @@
       "method": "POST",
       "path": "/rockstar/launch",
       "router_lines": [
-        2362
+        1504
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -2118,12 +1287,12 @@
       "method": "POST",
       "path": "/rockstar/launch-game",
       "router_lines": [
-        2378
+        1520
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 905,
+          "line": 914,
           "kind": "literal-candidate"
         }
       ],
@@ -2135,12 +1304,12 @@
       "method": "GET",
       "path": "/rockstar/library",
       "router_lines": [
-        1264
+        827
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1399,
+          "line": 1396,
           "kind": "literal-candidate"
         }
       ],
@@ -2152,7 +1321,7 @@
       "method": "POST",
       "path": "/rockstar/save-executable",
       "router_lines": [
-        2387
+        1529
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -2163,7 +1332,7 @@
       "method": "POST",
       "path": "/rockstar/save-pipeline",
       "router_lines": [
-        2396
+        1538
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -2174,7 +1343,7 @@
       "method": "GET",
       "path": "/rockstar/status",
       "router_lines": [
-        1257
+        820
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -2185,7 +1354,7 @@
       "method": "POST",
       "path": "/rockstar/stop",
       "router_lines": [
-        2370
+        1512
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -2196,7 +1365,7 @@
       "method": "POST",
       "path": "/runtime/download",
       "router_lines": [
-        523
+        461
       ],
       "literal_references": [
         {
@@ -2213,7 +1382,7 @@
       "method": "GET",
       "path": "/runtime/download/progress",
       "router_lines": [
-        530
+        468
       ],
       "literal_references": [
         {
@@ -2227,21 +1396,10 @@
       "acceptance": "not-verified"
     },
     {
-      "method": "GET",
-      "path": "/runtime/host-abi",
-      "router_lines": [
-        572
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
       "method": "POST",
       "path": "/runtime/linuxhost",
       "router_lines": [
-        515
+        453
       ],
       "literal_references": [
         {
@@ -2263,12 +1421,12 @@
       "method": "GET",
       "path": "/runtime/state",
       "router_lines": [
-        508
+        446
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 599,
+          "line": 583,
           "kind": "literal-candidate"
         },
         {
@@ -2290,7 +1448,7 @@
       "method": "POST",
       "path": "/runtime/switch",
       "router_lines": [
-        537
+        475
       ],
       "literal_references": [
         {
@@ -2307,12 +1465,12 @@
       "method": "POST",
       "path": "/runtime/uninstall",
       "router_lines": [
-        563
+        501
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 652,
+          "line": 636,
           "kind": "literal-candidate"
         }
       ],
@@ -2324,7 +1482,7 @@
       "method": "POST",
       "path": "/runtime/vcrun/repair",
       "router_lines": [
-        555
+        493
       ],
       "literal_references": [
         {
@@ -2341,12 +1499,12 @@
       "method": "GET",
       "path": "/scan",
       "router_lines": [
-        1194
+        757
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1422,
+          "line": 1419,
           "kind": "literal-candidate"
         }
       ],
@@ -2356,27 +1514,14 @@
     },
     {
       "method": "GET",
-      "path": "/setup/agility-versions",
-      "router_lines": [
-        667,
-        1040
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "GET",
       "path": "/setup/dependencies",
       "router_lines": [
-        660,
-        1047
+        584
       ],
       "literal_references": [
         {
-          "file": "app-gpui/src/backend.rs",
-          "line": 338,
+          "file": "app-gpui/src/backend_host.rs",
+          "line": 457,
           "kind": "literal-candidate"
         }
       ],
@@ -2388,12 +1533,12 @@
       "method": "GET",
       "path": "/setup/device-name",
       "router_lines": [
-        639
+        570
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 730,
+          "line": 715,
           "kind": "literal-candidate"
         },
         {
@@ -2410,17 +1555,22 @@
       "method": "POST",
       "path": "/setup/install-all",
       "router_lines": [
-        682
+        591
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/backend.rs",
-          "line": 341,
+          "line": 192,
+          "kind": "literal-candidate"
+        },
+        {
+          "file": "app-gpui/src/backend.rs",
+          "line": 285,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/sharp_tools.rs",
-          "line": 592,
+          "line": 598,
           "kind": "literal-candidate"
         },
         {
@@ -2434,26 +1584,15 @@
       "acceptance": "not-verified"
     },
     {
-      "method": "POST",
-      "path": "/setup/install-deps",
-      "router_lines": [
-        674
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
       "method": "GET",
       "path": "/setup/install-progress",
       "router_lines": [
-        646
+        577
       ],
       "literal_references": [
         {
-          "file": "app-gpui/src/backend.rs",
-          "line": 344,
+          "file": "app-gpui/src/backend_host.rs",
+          "line": 444,
           "kind": "literal-candidate"
         },
         {
@@ -2468,57 +1607,14 @@
     },
     {
       "method": "POST",
-      "path": "/setup/install-vcpp-x64",
-      "router_lines": [
-        744
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/setup/install-vcpp-x86",
-      "router_lines": [
-        752
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "GET",
-      "path": "/setup/installing",
-      "router_lines": [
-        653
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
       "path": "/setup/save",
       "router_lines": [
-        631
+        562
       ],
       "literal_references": [
         {
-          "file": "app-gpui/src/backend.rs",
-          "line": 334,
-          "kind": "literal-candidate"
-        },
-        {
-          "file": "app-gpui/src/backend.rs",
-          "line": 380,
-          "kind": "literal-candidate"
-        },
-        {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 747,
+          "line": 732,
           "kind": "literal-candidate"
         },
         {
@@ -2535,22 +1631,27 @@
       "method": "GET",
       "path": "/setup/state",
       "router_lines": [
-        624
+        555
       ],
       "literal_references": [
         {
-          "file": "app-gpui/src/backend.rs",
-          "line": 330,
+          "file": "app-gpui/src/backend_host.rs",
+          "line": 426,
+          "kind": "literal-candidate"
+        },
+        {
+          "file": "app-gpui/src/backend_host.rs",
+          "line": 514,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 700,
+          "line": 699,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 850,
+          "line": 849,
           "kind": "literal-candidate"
         }
       ],
@@ -2560,20 +1661,9 @@
     },
     {
       "method": "GET",
-      "path": "/setup/vcpp-status",
-      "router_lines": [
-        690
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "GET",
       "path": "/sharp-library",
       "router_lines": [
-        2036
+        1293
       ],
       "literal_references": [
         {
@@ -2590,7 +1680,7 @@
       "method": "GET",
       "path": "/sharp-library/cover",
       "router_lines": [
-        1999
+        1256
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -2601,12 +1691,12 @@
       "method": "POST",
       "path": "/sharp-library/doctor",
       "router_lines": [
-        2108
+        1351
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_tools.rs",
-          "line": 479,
+          "line": 485,
           "kind": "literal-candidate"
         }
       ],
@@ -2618,12 +1708,12 @@
       "method": "POST",
       "path": "/sharp-library/gog/auth-code",
       "router_lines": [
-        1765
+        1043
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 900,
+          "line": 902,
           "kind": "literal-candidate"
         }
       ],
@@ -2635,17 +1725,17 @@
       "method": "GET",
       "path": "/sharp-library/gog/games",
       "router_lines": [
-        1751
+        1029
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 675,
+          "line": 676,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 716,
+          "line": 717,
           "kind": "literal-candidate"
         }
       ],
@@ -2655,25 +1745,14 @@
     },
     {
       "method": "POST",
-      "path": "/sharp-library/gog/import",
-      "router_lines": [
-        1813
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
       "path": "/sharp-library/gog/initialize-prefix",
       "router_lines": [
-        1758
+        1036
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 743,
+          "line": 744,
           "kind": "literal-candidate"
         }
       ],
@@ -2685,12 +1764,12 @@
       "method": "POST",
       "path": "/sharp-library/gog/install",
       "router_lines": [
-        1793
+        1064
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 992,
+          "line": 994,
           "kind": "literal-candidate"
         }
       ],
@@ -2702,12 +1781,12 @@
       "method": "POST",
       "path": "/sharp-library/gog/logout",
       "router_lines": [
-        1772
+        1050
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 805,
+          "line": 806,
           "kind": "literal-candidate"
         }
       ],
@@ -2719,12 +1798,12 @@
       "method": "POST",
       "path": "/sharp-library/gog/play",
       "router_lines": [
-        1841
+        1105
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1113,
+          "line": 1115,
           "kind": "literal-candidate"
         }
       ],
@@ -2736,12 +1815,12 @@
       "method": "POST",
       "path": "/sharp-library/gog/progress",
       "router_lines": [
-        1820
+        1084
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1059,
+          "line": 1061,
           "kind": "literal-candidate"
         }
       ],
@@ -2751,20 +1830,9 @@
     },
     {
       "method": "POST",
-      "path": "/sharp-library/gog/remove-prefix",
-      "router_lines": [
-        1779
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
       "path": "/sharp-library/gog/save-executable",
       "router_lines": [
-        1834
+        1098
       ],
       "literal_references": [
         {
@@ -2781,12 +1849,12 @@
       "method": "POST",
       "path": "/sharp-library/gog/set-engine",
       "router_lines": [
-        1827
+        1091
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1226,
+          "line": 1227,
           "kind": "literal-candidate"
         }
       ],
@@ -2798,17 +1866,17 @@
       "method": "GET",
       "path": "/sharp-library/gog/status",
       "router_lines": [
-        1744
+        1022
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 662,
+          "line": 663,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 772,
+          "line": 773,
           "kind": "literal-candidate"
         }
       ],
@@ -2820,12 +1888,12 @@
       "method": "POST",
       "path": "/sharp-library/gog/stop",
       "router_lines": [
-        1848
+        1112
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1146,
+          "line": 1147,
           "kind": "literal-candidate"
         }
       ],
@@ -2837,12 +1905,12 @@
       "method": "POST",
       "path": "/sharp-library/gog/stop-all",
       "router_lines": [
-        1855
+        1119
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1188,
+          "line": 1185,
           "kind": "literal-candidate"
         }
       ],
@@ -2854,12 +1922,12 @@
       "method": "POST",
       "path": "/sharp-library/gog/sync",
       "router_lines": [
-        1786
+        1057
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 943,
+          "line": 945,
           "kind": "literal-candidate"
         }
       ],
@@ -2871,12 +1939,12 @@
       "method": "POST",
       "path": "/sharp-library/gog/uninstall",
       "router_lines": [
-        1862
+        1126
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1178,
+          "line": 1179,
           "kind": "literal-candidate"
         }
       ],
@@ -2886,20 +1954,9 @@
     },
     {
       "method": "POST",
-      "path": "/sharp-library/import-bottle-app",
-      "router_lines": [
-        2080
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
       "path": "/sharp-library/install",
       "router_lines": [
-        2043
+        1300
       ],
       "literal_references": [
         {
@@ -2916,7 +1973,7 @@
       "method": "POST",
       "path": "/sharp-library/launch",
       "router_lines": [
-        2101
+        1344
       ],
       "literal_references": [
         {
@@ -2933,17 +1990,17 @@
       "method": "POST",
       "path": "/sharp-library/rename",
       "router_lines": [
-        2115
+        1358
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_deck.rs",
-          "line": 303,
+          "line": 307,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/sharp_tools.rs",
-          "line": 859,
+          "line": 865,
           "kind": "literal-candidate"
         }
       ],
@@ -2955,7 +2012,7 @@
       "method": "GET",
       "path": "/sharp-library/running",
       "router_lines": [
-        2050
+        1307
       ],
       "literal_references": [
         {
@@ -2972,7 +2029,7 @@
       "method": "POST",
       "path": "/sharp-library/save-executable",
       "router_lines": [
-        2151
+        1394
       ],
       "literal_references": [
         {
@@ -2982,7 +2039,7 @@
         },
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 923,
+          "line": 932,
           "kind": "literal-candidate"
         }
       ],
@@ -2994,12 +2051,12 @@
       "method": "POST",
       "path": "/sharp-library/set-cover",
       "router_lines": [
-        2122
+        1365
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 577,
+          "line": 578,
           "kind": "literal-candidate"
         }
       ],
@@ -3011,12 +2068,12 @@
       "method": "POST",
       "path": "/sharp-library/set-cover-position",
       "router_lines": [
-        2129
+        1372
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_tools.rs",
-          "line": 976,
+          "line": 982,
           "kind": "literal-candidate"
         }
       ],
@@ -3028,12 +2085,12 @@
       "method": "POST",
       "path": "/sharp-library/set-engine",
       "router_lines": [
-        2158
+        1401
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_tools.rs",
-          "line": 662,
+          "line": 668,
           "kind": "literal-candidate"
         }
       ],
@@ -3045,12 +2102,12 @@
       "method": "POST",
       "path": "/sharp-library/set-launch-args",
       "router_lines": [
-        2137
+        1380
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_deck.rs",
-          "line": 356,
+          "line": 360,
           "kind": "literal-candidate"
         }
       ],
@@ -3062,12 +2119,12 @@
       "method": "POST",
       "path": "/sharp-library/set-preferences",
       "router_lines": [
-        2144
+        1387
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_deck.rs",
-          "line": 397,
+          "line": 401,
           "kind": "literal-candidate"
         }
       ],
@@ -3079,12 +2136,12 @@
       "method": "POST",
       "path": "/sharp-library/stop",
       "router_lines": [
-        2064
+        1321
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 540,
+          "line": 541,
           "kind": "literal-candidate"
         }
       ],
@@ -3096,17 +2153,17 @@
       "method": "POST",
       "path": "/sharp-library/stop-all",
       "router_lines": [
-        2072
+        1329
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1457,
+          "line": 1444,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1164,
+          "line": 1161,
           "kind": "literal-candidate"
         }
       ],
@@ -3118,12 +2175,12 @@
       "method": "POST",
       "path": "/sharp-library/track-running",
       "router_lines": [
-        2057
+        1314
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_tools.rs",
-          "line": 361,
+          "line": 360,
           "kind": "literal-candidate"
         }
       ],
@@ -3135,12 +2192,12 @@
       "method": "POST",
       "path": "/sharp-library/uninstall",
       "router_lines": [
-        2094
+        1337
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 607,
+          "line": 608,
           "kind": "literal-candidate"
         }
       ],
@@ -3152,42 +2209,62 @@
       "method": "GET",
       "path": "/status",
       "router_lines": [
-        493
+        431
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/backend.rs",
-          "line": 306,
+          "line": 277,
+          "kind": "literal-candidate"
+        },
+        {
+          "file": "app-gpui/src/backend.rs",
+          "line": 302,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/backend_host.rs",
-          "line": 96,
+          "line": 98,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/backend_host.rs",
-          "line": 239,
+          "line": 243,
+          "kind": "literal-candidate"
+        },
+        {
+          "file": "app-gpui/src/backend_host.rs",
+          "line": 389,
+          "kind": "literal-candidate"
+        },
+        {
+          "file": "app-gpui/src/backend_host.rs",
+          "line": 432,
+          "kind": "literal-candidate"
+        },
+        {
+          "file": "app-gpui/src/backend_host.rs",
+          "line": 519,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 129,
+          "line": 128,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 776,
+          "line": 775,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 810,
+          "line": 809,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 993,
+          "line": 992,
           "kind": "literal-candidate"
         },
         {
@@ -3197,7 +2274,7 @@
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 5117,
+          "line": 5121,
           "kind": "literal-candidate"
         },
         {
@@ -3219,12 +2296,12 @@
       "method": "GET",
       "path": "/steam/api-key",
       "router_lines": [
-        1318
+        881
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 837,
+          "line": 836,
           "kind": "literal-candidate"
         }
       ],
@@ -3234,60 +2311,11 @@
     },
     {
       "method": "POST",
-      "path": "/steam/bridge-start",
-      "router_lines": [
-        2239
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "GET",
-      "path": "/steam/bridge-status",
-      "router_lines": [
-        1332
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/steam/compatdata",
-      "router_lines": [
-        2247
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/steam/d3d12-runtime-doctor",
-      "router_lines": [
-        2290
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
       "path": "/steam/ensure-launch-ready",
       "router_lines": [
-        1202
+        765
       ],
       "literal_references": [
-        {
-          "file": "app-gpui/src/backend.rs",
-          "line": 375,
-          "kind": "literal-candidate"
-        },
         {
           "file": "app-gpui/src/ui_live.rs",
           "line": 3956,
@@ -3302,17 +2330,12 @@
       "method": "POST",
       "path": "/steam/install",
       "router_lines": [
-        2223
+        1415
       ],
       "literal_references": [
         {
-          "file": "app-gpui/src/backend.rs",
-          "line": 347,
-          "kind": "literal-candidate"
-        },
-        {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 821,
+          "line": 810,
           "kind": "literal-candidate"
         },
         {
@@ -3329,35 +2352,7 @@
       "method": "POST",
       "path": "/steam/install-game",
       "router_lines": [
-        2255
-      ],
-      "literal_references": [
-        {
-          "file": "app-gpui/src/backend.rs",
-          "line": 502,
-          "kind": "literal-candidate"
-        }
-      ],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/steam/install-recipe-deps",
-      "router_lines": [
-        2683
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "GET",
-      "path": "/steam/is-running",
-      "router_lines": [
-        1325
+        1431
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -3368,7 +2363,7 @@
       "method": "POST",
       "path": "/steam/launch",
       "router_lines": [
-        2298
+        1440
       ],
       "literal_references": [
         {
@@ -3378,22 +2373,22 @@
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 790,
+          "line": 776,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 944,
+          "line": 933,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/sharp_tools.rs",
-          "line": 617,
+          "line": 623,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 3341,
+          "line": 3339,
           "kind": "literal-candidate"
         }
       ],
@@ -3405,42 +2400,27 @@
       "method": "POST",
       "path": "/steam/launch-game",
       "router_lines": [
-        2529
+        1671
       ],
       "literal_references": [
         {
-          "file": "app-gpui/src/backend.rs",
-          "line": 408,
-          "kind": "literal-candidate"
-        },
-        {
-          "file": "app-gpui/src/backend.rs",
-          "line": 668,
-          "kind": "literal-candidate"
-        },
-        {
-          "file": "app-gpui/src/backend.rs",
-          "line": 669,
+          "file": "app-gpui/src/library_model.rs",
+          "line": 724,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 715,
+          "line": 836,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 827,
+          "line": 842,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 833,
-          "kind": "literal-candidate"
-        },
-        {
-          "file": "app-gpui/src/library_model.rs",
-          "line": 1136,
+          "line": 1145,
           "kind": "literal-candidate"
         }
       ],
@@ -3449,26 +2429,25 @@
       "acceptance": "not-verified"
     },
     {
-      "method": "POST",
-      "path": "/steam/launch-offline",
-      "router_lines": [
-        2273
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
       "method": "GET",
       "path": "/steam/library",
       "router_lines": [
-        1299
+        862
       ],
       "literal_references": [
         {
+          "file": "app-gpui/src/backend.rs",
+          "line": 255,
+          "kind": "literal-candidate"
+        },
+        {
+          "file": "app-gpui/src/backend_host.rs",
+          "line": 449,
+          "kind": "literal-candidate"
+        },
+        {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1389,
+          "line": 1386,
           "kind": "literal-candidate"
         }
       ],
@@ -3480,12 +2459,12 @@
       "method": "POST",
       "path": "/steam/mac-install",
       "router_lines": [
-        2502
+        1644
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 967,
+          "line": 956,
           "kind": "literal-candidate"
         }
       ],
@@ -3497,12 +2476,12 @@
       "method": "POST",
       "path": "/steam/mac-launch",
       "router_lines": [
-        2491
+        1633
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1032,
+          "line": 1021,
           "kind": "literal-candidate"
         }
       ],
@@ -3514,27 +2493,17 @@
       "method": "POST",
       "path": "/steam/mac-launch-game",
       "router_lines": [
-        2538
+        1680
       ],
       "literal_references": [
         {
-          "file": "app-gpui/src/backend.rs",
-          "line": 406,
-          "kind": "literal-candidate"
-        },
-        {
-          "file": "app-gpui/src/backend.rs",
-          "line": 672,
+          "file": "app-gpui/src/library_model.rs",
+          "line": 722,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 713,
-          "kind": "literal-candidate"
-        },
-        {
-          "file": "app-gpui/src/library_model.rs",
-          "line": 1148,
+          "line": 1157,
           "kind": "literal-candidate"
         }
       ],
@@ -3546,12 +2515,12 @@
       "method": "POST",
       "path": "/steam/mac-stop",
       "router_lines": [
-        2511
+        1653
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 998,
+          "line": 987,
           "kind": "literal-candidate"
         }
       ],
@@ -3561,30 +2530,29 @@
     },
     {
       "method": "POST",
-      "path": "/steam/runtime-doctor",
-      "router_lines": [
-        2282
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
       "path": "/steam/save-api-key",
       "router_lines": [
-        2556
+        1689
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/backend.rs",
-          "line": 371,
+          "line": 206,
+          "kind": "literal-candidate"
+        },
+        {
+          "file": "app-gpui/src/backend.rs",
+          "line": 222,
+          "kind": "literal-candidate"
+        },
+        {
+          "file": "app-gpui/src/backend.rs",
+          "line": 239,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 691,
+          "line": 676,
           "kind": "literal-candidate"
         },
         {
@@ -3601,14 +2569,9 @@
       "method": "POST",
       "path": "/steam/save-executable",
       "router_lines": [
-        2520
+        1662
       ],
       "literal_references": [
-        {
-          "file": "app-gpui/src/backend.rs",
-          "line": 492,
-          "kind": "literal-candidate"
-        },
         {
           "file": "app-gpui/src/library_model.rs",
           "line": 234,
@@ -3616,7 +2579,7 @@
         },
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 940,
+          "line": 949,
           "kind": "literal-candidate"
         }
       ],
@@ -3628,17 +2591,22 @@
       "method": "GET",
       "path": "/steam/status",
       "router_lines": [
-        1210
+        773
       ],
       "literal_references": [
         {
+          "file": "app-gpui/src/backend_host.rs",
+          "line": 440,
+          "kind": "literal-candidate"
+        },
+        {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 849,
+          "line": 838,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1205,
+          "line": 1202,
           "kind": "literal-candidate"
         },
         {
@@ -3655,32 +2623,32 @@
       "method": "POST",
       "path": "/steam/stop",
       "router_lines": [
-        2310
+        1452
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 775,
+          "line": 760,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 918,
+          "line": 907,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1048,
+          "line": 1037,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/sharp_tools.rs",
-          "line": 610,
+          "line": 616,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 3376,
+          "line": 3375,
           "kind": "literal-candidate"
         },
         {
@@ -3707,7 +2675,7 @@
       "method": "GET",
       "path": "/steam/stop-targets",
       "router_lines": [
-        2231
+        1423
       ],
       "literal_references": [
         {
@@ -3721,37 +2689,15 @@
       "acceptance": "not-verified"
     },
     {
-      "method": "POST",
-      "path": "/steam/uninstall-game",
-      "router_lines": [
-        2264
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/steam/view-game",
-      "router_lines": [
-        2547
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
       "method": "GET",
       "path": "/steam/watch-steamapps",
       "router_lines": [
-        1339
+        888
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1349,
+          "line": 1346,
           "kind": "literal-candidate"
         }
       ],
@@ -3763,7 +2709,7 @@
       "method": "POST",
       "path": "/steamcmd/cancel",
       "router_lines": [
-        1730
+        1015
       ],
       "literal_references": [
         {
@@ -3780,12 +2726,12 @@
       "method": "POST",
       "path": "/steamcmd/install",
       "router_lines": [
-        1716
+        1001
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/ui_steamcmd.rs",
-          "line": 377,
+          "line": 378,
           "kind": "literal-candidate"
         }
       ],
@@ -3797,12 +2743,12 @@
       "method": "GET",
       "path": "/steamcmd/installs",
       "router_lines": [
-        1723
+        1008
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 181,
+          "line": 180,
           "kind": "literal-candidate"
         },
         {
@@ -3819,12 +2765,12 @@
       "method": "GET",
       "path": "/steamcmd/libraries",
       "router_lines": [
-        1688
+        973
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/ui_steamcmd.rs",
-          "line": 346,
+          "line": 347,
           "kind": "literal-candidate"
         }
       ],
@@ -3836,7 +2782,7 @@
       "method": "POST",
       "path": "/steamcmd/login",
       "router_lines": [
-        1695
+        980
       ],
       "literal_references": [
         {
@@ -3853,12 +2799,12 @@
       "method": "POST",
       "path": "/steamcmd/login-cancel",
       "router_lines": [
-        1709
+        994
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/ui_steamcmd.rs",
-          "line": 321,
+          "line": 322,
           "kind": "literal-candidate"
         }
       ],
@@ -3870,7 +2816,7 @@
       "method": "POST",
       "path": "/steamcmd/login-code",
       "router_lines": [
-        1702
+        987
       ],
       "literal_references": [
         {
@@ -3887,7 +2833,7 @@
       "method": "GET",
       "path": "/steamcmd/status",
       "router_lines": [
-        1681
+        966
       ],
       "literal_references": [
         {
@@ -3897,7 +2843,7 @@
         },
         {
           "file": "app-gpui/src/ui_steamcmd.rs",
-          "line": 265,
+          "line": 266,
           "kind": "literal-candidate"
         }
       ],
@@ -3907,32 +2853,11 @@
     },
     {
       "method": "POST",
-      "path": "/steamcmd/stop-all",
-      "router_lines": [
-        1737
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
       "path": "/streaming/install",
       "router_lines": [
-        704
+        606
       ],
       "literal_references": [
-        {
-          "file": "app-gpui/src/streaming.rs",
-          "line": 60,
-          "kind": "literal-candidate"
-        },
-        {
-          "file": "app-gpui/src/streaming.rs",
-          "line": 188,
-          "kind": "literal-candidate"
-        },
         {
           "file": "app-gpui/src/ui_live.rs",
           "line": 4843,
@@ -3947,19 +2872,9 @@
       "method": "POST",
       "path": "/streaming/launch",
       "router_lines": [
-        712
+        614
       ],
       "literal_references": [
-        {
-          "file": "app-gpui/src/streaming.rs",
-          "line": 61,
-          "kind": "literal-candidate"
-        },
-        {
-          "file": "app-gpui/src/streaming.rs",
-          "line": 189,
-          "kind": "literal-candidate"
-        },
         {
           "file": "app-gpui/src/ui_live.rs",
           "line": 4871,
@@ -3974,22 +2889,12 @@
       "method": "POST",
       "path": "/streaming/pin",
       "router_lines": [
-        728
+        630
       ],
       "literal_references": [
         {
-          "file": "app-gpui/src/streaming.rs",
-          "line": 67,
-          "kind": "literal-candidate"
-        },
-        {
-          "file": "app-gpui/src/streaming.rs",
-          "line": 181,
-          "kind": "literal-candidate"
-        },
-        {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 4938,
+          "line": 4940,
           "kind": "literal-candidate"
         }
       ],
@@ -4001,12 +2906,17 @@
       "method": "GET",
       "path": "/streaming/status",
       "router_lines": [
-        697
+        599
       ],
       "literal_references": [
         {
-          "file": "app-gpui/src/streaming.rs",
-          "line": 76,
+          "file": "app-gpui/src/backend_host.rs",
+          "line": 463,
+          "kind": "literal-candidate"
+        },
+        {
+          "file": "app-gpui/src/backend_host.rs",
+          "line": 470,
           "kind": "literal-candidate"
         },
         {
@@ -4023,22 +2933,12 @@
       "method": "POST",
       "path": "/streaming/stop",
       "router_lines": [
-        720
+        622
       ],
       "literal_references": [
         {
-          "file": "app-gpui/src/streaming.rs",
-          "line": 62,
-          "kind": "literal-candidate"
-        },
-        {
-          "file": "app-gpui/src/streaming.rs",
-          "line": 190,
-          "kind": "literal-candidate"
-        },
-        {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 4911,
+          "line": 4913,
           "kind": "literal-candidate"
         }
       ],
@@ -4050,22 +2950,12 @@
       "method": "POST",
       "path": "/streaming/unpair-all",
       "router_lines": [
-        736
+        638
       ],
       "literal_references": [
         {
-          "file": "app-gpui/src/streaming.rs",
-          "line": 69,
-          "kind": "literal-candidate"
-        },
-        {
-          "file": "app-gpui/src/streaming.rs",
-          "line": 191,
-          "kind": "literal-candidate"
-        },
-        {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 4964,
+          "line": 4968,
           "kind": "literal-candidate"
         }
       ],
@@ -4077,12 +2967,12 @@
       "method": "POST",
       "path": "/ubisoft/launch",
       "router_lines": [
-        2319
+        1461
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 3437,
+          "line": 3436,
           "kind": "literal-candidate"
         }
       ],
@@ -4094,17 +2984,12 @@
       "method": "POST",
       "path": "/ubisoft/launch-game",
       "router_lines": [
-        2335
+        1477
       ],
       "literal_references": [
         {
-          "file": "app-gpui/src/backend.rs",
-          "line": 401,
-          "kind": "literal-candidate"
-        },
-        {
           "file": "app-gpui/src/library_model.rs",
-          "line": 1155,
+          "line": 1164,
           "kind": "literal-candidate"
         }
       ],
@@ -4116,12 +3001,17 @@
       "method": "GET",
       "path": "/ubisoft/library",
       "router_lines": [
-        1250
+        813
       ],
       "literal_references": [
         {
+          "file": "app-gpui/src/backend_host.rs",
+          "line": 451,
+          "kind": "literal-candidate"
+        },
+        {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1398,
+          "line": 1395,
           "kind": "literal-candidate"
         }
       ],
@@ -4133,15 +3023,9 @@
       "method": "POST",
       "path": "/ubisoft/save-executable",
       "router_lines": [
-        2344
+        1486
       ],
-      "literal_references": [
-        {
-          "file": "app-gpui/src/backend.rs",
-          "line": 487,
-          "kind": "literal-candidate"
-        }
-      ],
+      "literal_references": [],
       "request_contract": "manual-review",
       "response_contract": "manual-review",
       "acceptance": "not-verified"
@@ -4150,15 +3034,9 @@
       "method": "POST",
       "path": "/ubisoft/save-pipeline",
       "router_lines": [
-        2353
+        1495
       ],
-      "literal_references": [
-        {
-          "file": "app-gpui/src/backend.rs",
-          "line": 443,
-          "kind": "literal-candidate"
-        }
-      ],
+      "literal_references": [],
       "request_contract": "manual-review",
       "response_contract": "manual-review",
       "acceptance": "not-verified"
@@ -4167,12 +3045,17 @@
       "method": "GET",
       "path": "/ubisoft/status",
       "router_lines": [
-        1243
+        806
       ],
       "literal_references": [
         {
+          "file": "app-gpui/src/backend_host.rs",
+          "line": 440,
+          "kind": "literal-candidate"
+        },
+        {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1223,
+          "line": 1220,
           "kind": "literal-candidate"
         }
       ],
@@ -4184,12 +3067,12 @@
       "method": "POST",
       "path": "/ubisoft/stop",
       "router_lines": [
-        2327
+        1469
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 3411,
+          "line": 3410,
           "kind": "literal-candidate"
         }
       ],
@@ -4201,12 +3084,12 @@
       "method": "GET",
       "path": "/update/check",
       "router_lines": [
-        1110
+        681
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1404,
+          "line": 1391,
           "kind": "literal-candidate"
         },
         {
@@ -4228,7 +3111,7 @@
       "method": "POST",
       "path": "/update/cleanup",
       "router_lines": [
-        1187
+        750
       ],
       "literal_references": [
         {
@@ -4245,7 +3128,7 @@
       "method": "GET",
       "path": "/update/dmg-path",
       "router_lines": [
-        1175
+        739
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -4256,17 +3139,17 @@
       "method": "GET",
       "path": "/update/migrate/check",
       "router_lines": [
-        1131
+        702
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 5130,
+          "line": 5134,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 5138,
+          "line": 5142,
           "kind": "literal-candidate"
         }
       ],
@@ -4278,7 +3161,7 @@
       "method": "GET",
       "path": "/update/migrate/progress",
       "router_lines": [
-        1138
+        709
       ],
       "literal_references": [
         {
@@ -4292,21 +3175,10 @@
       "acceptance": "not-verified"
     },
     {
-      "method": "GET",
-      "path": "/update/migrate/report",
-      "router_lines": [
-        1145
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
       "method": "POST",
       "path": "/update/migrate/start",
       "router_lines": [
-        1168
+        732
       ],
       "literal_references": [
         {
@@ -4323,7 +3195,7 @@
       "method": "GET",
       "path": "/update/progress",
       "router_lines": [
-        1124
+        695
       ],
       "literal_references": [
         {
@@ -4340,7 +3212,7 @@
       "method": "POST",
       "path": "/update/start",
       "router_lines": [
-        1117
+        688
       ],
       "literal_references": [
         {
@@ -4357,12 +3229,12 @@
       "method": "GET",
       "path": "/welcome/fex",
       "router_lines": [
-        1153
+        717
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/ui_welcome.rs",
-          "line": 62,
+          "line": 73,
           "kind": "literal-candidate"
         }
       ],
@@ -4374,48 +3246,15 @@
       "method": "POST",
       "path": "/welcome/fex/dismiss",
       "router_lines": [
-        1160
+        724
       ],
       "literal_references": [
         {
           "file": "app-gpui/src/ui_welcome.rs",
-          "line": 83,
+          "line": 94,
           "kind": "literal-candidate"
         }
       ],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/wine-mono/install",
-      "router_lines": [
-        2173
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "POST",
-      "path": "/wine-mono/reset",
-      "router_lines": [
-        2180
-      ],
-      "literal_references": [],
-      "request_contract": "manual-review",
-      "response_contract": "manual-review",
-      "acceptance": "not-verified"
-    },
-    {
-      "method": "GET",
-      "path": "/wine-mono/status",
-      "router_lines": [
-        2165
-      ],
-      "literal_references": [],
       "request_contract": "manual-review",
       "response_contract": "manual-review",
       "acceptance": "not-verified"
@@ -4425,115 +3264,73 @@
     {
       "path_or_prefix": "/art/grid/",
       "comparison": "strncmp",
-      "router_line": 500,
+      "router_line": 438,
       "status": "manual-review"
     },
     {
       "path_or_prefix": "/art/library/",
       "comparison": "strncmp",
-      "router_line": 503,
+      "router_line": 441,
       "status": "manual-review"
     },
     {
       "path_or_prefix": "/metalvr/start",
       "comparison": "strcmp",
-      "router_line": 1433,
+      "router_line": 921,
       "status": "manual-review"
     },
     {
       "path_or_prefix": "/metalvr/stop",
       "comparison": "strcmp",
-      "router_line": 1433,
+      "router_line": 921,
       "status": "manual-review"
     },
     {
       "path_or_prefix": "/metalvr/start",
       "comparison": "strcmp",
-      "router_line": 1435,
+      "router_line": 923,
       "status": "manual-review"
     },
     {
       "path_or_prefix": "/metalvr/headset",
       "comparison": "strcmp",
-      "router_line": 1450,
+      "router_line": 938,
       "status": "manual-review"
     },
     {
       "path_or_prefix": "/metalvr/setup",
       "comparison": "strcmp",
-      "router_line": 1450,
+      "router_line": 938,
       "status": "manual-review"
     },
     {
       "path_or_prefix": "/metalvr/headset",
       "comparison": "strcmp",
-      "router_line": 1452,
+      "router_line": 940,
       "status": "manual-review"
     },
     {
       "path_or_prefix": "/pack-app/status",
       "comparison": "strcmp",
-      "router_line": 2604,
+      "router_line": 1719,
       "status": "manual-review"
     },
     {
       "path_or_prefix": "/pack-app/running",
       "comparison": "strcmp",
-      "router_line": 2632,
+      "router_line": 1747,
       "status": "manual-review"
     },
     {
       "path_or_prefix": "/bottles/",
       "comparison": "strncmp",
-      "router_line": 2691,
+      "router_line": 1798,
       "status": "manual-review"
     },
     {
       "path_or_prefix": "/d3dmetal/bottles/",
       "comparison": "strncmp",
-      "router_line": 2701,
-      "status": "manual-review"
-    },
-    {
-      "path_or_prefix": "/kernel-translation/integration/",
-      "comparison": "strncmp",
-      "router_line": 2711,
-      "status": "manual-review"
-    },
-    {
-      "path_or_prefix": "/kernel-translation/thread/",
-      "comparison": "strncmp",
-      "router_line": 2721,
-      "status": "manual-review"
-    },
-    {
-      "path_or_prefix": "/kernel-translation/es-live/",
-      "comparison": "strncmp",
-      "router_line": 2731,
-      "status": "manual-review"
-    },
-    {
-      "path_or_prefix": "/kernel-translation/es/",
-      "comparison": "strncmp",
-      "router_line": 2745,
-      "status": "manual-review"
-    },
-    {
-      "path_or_prefix": "/kernel-translation/ob/",
-      "comparison": "strncmp",
-      "router_line": 2755,
-      "status": "manual-review"
-    },
-    {
-      "path_or_prefix": "/kernel-translation/",
-      "comparison": "strncmp",
-      "router_line": 2765,
-      "status": "manual-review"
-    },
-    {
-      "path_or_prefix": "/kernel-translation/ipc/",
-      "comparison": "strncmp",
-      "router_line": 2766,
+      "router_line": 1808,
       "status": "manual-review"
     }
   ]
