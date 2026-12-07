@@ -61,7 +61,7 @@ You can also Install with Homebrew: [Homebrew-Installs](https://github.com/metal
 
 ## Easy Anti-Cheat Games
 
-Some games refuse to run, or to go online, because their anti-cheat doesn't work under Wine on macOS. The FEX version can run such a game on MetalSharp Wine's Linux engine instead, where the anti-cheat takes the path it takes on Linux. ELDEN RING runs this way with Easy Anti-Cheat and goes online, Rocket League starts with it enabled, and Fall Guys plays.
+Some games refuse to run, or to go online, because their anti-cheat doesn't work under Wine on macOS. The FEX version can run such a game on MetalSharp Wine's Linux engine instead, where the anti-cheat takes the path it takes on Linux. 
 
 1. Use the FEX version (the Arm64 DMG with FEX).
 2. For a Steam game, start Steam from MetalSharp as usual and stay signed in. It is the normal Windows Steam; the game uses it.
@@ -70,8 +70,7 @@ Some games refuse to run, or to go online, because their anti-cheat doesn't work
 
 The game shows as running in Steam, and Steam's Stop button, MetalSharp's, and Cmd+Opt+Q all end it. Saves are shared with the game's normal prefix. Turn EAC off again to run the game the usual way.
 
-- It only helps games whose anti-cheat has a Linux version. A game without one (Fortnite) is still refused by its anti-cheat.
-- After force-quitting a game, wait a minute before starting it again: some games' servers refuse the new session until the old one has timed out.
+- It only helps games whose anti-cheat has a Linux version. TPM / Secure Boot is not emulated here, so games such as Fortnite do not run yet. 
 
 **Disclaimer;** Metalsharp takes no responsibility for accounts banned by turning on EAC support. Use at your own discretion. 
 
@@ -121,6 +120,6 @@ Without their work, this project would not have been possible.
 
 ## Hall Of Fame; 
 
-Users who have contributed to MetalSharp in it's active development:
+Users who have contributed to MetalSharp in its active development:
 
 [TimDarcet](https://github.com/TimDarcet) , [erenaspire7](https://github.com/erenaspire7) , [eth0-re](https://github.com/eth0-re) , [MohamedElGhandour](https://github.com/MohamedElGhandour) , [renewrocha](https://github.com/renewrocha) , [bondarev](https://github.com/bondarev) , [ultima9](https://github.com/ultima9) , [Multision](https://github.com/multision) , [Nunnsy](https://github.com/nunnsy) , [DarkRoom4364](https://github.com/Darkroom4364)
