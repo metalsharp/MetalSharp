@@ -5,7 +5,7 @@ Build, run, test, package and release MetalSharp from source. Requires an Apple 
 
 ## The two builds
 
-One source tree produces two builds. Both carry MetalSharp Wine 13.0 (`MS_WINE_RELEASE_VERSION` in `app/src-c/runtime/wine_runtime.c`) as a signed app that is copied into `MetalSharp.app` unchanged.
+One source tree produces two builds. Both carry MetalSharp Wine 14.0 (`MS_WINE_RELEASE_VERSION` in `app/src-c/runtime/wine_runtime.c`) as a signed app that is copied into `MetalSharp.app` unchanged.
 
 | | x86_64 build | Arm64 FEX build |
 |---|---|---|
@@ -176,16 +176,16 @@ node --test app/tests/x87sidecar-gate.cjs app/tests/rosetta-avx-env.cjs
 
 ## Get MetalSharp Wine
 
-Packaging needs the Wine app for the build you are making. Release CI downloads both from the MetalSharp Wine release pinned by `METALSHARP_WINE_TAG` in `.github/workflows/release.yml` (`v13.0`) and checks each zip against the release's `SHA256SUMS`:
+Packaging needs the Wine app for the build you are making. Release CI downloads both from the MetalSharp Wine release pinned by `METALSHARP_WINE_TAG` in `.github/workflows/release.yml` (`v14.0`) and checks each zip against the release's `SHA256SUMS`:
 
 ```bash
 mkdir -p wine-download wine-apps
-gh release download v13.0 -R metalsharp/MetalSharp-Wine -D wine-download \
-  -p MetalSharp-Wine-13.0-x86_64.zip -p MetalSharp-Wine-13.0-arm64.zip -p SHA256SUMS
+gh release download v14.0 -R metalsharp/MetalSharp-Wine -D wine-download \
+  -p MetalSharp-Wine-14.0-x86_64.zip -p MetalSharp-Wine-14.0-arm64.zip -p SHA256SUMS
 (cd wine-download && shasum -a 256 -c --ignore-missing SHA256SUMS)
 
-ditto -x -k wine-download/MetalSharp-Wine-13.0-x86_64.zip wine-apps   # x86_64 build
-ditto -x -k wine-download/MetalSharp-Wine-13.0-arm64.zip wine-apps    # Arm64 FEX build
+ditto -x -k wine-download/MetalSharp-Wine-14.0-x86_64.zip wine-apps   # x86_64 build
+ditto -x -k wine-download/MetalSharp-Wine-14.0-arm64.zip wine-apps    # Arm64 FEX build
 ```
 
 - Result: `wine-apps/MetalSharp-Wine-x86_64.app` and `wine-apps/MetalSharp-Wine.app`.

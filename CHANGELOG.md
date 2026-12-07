@@ -1,10 +1,16 @@
 # Changelog
 
-## Unreleased
+## v1.11.0 — 2026-12-06
+
+MetalSharp 1.11.0 runs on [MetalSharp Wine 14.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v14.0) on both runtimes. On the FEX runtime the Battle.net setup gets past 25% and Microsoft's VC++ installers no longer hang, which had stopped prefix setup on 13.0. A game can be held to an aspect ratio, and video is decoded in hardware.
 
 ### Added
 
-- **Hold a game to an aspect ratio** (#820) — Game Settings > Presentation > **Aspect ratio** (16:9, 16:10, 4:3 or 21:9) shows a game full screen in that shape, centered with black bars where the display has another. On a MacBook display, which is taller than 16:9 and has a camera housing, 16:9 keeps a game that was cut off or misplaced in full screen clear of both. It applies to Steam, GOG and Windows programs, which MetalSharp starts itself, and not in Windowed display mode or with a resolution chosen. It needs a MetalSharp Wine with the screen-covering virtual desktop (`WINEMAC_DESKTOP_FRAME=fullscreen`, `WINE_DESKTOP_SIZE`), which comes after 13.0; on an earlier one the game starts as before and the log says why. Saved as `aspectRatio` in the game's `/game-tuning`.
+- **Hold a game to an aspect ratio** (#820) — Game Settings > Presentation > **Aspect ratio** (16:9, 16:10, 4:3 or 21:9) shows a game full screen in that shape, centered with black bars where the display has another. On a MacBook display, which is taller than 16:9 and has a camera housing, 16:9 keeps a game that was cut off or misplaced in full screen clear of both. It applies to Steam, GOG and Windows programs, which MetalSharp starts itself, and not in Windowed display mode or with a resolution chosen. It needs a MetalSharp Wine with the screen-covering virtual desktop (`WINEMAC_DESKTOP_FRAME=fullscreen`, `WINE_DESKTOP_SIZE`), which MetalSharp Wine 14.0 has; on an earlier one the game starts as before and the log says why. Saved as `aspectRatio` in the game's `/game-tuning`.
+
+### Changed
+
+- **MetalSharp Wine 13.0 → 14.0** — both builds carry and download [MetalSharp Wine 14.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v14.0) (`MS_WINE_RELEASE_VERSION`, and Release CI's `METALSHARP_WINE_TAG`). On the FEX runtime: the Battle.net setup gets past 25%, and Microsoft's VC++ 2022 installers no longer hang at "Updating session", which stopped prefix setup; both came with 13.0 and affected 32-bit programs. On both runtimes: video is decoded in hardware (H.264, HEVC, MPEG-2, JPEG and ProRes, through VideoToolbox), at about a quarter of the CPU time for 1080p H.264 and 4K HEVC; Mullion `9d73e8ae`, with which Diablo II Resurrected no longer takes a null pointer exception right after launch and Phantom Blade Zero's DLSS scaler is not made again each time its inputs change; MetalVulkan 8.1 on the VKD3D and DXVK lanes, where a draw after a partial clear no longer loses the device in Direct3D 9 games on DXVK; WineMetalGL 4.6.0; and MetalVR `9c76b0b3`, which identifies a Vive Pro's wands.
 
 ## v1.10.0 — 2026-12-06
 
