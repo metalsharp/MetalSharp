@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.11.0 — Unreleased
+## v1.11.0 — 2026-12-06
 
 MetalSharp 1.11.0 runs on [MetalSharp Wine 14.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v14.0) on both runtimes. On the FEX runtime the Battle.net setup gets past 25% and Microsoft's VC++ installers no longer hang, which had stopped prefix setup on 13.0. A game can be held to an aspect ratio, and video is decoded in hardware.
 
