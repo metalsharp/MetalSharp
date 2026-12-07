@@ -1811,15 +1811,37 @@ bool ms_steam_stage_route_for_executable(const char* home, const char* pipeline,
     return stage_route_dlls(home, 0, canonical ? canonical : pipeline, executable);
 }
 
+/* rules json is ~1 MB, before we parse it for every game on every library load. now
+ * parse once and keep. fex build can stage its own rules later, so if text changed we
+ * parse again. old root never freed on purpose, rockstar discovery thread maybe still
+ * reading it. small leak ok, use-after-free not ok */
+static const ms_json* default_rules_root(void) {
+    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    static char* cached_raw;
+    static ms_json* cached_root;
+    const ms_json* root;
+    char* raw = ms_mtsp_default_rules_json();
+    pthread_mutex_lock(&lock);
+    if (raw && (!cached_raw || strcmp(raw, cached_raw) != 0)) {
+        ms_json* parsed = ms_json_parse(raw, strlen(raw), NULL, 0);
+        if (parsed) {
+            free(cached_raw);
+            cached_raw = raw;
+            raw = NULL;
+            cached_root = parsed;
+        }
+    }
+    root = cached_root;
+    pthread_mutex_unlock(&lock);
+    free(raw);
+    return root;
+}
+
 static const char* default_pipeline_for_appid(const char* home, unsigned appid) {
     static char pipeline[64];
-    char* raw = ms_mtsp_default_rules_json();
-    char error[96];
-    ms_json* root;
+    const ms_json* root = default_rules_root();
     const ms_json* rules;
     pipeline[0] = '\0';
-    root = raw ? ms_json_parse(raw, strlen(raw), error, sizeof(error)) : NULL;
-    free(raw);
     rules = root ? ms_json_object_get(root, "rules") : NULL;
     if (rules && ms_json_type_of(rules) == MS_JSON_ARRAY) {
         for (size_t i = 0; i < ms_json_array_length(rules); i++) {
@@ -1836,7 +1858,6 @@ static const char* default_pipeline_for_appid(const char* home, unsigned appid) 
             free(value);
         }
     }
-    ms_json_free(root);
     if (!pipeline[0]) {
         char* game_dir = ms_steam_game_dir(home, appid);
         const char* detected = ms_steam_detect_graphics_pipeline(game_dir);
@@ -2649,14 +2670,8 @@ char* ms_witcher3_game_executable(const char* game_dir) {
 }
 
 static char* rule_preferred_game_executable(const char* game_dir, unsigned id) {
-    char* raw = ms_mtsp_default_rules_json();
-    char error[96];
-    ms_json* root;
+    const ms_json* root = default_rules_root();
     const ms_json* rules;
-    if (!raw)
-        return NULL;
-    root = ms_json_parse(raw, strlen(raw), error, sizeof(error));
-    free(raw);
     rules = root ? ms_json_object_get(root, "rules") : NULL;
     if (rules && ms_json_type_of(rules) == MS_JSON_ARRAY) {
         for (size_t i = 0; i < ms_json_array_length(rules); i++) {
@@ -2682,16 +2697,13 @@ static char* rule_preferred_game_executable(const char* game_dir, unsigned id) {
                         found = find_named_game_executable(game_dir, name, 0);
                     }
                     free(name);
-                    if (found) {
-                        ms_json_free(root);
+                    if (found)
                         return found;
-                    }
                 }
             }
             break;
         }
     }
-    ms_json_free(root);
     return NULL;
 }
 
@@ -3157,7 +3169,7 @@ static pid_t scan_marvel_rivals_wine_processes(const char* home, int signal_numb
         free(paths);
         return 0;
     }
-    pipe = popen("/bin/ps axo pid=,command=", "r");
+    pipe = ms_process_table_open("pid=,command=");
     if (!pipe) {
         if (failed)
             *failed = true;
@@ -3195,7 +3207,7 @@ static pid_t scan_marvel_rivals_wine_processes(const char* home, int signal_numb
             best_pid = (pid_t)raw_pid;
         }
     }
-    int pipe_status = pclose(pipe);
+    int pipe_status = ms_process_table_close(pipe);
     if ((pipe_status == -1 || !WIFEXITED(pipe_status) || WEXITSTATUS(pipe_status) != 0) && failed)
         *failed = true;
     free(paths);
@@ -3251,7 +3263,7 @@ static pid_t scan_baldurs_gate_3_wine_processes(const char* home, int signal_num
         free(paths);
         return 0;
     }
-    pipe = popen("/bin/ps axo pid=,command=", "r");
+    pipe = ms_process_table_open("pid=,command=");
     if (!pipe) {
         if (failed)
             *failed = true;
@@ -3292,7 +3304,7 @@ static pid_t scan_baldurs_gate_3_wine_processes(const char* home, int signal_num
             best_pid = (pid_t)raw_pid;
         }
     }
-    int pipe_status = pclose(pipe);
+    int pipe_status = ms_process_table_close(pipe);
     if ((pipe_status == -1 || !WIFEXITED(pipe_status) || WEXITSTATUS(pipe_status) != 0) && failed)
         *failed = true;
     free(game_dir);
@@ -3394,7 +3406,7 @@ static pid_t scan_eve_wine_process_pid(const char* home, bool* failed) {
     snprintf(prefix, sizeof(prefix), "%s/prefix-steam", home);
     (void)ms_wine_process_root(home, runtime, sizeof(runtime));
     free(game_dir);
-    pipe = popen("/bin/ps axo pid=,command=", "r");
+    pipe = ms_process_table_open("pid=,command=");
     if (!pipe) {
         if (failed)
             *failed = true;
@@ -3427,7 +3439,7 @@ static pid_t scan_eve_wine_process_pid(const char* home, bool* failed) {
         else if (contains_ci(end, "evelauncher.exe") && !contains_ci(end, "--type=") && !launcher_pid)
             launcher_pid = (pid_t)raw_pid;
     }
-    int pipe_status = pclose(pipe);
+    int pipe_status = ms_process_table_close(pipe);
     if ((pipe_status == -1 || !WIFEXITED(pipe_status) || WEXITSTATUS(pipe_status) != 0) && failed)
         *failed = true;
     free(paths);
@@ -7564,7 +7576,7 @@ static pid_t ubisoft_game_process_pid(const char* home, const char* executable) 
     snprintf(prefix, sizeof(prefix), "%s/prefix-steam", home);
     (void)ms_wine_process_root(home, runtime, sizeof(runtime));
     exe_name = exe_name ? exe_name + 1 : executable;
-    pipe = popen("/bin/ps axo pid=,command=", "r");
+    pipe = ms_process_table_open("pid=,command=");
     if (!pipe)
         return 0;
     while (fgets(line, sizeof(line), pipe)) {
@@ -7580,11 +7592,11 @@ static pid_t ubisoft_game_process_pid(const char* home, const char* executable) 
         while (*end == ' ' || *end == '\t')
             end++;
         if (contains_ci(end, exe_name) && wine_process_owned((pid_t)raw_pid, end, prefix, runtime)) {
-            pclose(pipe);
+            ms_process_table_close(pipe);
             return (pid_t)raw_pid;
         }
     }
-    pclose(pipe);
+    ms_process_table_close(pipe);
     return 0;
 }
 

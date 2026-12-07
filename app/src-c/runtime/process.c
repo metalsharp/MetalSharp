@@ -181,13 +181,89 @@ static bool wine_process_list_add(wine_process_list* list, pid_t pid) {
     return true;
 }
 
+typedef struct process_table_run {
+    char columns[32];
+    char* text;
+    size_t length;
+    int status;
+} process_table_run;
+
+/* /game/running asks every store if its games run, some stores ask once per installed game. each ask was
+ * own ps, every 2 sec, so lot of forks for nothing. now inside that one request all scans share one ps per
+ * column set. outside of it (stop/kill loops) ps still runs live, they need fresh answer not old one */
+static __thread bool g_process_table_snapshot;
+static __thread process_table_run g_process_table_runs[2];
+/* how to close last table opened on this thread. -1 = real ps pipe, pclose it. else its the shared
+ * run exit status, we return it so caller still see when ps itself failed */
+static __thread int g_process_table_status = -1;
+
+FILE* ms_process_table_open(const char* columns) {
+    static char empty[] = "\n";
+    char command[64];
+    process_table_run* run = NULL;
+    FILE* pipe;
+    snprintf(command, sizeof(command), "/bin/ps axo %s", columns);
+    g_process_table_status = -1;
+    if (!g_process_table_snapshot)
+        return popen(command, "r");
+    for (size_t i = 0; i < sizeof(g_process_table_runs) / sizeof(g_process_table_runs[0]); i++) {
+        process_table_run* candidate = &g_process_table_runs[i];
+        if (candidate->columns[0] && strcmp(candidate->columns, columns) != 0)
+            continue;
+        run = candidate;
+        break;
+    }
+    if (!run)
+        return popen(command, "r");
+    if (!run->columns[0]) {
+        size_t capacity = 0;
+        char buffer[16384];
+        size_t read;
+        if (!(pipe = popen(command, "r")))
+            return NULL;
+        while ((read = fread(buffer, 1, sizeof(buffer), pipe)) > 0) {
+            if (run->length + read > capacity) {
+                size_t grown = capacity ? capacity * 2 : sizeof(buffer) * 4;
+                char* text;
+                while (grown < run->length + read)
+                    grown *= 2;
+                if (!(text = realloc(run->text, grown)))
+                    break;
+                run->text = text;
+                capacity = grown;
+            }
+            memcpy(run->text + run->length, buffer, read);
+            run->length += read;
+        }
+        run->status = pclose(pipe);
+        snprintf(run->columns, sizeof(run->columns), "%s", columns);
+    }
+    g_process_table_status = run->status == -1 ? 1 << 8 : run->status;
+    return run->length ? fmemopen(run->text, run->length, "r") : fmemopen(empty, 1, "r");
+}
+
+int ms_process_table_close(FILE* table) {
+    if (g_process_table_status == -1)
+        return pclose(table);
+    fclose(table);
+    return g_process_table_status;
+}
+
+static void process_table_snapshot(bool open) {
+    for (size_t i = 0; i < sizeof(g_process_table_runs) / sizeof(g_process_table_runs[0]); i++) {
+        free(g_process_table_runs[i].text);
+        memset(&g_process_table_runs[i], 0, sizeof(g_process_table_runs[i]));
+    }
+    g_process_table_snapshot = open;
+}
+
 static wine_process_list find_wine_executables(const char* home, const char* executable) {
     wine_process_list result = {0};
     char prefix[PATH_MAX], runtime[PATH_MAX], line[4096];
     FILE* pipe;
     snprintf(prefix, sizeof(prefix), "%s/prefix-steam", home);
     (void)ms_wine_process_root(home, runtime, sizeof(runtime));
-    pipe = popen("/bin/ps axo pid=,command=", "r");
+    pipe = ms_process_table_open("pid=,command=");
     if (!pipe)
         return result;
     while (fgets(line, sizeof(line), pipe)) {
@@ -213,7 +289,7 @@ static wine_process_list find_wine_executables(const char* home, const char* exe
         if (!wine_process_list_add(&result, (pid_t)raw_pid))
             break;
     }
-    pclose(pipe);
+    ms_process_table_close(pipe);
     return result;
 }
 
@@ -604,7 +680,9 @@ char* ms_process_running_json(const char* home) {
     char* out;
     bool odyssey_registered = false;
     pid_t odyssey_pid = 0;
-    wine_process_list wine_processes = find_non_steam_wine_executables(home);
+    wine_process_list wine_processes;
+    process_table_snapshot(true);
+    wine_processes = find_non_steam_wine_executables(home);
     pid_t eve_pid = ms_steam_eve_process_pid(home);
     pid_t marvel_rivals_pid = ms_steam_marvel_rivals_process_pid(home);
     pid_t baldurs_gate_3_pid = ms_steam_baldurs_gate_3_process_pid(home);
@@ -674,6 +752,7 @@ char* ms_process_running_json(const char* home) {
     ms_json_writer_object_end(&w);
     out = ms_json_writer_take(&w);
     pthread_mutex_unlock(&g_running_mutex);
+    process_table_snapshot(false);
     free(wine_processes.pids);
     return out;
 }
