@@ -187,6 +187,7 @@ pub(super) struct LiveState {
     watch_in_flight: bool,
     health_started: bool,
     steamapps_signature: Option<Vec<(String, u64)>>,
+    disk_poll_in_flight: bool,
     steamapps_reload_at: Option<Instant>,
     grid_art_signature: Option<Vec<(std::path::PathBuf, u128)>>,
     gj_downloads: HashMap<u64, (Option<u64>, String, std::path::PathBuf, Option<u64>)>,
@@ -440,6 +441,7 @@ impl Default for LiveState {
             watch_in_flight: false,
             health_started: false,
             steamapps_signature: None,
+            disk_poll_in_flight: false,
             steamapps_reload_at: None,
             grid_art_signature: None,
             gj_downloads: HashMap::new(),
@@ -938,8 +940,7 @@ impl MetalSharpApp {
         }
         // main-process steamapps fs.watch equivalent (2 s debounce + 2.5 s renderer debounce).
         if tick % 4 == 0 {
-            self.poll_steamapps_dir(cx);
-            self.poll_grid_art(cx);
+            self.poll_disk_signatures(cx);
         }
         if let Some(due) = self.live.steamapps_reload_at {
             if Instant::now() >= due {
@@ -949,32 +950,37 @@ impl MetalSharpApp {
         }
     }
 
-    fn poll_steamapps_dir(&mut self, cx: &mut Context<Self>) {
+    /// checks if steamapps or grid art changed on disk. both scans was on UI thread every
+    /// 2 s, stutters when steam is downloading. now they run in background, here only compare
+    fn poll_disk_signatures(&mut self, cx: &mut Context<Self>) {
+        if self.live.disk_poll_in_flight {
+            return;
+        }
         let Some(live) = Live::get(cx) else { return };
-        let dir = live
-            .home()
-            .join("prefix-steam/drive_c/Program Files (x86)/Steam/steamapps");
-        let mut signature: Vec<(String, u64)> = match std::fs::read_dir(&dir) {
-            Ok(entries) => entries
-                .filter_map(Result::ok)
-                .filter_map(|entry| {
-                    let name = entry.file_name().to_string_lossy().into_owned();
-                    if !(name.starts_with("appmanifest_") && name.ends_with(".acf")) {
-                        return None;
-                    }
-                    let modified = entry
-                        .metadata()
-                        .ok()
-                        .and_then(|m| m.modified().ok())
-                        .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
-                        .map(|d| d.as_millis() as u64)
-                        .unwrap_or(0);
-                    Some((name, modified))
+        let home = live.home();
+        self.live.disk_poll_in_flight = true;
+        cx.spawn(async move |this, cx| {
+            let (steamapps, grid) = cx
+                .background_executor()
+                .spawn(async move {
+                    (
+                        steamapps_signature(&home),
+                        crate::host_actions::grid_art_signature(&home),
+                    )
                 })
-                .collect(),
-            Err(_) => return,
-        };
-        signature.sort();
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.live.disk_poll_in_flight = false;
+                if let Some(signature) = steamapps {
+                    this.apply_steamapps_signature(signature);
+                }
+                this.apply_grid_art_signature(grid, cx);
+            });
+        })
+        .detach();
+    }
+
+    fn apply_steamapps_signature(&mut self, signature: Vec<(String, u64)>) {
         match &self.live.steamapps_signature {
             Some(previous) if *previous != signature => {
                 self.live.steamapps_reload_at = Some(Instant::now() + MS(4500));
@@ -3538,12 +3544,14 @@ impl MetalSharpApp {
         }
     }
 
-    fn poll_grid_art(&mut self, cx: &mut Context<Self>) {
-        let Some(live) = Live::get(cx) else { return };
+    fn apply_grid_art_signature(
+        &mut self,
+        signature: Vec<(std::path::PathBuf, u128)>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(cache) = crate::artwork::cache(cx) else {
             return;
         };
-        let signature = crate::host_actions::grid_art_signature(&live.home());
         // First poll of a session compares against the signature saved with
         // the artwork cache, so art changed while MetalSharp was closed counts.
         let previous = match self.live.grid_art_signature.take() {
@@ -5292,6 +5300,32 @@ pub(super) struct MigrationViewState {
     pub total: u64,
     pub message: String,
     pub error: String,
+}
+
+/// name + mtime of every appmanifest, sorted. `None` if steamapps not readable (no steam
+/// installed yet, or steam doing steam things)
+fn steamapps_signature(home: &std::path::Path) -> Option<Vec<(String, u64)>> {
+    let dir = home.join("prefix-steam/drive_c/Program Files (x86)/Steam/steamapps");
+    let mut signature: Vec<(String, u64)> = std::fs::read_dir(&dir)
+        .ok()?
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if !(name.starts_with("appmanifest_") && name.ends_with(".acf")) {
+                return None;
+            }
+            let modified = entry
+                .metadata()
+                .ok()
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0);
+            Some((name, modified))
+        })
+        .collect();
+    signature.sort();
+    Some(signature)
 }
 
 #[cfg(test)]
