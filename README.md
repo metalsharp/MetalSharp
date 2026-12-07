@@ -43,7 +43,7 @@ You can also Install with Homebrew: [Homebrew-Installs](https://github.com/metal
 | **_VKD3D/DXVK_** | One Lane For D3D12 Down To D3D3: VKD3D-Proton D3D12, DXVK D3D11/10/9/8, And D3D7/6/5/3 Through d7vk's DDraw, For 64-bit And 32-bit Games, Through Vulkan ([MetalVulkan](https://github.com/metalsharp/MetalVulkan)) -> MetalSharp's MoltenVK -> Metal. On Both Versions |
 | **_Mullion (DXMT Fork)_** | D3D12 / D3D11 / D3D10 -> Metal |
 | **_OpenGL_** | WineMetalGL (OpenGL 1.0 through 4.6) -> Metal |
-| **_MetalVR_** | Play VR Games Through Many Headsets With D3D11 / 12 |
+| **_MetalVR_** | Play VR Games Through Many Headsets With D3D11 / 12. Beta Access |
 | **_D3DMetal_** | D3D12/11/10 Through Apple's D3DMetal. Only Available On The x86_64 Version |
 
 
