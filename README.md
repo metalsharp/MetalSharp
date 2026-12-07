@@ -29,7 +29,7 @@ MetalSharp 1.11.0 ships two different runtimes, both [MetalSharp Wine 14.0](http
 - X86_64 Wine 12.0-rc1 under Rosetta 2, for MacOS 15+
 - Arm64/Arm64EC/Linux Wine 12.0-rc1 with FEX, for MacOS 26.4+
 
-Download your preferred DMG, and run it. Move MetalSharp into the applications folder, and launch it. Setup sets up everything you need, and you should install Steam from here to create your main prefix, or 'bottle'. That's it! Optionally, you can switch between both builds, and run games under both versions. 
+Download your preferred DMG, and run it. Move MetalSharp into the applications folder, and launch it. Setup sets up everything you need, and you should install Steam from here to create your main prefix, or 'bottle'. That's it! Optionally, you can switch between both builds, and run games under both versions. Prefixes are not duplicated, rather shared as one between both runtimes.  
 
 You can also Install with Homebrew: [Homebrew-Installs](https://github.com/metalsharp/MetalSharp/blob/main/docs/Homebrew.md)
 
