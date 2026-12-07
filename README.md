@@ -6,7 +6,7 @@
 
 </p>
 
-<a href="https://github.com/metalsharp/MetalSharp/releases/tag/v1.10.0"><img src="https://img.shields.io/github/v/release/metalsharp/MetalSharp?filter=v1.10.0&style=for-the-badge" alt="Release"></a>
+<a href="https://github.com/metalsharp/MetalSharp/releases/tag/v1.11.0"><img src="https://img.shields.io/github/v/release/metalsharp/MetalSharp?filter=v1.11.0&style=for-the-badge" alt="Release"></a>
 <a href="https://github.com/metalsharp/MetalSharp/releases"><img src="https://img.shields.io/github/downloads/metalsharp/MetalSharp/total?style=for-the-badge" alt="Downloads"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-purple.svg?style=for-the-badge" alt="License"></a>
 <a href="https://discord.gg/H3YrTQ9ZJU"><img src="https://img.shields.io/badge/Discord-Join%20Chat-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
@@ -24,7 +24,7 @@
 
 ## Quick start: 
 
-MetalSharp 1.10.0 ships two different runtimes, both [MetalSharp Wine 13.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v13.0) and both using the same graphics engines; 
+MetalSharp 1.11.0 ships two different runtimes, both [MetalSharp Wine 14.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v14.0) and both using the same graphics engines; 
 
 - X86_64 Wine 12.0-rc1 under Rosetta 2, for MacOS 15+
 - Arm64/Arm64EC/Linux Wine 12.0-rc1 with FEX, for MacOS 26.4+
@@ -82,7 +82,7 @@ The game shows as running in Steam, and Steam's Stop button, MetalSharp's, and C
 - Apple Silicon Mac M1-M5, MacOS 15+
 - About ~4 GB Free Space (Extra Prefixes, or 'Bottles' Take up More Space. 
 
-**_For Arm64 Version with FEX (MetalSharp Wine 13.0):_**
+**_For Arm64 Version with FEX (MetalSharp Wine 14.0):_**
 
 - Apple Silicon Mac M1-M5, MacOS 26.4+
 - About ~6 GB Free Space (Extra Prefixes, or 'Bottles' Take up More Space.

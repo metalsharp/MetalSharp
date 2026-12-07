@@ -25,11 +25,11 @@ brew upgrade --cask --greedy
 Or install a specific version (1.0.0 and newer), in either build:
 
 ```bash
-brew install --cask metalsharp/tap/metalsharp@1.10.0
+brew install --cask metalsharp/tap/metalsharp@1.11.0
 ```
 
 ```bash
-brew install --cask metalsharp/tap/metalsharp-fex@1.10.0
+brew install --cask metalsharp/tap/metalsharp-fex@1.11.0
 ```
 
 These are all the same `MetalSharp.app`, so install one of them; to change build, `brew uninstall --cask` the one you have and install the other. You can also download either DMG from [Releases](https://github.com/metalsharp/MetalSharp/releases/latest).

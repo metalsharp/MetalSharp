@@ -2,7 +2,7 @@ MetalSharp bundles and stages third-party software. This file is the top-level
 notice surface; component license files are kept in `LICENSES/`, vendored
 source folders, or the referenced upstream/runtime packages.
 
-MetalSharp ships two builds. Each carries MetalSharp Wine 13.0 as a signed app,
+MetalSharp ships two builds. Each carries MetalSharp Wine 14.0 as a signed app,
 unmodified, and redistributes everything in it; neither carries runtime
 bundles. Each entry says which build it applies to:
 
@@ -206,10 +206,10 @@ example `lib/mullion/LICENSE`).
 
 # MetalSharp Wine
 
-Both builds distribute MetalSharp Wine 13.0
-(https://github.com/metalsharp/MetalSharp-Wine, release `v13.0`) unmodified:
-the Arm64 FEX build the asset `MetalSharp-Wine-13.0-arm64.zip`
-(`MetalSharp-Wine.app`), the x86_64 build `MetalSharp-Wine-13.0-x86_64.zip`
+Both builds distribute MetalSharp Wine 14.0
+(https://github.com/metalsharp/MetalSharp-Wine, release `v14.0`) unmodified:
+the Arm64 FEX build the asset `MetalSharp-Wine-14.0-arm64.zip`
+(`MetalSharp-Wine.app`), the x86_64 build `MetalSharp-Wine-14.0-x86_64.zip`
 (`MetalSharp-Wine-x86_64.app`). Provenance, authorship and the
 WineForge port record are in MetalSharp Wine's `docs/PROVENANCE.md`; the
 original copyright and license notices in each source file take precedence
