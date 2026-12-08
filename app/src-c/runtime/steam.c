@@ -6,6 +6,7 @@
 #include "metalsharp_backend/json_writer.h"
 #include "metalsharp_backend/local_socket.h"
 #include "metalsharp_backend/mtsp.h"
+#include "metalsharp_backend/process.h"
 #include "metalsharp_backend/steam_actions.h"
 
 #include <ctype.h>
@@ -2187,9 +2188,12 @@ char* ms_steam_status_json(const char* metalsharp_home) {
     bool mac_installed = access("/Applications/Steam.app", F_OK) == 0 ||
                          (mac_app != NULL && access(mac_app, F_OK) == 0) ||
                          (mac_bundle != NULL && access(mac_bundle, F_OK) == 0);
-    bool running = ms_steam_process_running(metalsharp_home);
-    bool mac_running = false;
-    FILE* process_pipe = popen("/bin/ps axo command=", "r");
+    bool running, mac_running = false;
+    FILE* process_pipe;
+    /* polled every 5 s: both scans below read one ps run */
+    ms_process_table_snapshot(true);
+    running = ms_steam_process_running(metalsharp_home);
+    process_pipe = ms_process_table_open("pid=,command=");
     char process_line[2048];
     if (process_pipe != NULL) {
         while (fgets(process_line, sizeof(process_line), process_pipe) != NULL) {
@@ -2197,8 +2201,9 @@ char* ms_steam_status_json(const char* metalsharp_home) {
                 strstr(process_line, "Steam Helper.app/Contents/MacOS") != NULL)
                 mac_running = true;
         }
-        (void)pclose(process_pipe);
+        (void)ms_process_table_close(process_pipe);
     }
+    ms_process_table_snapshot(false);
     ms_json_writer writer;
     char* result;
     ms_json_writer_init(&writer);

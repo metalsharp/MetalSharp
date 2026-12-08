@@ -249,7 +249,7 @@ int ms_process_table_close(FILE* table) {
     return g_process_table_status;
 }
 
-static void process_table_snapshot(bool open) {
+void ms_process_table_snapshot(bool open) {
     for (size_t i = 0; i < sizeof(g_process_table_runs) / sizeof(g_process_table_runs[0]); i++) {
         free(g_process_table_runs[i].text);
         memset(&g_process_table_runs[i], 0, sizeof(g_process_table_runs[i]));
@@ -681,7 +681,7 @@ char* ms_process_running_json(const char* home) {
     bool odyssey_registered = false;
     pid_t odyssey_pid = 0;
     wine_process_list wine_processes;
-    process_table_snapshot(true);
+    ms_process_table_snapshot(true);
     wine_processes = find_non_steam_wine_executables(home);
     pid_t eve_pid = ms_steam_eve_process_pid(home);
     pid_t marvel_rivals_pid = ms_steam_marvel_rivals_process_pid(home);
@@ -752,7 +752,7 @@ char* ms_process_running_json(const char* home) {
     ms_json_writer_object_end(&w);
     out = ms_json_writer_take(&w);
     pthread_mutex_unlock(&g_running_mutex);
-    process_table_snapshot(false);
+    ms_process_table_snapshot(false);
     free(wine_processes.pids);
     return out;
 }

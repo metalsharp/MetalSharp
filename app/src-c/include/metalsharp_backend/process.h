@@ -27,6 +27,8 @@ void ms_process_watch_game_priority(const char* home, const char* executable);
  * with the same columns reads one shared run instead of starting its own ps. */
 FILE* ms_process_table_open(const char* columns);
 int ms_process_table_close(FILE* table);
+/* Opens (true) or closes (false) that snapshot on this thread. */
+void ms_process_table_snapshot(bool open);
 bool ms_process_background_shutdown_requested(void);
 void ms_process_cancel_background_tasks(void);
 void ms_process_request_background_shutdown(void);
