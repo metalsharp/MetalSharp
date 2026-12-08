@@ -2903,15 +2903,20 @@ static pid_t wine_steam_client_pid(const char* home) {
     return steam_pid;
 }
 
-static time_t wine_steam_client_started_at(const char* home) {
+/* `*pid` caches the client between calls: ps runs only when it is not known yet or has exited. */
+static time_t wine_steam_client_started_at(const char* home, pid_t* pid) {
 #ifdef __APPLE__
-    pid_t pid = wine_steam_client_pid(home);
     struct proc_bsdinfo info;
-    if (pid <= 0 || proc_pidinfo((int)pid, PROC_PIDTBSDINFO, 0, &info, (int)sizeof(info)) != (int)sizeof(info))
-        return 0;
-    return (time_t)info.pbi_start_tvsec;
+    for (int lookup = 0; lookup < 2; lookup++) {
+        if (*pid > 0 && proc_pidinfo((int)*pid, PROC_PIDTBSDINFO, 0, &info, (int)sizeof(info)) == (int)sizeof(info))
+            return (time_t)info.pbi_start_tvsec;
+        if (!lookup)
+            *pid = wine_steam_client_pid(home);
+    }
+    return 0;
 #else
     (void)home;
+    (void)pid;
     return 0;
 #endif
 }
@@ -2943,7 +2948,9 @@ static bool wine_steam_logged_on_since(const char* home, time_t since) {
  * that one wait, and a game launched without Steam running is not held. */
 static void wait_for_wine_steam_logon(const char* home) {
     time_t started;
-    while (!ms_process_background_shutdown_requested() && (started = wine_steam_client_started_at(home)) > 0 &&
+    pid_t steam_pid = 0;
+    while (!ms_process_background_shutdown_requested() &&
+           (started = wine_steam_client_started_at(home, &steam_pid)) > 0 &&
            time(NULL) - started < WINE_STEAM_LOGON_WAIT_SECONDS && !wine_steam_logged_on_since(home, started))
         usleep(500000);
 }
