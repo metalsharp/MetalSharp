@@ -10,6 +10,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -378,8 +379,10 @@ static int serve_listener(int server_fd, volatile sig_atomic_t* stop_flag, ms_ht
             if (errno == EINTR)
                 continue;
             if (errno == EAGAIN || errno == EWOULDBLOCK) {
-                struct timespec delay = {0, 10000000L};
-                (void)nanosleep(&delay, NULL);
+                /* Sleep until a client connects instead of waking every 10 ms; the timeout still
+                 * rechecks stop_flag. */
+                struct pollfd ready = {server_fd, POLLIN, 0};
+                (void)poll(&ready, 1, 200);
                 continue;
             }
             return -1;
