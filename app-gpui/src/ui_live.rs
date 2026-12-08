@@ -349,10 +349,11 @@ impl LiveState {
     }
 
     /// Apply an Ubisoft Connect status poll.
-    fn apply_ubisoft_status(&mut self, installed: bool, running: bool, installing: bool) {
-        self.ubisoft_installed = installed;
-        self.ubisoft_running = running;
-        self.ubisoft_installing = installing;
+    /// Returns whether anything changed.
+    fn apply_ubisoft_status(&mut self, installed: bool, running: bool, installing: bool) -> bool {
+        set(&mut self.ubisoft_installed, installed)
+            | set(&mut self.ubisoft_running, running)
+            | set(&mut self.ubisoft_installing, installing)
     }
 }
 
@@ -1213,11 +1214,15 @@ impl MetalSharpApp {
                 if let Some(status) = status {
                     let flag =
                         |key: &str| status.get(key).and_then(Value::as_bool).unwrap_or(false);
-                    this.live.wine_steam_installed = flag("installed");
-                    this.live.wine_steam_running = flag("running");
-                    this.live.mac_steam_installed = flag("mac_installed");
-                    this.live.mac_steam_running = flag("mac_running");
-                    cx.notify();
+                    let live = &mut this.live;
+                    // Polled every 5 s: only redraw when something changed.
+                    if set(&mut live.wine_steam_installed, flag("installed"))
+                        | set(&mut live.wine_steam_running, flag("running"))
+                        | set(&mut live.mac_steam_installed, flag("mac_installed"))
+                        | set(&mut live.mac_steam_running, flag("mac_running"))
+                    {
+                        cx.notify();
+                    }
                 }
             },
         );
@@ -1230,12 +1235,13 @@ impl MetalSharpApp {
             |this, status, cx| {
                 if let Some(status) = status {
                     let flag = |key: &str| status.get(key).and_then(Value::as_bool) == Some(true);
-                    this.live.apply_ubisoft_status(
+                    if this.live.apply_ubisoft_status(
                         flag("installed"),
                         flag("running"),
                         flag("installing"),
-                    );
-                    cx.notify();
+                    ) {
+                        cx.notify();
+                    }
                 }
             },
         );
@@ -5304,6 +5310,11 @@ pub(super) struct MigrationViewState {
 
 /// name + mtime of every appmanifest, sorted. `None` if steamapps not readable (no steam
 /// installed yet, or steam doing steam things)
+/// Stores `value` in `slot`; true when it differed.
+fn set(slot: &mut bool, value: bool) -> bool {
+    std::mem::replace(slot, value) != value
+}
+
 fn steamapps_signature(home: &std::path::Path) -> Option<Vec<(String, u64)>> {
     let dir = home.join("prefix-steam/drive_c/Program Files (x86)/Steam/steamapps");
     let mut signature: Vec<(String, u64)> = std::fs::read_dir(&dir)
