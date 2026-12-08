@@ -2837,7 +2837,7 @@ static bool managed_wine_process_running(const char* home, bool steam_only) {
     bool running = false;
     snprintf(prefix, sizeof(prefix), "%s/prefix-steam", home);
     (void)ms_wine_process_root(home, runtime, sizeof(runtime));
-    pipe = popen("/bin/ps axo pid=,command=", "r");
+    pipe = ms_process_table_open("pid=,command=");
     if (!pipe)
         return false;
     while (fgets(line, sizeof(line), pipe)) {
@@ -2862,7 +2862,7 @@ static bool managed_wine_process_running(const char* home, bool steam_only) {
             break;
         }
     }
-    pclose(pipe);
+    ms_process_table_close(pipe);
     return running;
 }
 
