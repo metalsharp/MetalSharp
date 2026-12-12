@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 /// MetalSharp's application on <https://discord.com/developers/applications>: its public Application ID, whose name
 /// and icon Discord shows. Without one the feature and its setting are not there.
-pub const APPLICATION_ID: &str = "";
+pub const APPLICATION_ID: &str = "1581414495434317938";
 
 /// In the user's temporary folder: a locked file for each prefix whose game shows its own details, through MetalSharp
 /// Wine's Discord bridge. MetalSharp's own activity steps aside for it.

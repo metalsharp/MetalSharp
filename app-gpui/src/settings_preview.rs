@@ -2304,7 +2304,8 @@ impl Render for SettingsPreview {
                 s.app.discord_presence = next;
                 cx.emit(SettingsPreviewEvent::DiscordPresence(next));
                 cx.notify();
-            }),
+            })
+            .debug_selector(|| "discord-presence".into()),
         );
         let glass_row = self.row(
             "Liquid Glass",
@@ -3079,6 +3080,42 @@ fn format_bytes(bytes: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // Settings > Integrations draws the Discord switch, and a click on it tells the app
+    #[gpui::test]
+    fn the_discord_switch_is_under_integrations(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = cx.add_window_view(|window, cx| {
+            let mut settings = SettingsPreview::new();
+            settings.open(window, cx);
+            settings.category = SettingsCategory::Integrations;
+            // no opening animation to wait for
+            settings.app.low_performance = true;
+            settings
+        });
+        let told = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let _subscription = cx.update(|_, cx| {
+            let told = told.clone();
+            cx.subscribe(&view, move |_, event: &SettingsPreviewEvent, _| {
+                if let SettingsPreviewEvent::DiscordPresence(on) = event {
+                    told.borrow_mut().push(*on);
+                }
+            })
+        });
+        cx.simulate_resize(gpui::size(px(1400.0), px(1100.0)));
+        cx.run_until_parked();
+        // the last card of the page
+        view.update(cx, |settings, cx| {
+            settings.category_scroll.scroll_to_bottom();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        for _ in 0..2 {
+            let switch = cx.debug_bounds("discord-presence").expect("not drawn");
+            cx.simulate_click(switch.center(), gpui::Modifiers::none());
+            cx.run_until_parked();
+        }
+        assert_eq!(*told.borrow(), [true, false]);
+    }
+
     #[test]
     fn language_menu_fits_near_bottom_and_preserves_top_anchors() {
         for height in [540.0, 640.0, 1080.0] {
