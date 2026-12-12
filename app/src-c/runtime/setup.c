@@ -2133,20 +2133,34 @@ void ms_setup_x86_64_refresh_async(const char* home) {
 }
 
 /* Steps 5-7 of the x86_64 build: MetalSharp Wine (x86_64) from its app, its assets and VKD3D's MoltenVK. */
+typedef struct {
+    const char* home;
+    const char* name;
+    unsigned total;
+} wine_install_step;
+
+static void report_wine_install(void* context, const char* message) {
+    const wine_install_step* step = context;
+    write_install_progress(step->home, 5, step->total, step->name, "downloading", message, NULL);
+}
+
 static void install_x86_64_runtime_steps(const char* home, unsigned total) {
     char* app_source = ms_wine_x86_64_app_source();
     if (app_source) {
         /* MetalSharp carries MetalSharp-Wine-x86_64.app: the whole runtime, signed, with nothing to download */
         char error[512] = "";
+        wine_install_step step = {home, "MetalSharp Wine (x86_64)", total};
         free(app_source);
         write_install_progress(home, 5, total, "MetalSharp Wine (x86_64)", "installing",
                                "Installing MetalSharp Wine (x86_64)...", NULL);
+        ms_wine_set_install_progress(report_wine_install, &step);
         if (!ms_wine_x86_64_install_app(home, error, sizeof(error)) ||
             !stage_x86_64_runtime_from_app(home, error, sizeof(error))) {
             write_install_progress(home, 5, total, "MetalSharp Wine (x86_64)", "error",
                                    "MetalSharp Wine (x86_64) could not be installed", error);
             _exit(0);
         }
+        ms_wine_set_install_progress(NULL, NULL);
         if (!ms_setup_wine_wrapper_ensure(home))
             fprintf(stderr, "warning: could not update MetalSharp Wine wrapper after runtime install\n");
         write_install_progress(home, 5, total, "MetalSharp Wine (x86_64)", "done", "MetalSharp Wine (x86_64) installed",
@@ -2323,14 +2337,17 @@ static void report_steam_prefix_step(void* context, const char* part, const char
 static void install_metalsharp_wine_steps(const char* home, unsigned total) {
     char error[512] = "";
     char* wine = join_path(home, "runtime/wine/bin/metalsharp-wine");
+    wine_install_step step = {home, "MetalSharp Wine", total};
     write_install_progress(home, 5, total, "MetalSharp Wine", "installing",
                            "Installing MetalSharp Wine (native Arm64 Wine with FEX)...", NULL);
+    ms_wine_set_install_progress(report_wine_install, &step);
     if (!ms_wine_fex_install_app(home, error, sizeof(error))) {
         write_install_progress(home, 5, total, "MetalSharp Wine", "error", "MetalSharp Wine could not be installed",
                                error);
         free(wine);
         _exit(0);
     }
+    ms_wine_set_install_progress(NULL, NULL);
     write_install_progress(home, 5, total, "MetalSharp Wine", "done", "MetalSharp Wine installed", NULL);
     write_install_progress(home, 6, total, "Runtime Assets", "installing", "Checking MetalSharp Wine...", NULL);
     if (!wine || !validate_wine_runtime(home, wine)) {

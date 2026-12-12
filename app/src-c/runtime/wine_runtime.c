@@ -763,6 +763,40 @@ static bool app_signature_valid(const char* app, const char* log) {
     return run_wait(verify, NULL, log, 300);
 }
 
+/* Why app does not verify: the files codesign names (missing, changed or added), appended to log, and the first of
+ * them into out as "file missing: Contents/...". out is empty when codesign names none. */
+static void app_signature_damage(const char* app, const char* log, char* out, size_t out_size) {
+    char command[PATH_MAX * 2], line[PATH_MAX + 64], real[PATH_MAX];
+    size_t real_length;
+    unsigned lines = 0;
+    FILE *pipe, *file;
+    out[0] = '\0';
+    /* codesign names them through the real path (~/.metalsharp can be a link to a folder on another drive) */
+    if (!realpath(app, real))
+        return;
+    real_length = strlen(real);
+    if ((size_t)snprintf(command, sizeof(command), "/usr/bin/codesign --verify --deep --strict --verbose=1 '%s' 2>&1",
+                         app) >= sizeof(command) ||
+        !(pipe = popen(command, "r")))
+        return;
+    file = fopen(log, "a");
+    while (fgets(line, sizeof(line), pipe)) {
+        char* path;
+        if (file && lines++ < 200)
+            fputs(line, file);
+        if (out[0] || strncmp(line, "file ", 5) || !(path = strstr(line, ": ")))
+            continue;
+        line[strcspn(line, "\n")] = '\0';
+        path += 2;
+        if (!strncmp(path, real, real_length) && path[real_length] == '/')
+            memmove(path, path + real_length + 1, strlen(path + real_length + 1) + 1);
+        snprintf(out, out_size, "%s", line);
+    }
+    if (file)
+        fclose(file);
+    (void)pclose(pipe);
+}
+
 static bool set_tree_writable(const char* path, bool writable) {
     const char* const command[] = {"/bin/chmod", "-R", writable ? "u+w" : "a-w", path, NULL};
     return run_wait(command, NULL, NULL, 120);
@@ -876,11 +910,46 @@ void ms_wine_remove_superseded(const char* home) {
     }
 }
 
+static const char* fetch_runtime_app(const char* home, const char* variant, void (*partial)(const char* zip));
+
+static void (*install_progress)(void* context, const char* message);
+static void* install_progress_context;
+
+void ms_wine_set_install_progress(void (*progress)(void* context, const char* message), void* context) {
+    install_progress = progress;
+    install_progress_context = context;
+}
+
+/* A copy of source at staging whose signature verifies. ditto's exit status is not trusted for that: it is 0 after
+ * files it was refused. A copy that does not verify is made again with cp. */
+static bool copy_app_verified(const char* source, const char* staging, const char* log, bool* copied) {
+    const char* const ditto[] = {"/usr/bin/ditto", source, staging, NULL};
+    /* ditto gives a directory its mode before filling it, so it cannot copy a read-only app (one this backend
+     * installed, copied on); cp -Rp sets the modes after */
+    const char* const cp[] = {"/bin/cp", "-Rp", source, staging, NULL};
+    const char* const* const commands[] = {ditto, cp};
+    *copied = false;
+    for (size_t i = 0; i < sizeof(commands) / sizeof(commands[0]); i++) {
+        if (!remove_tree(staging))
+            return false;
+        *copied = run_wait(commands[i], NULL, log, 900);
+        if (!*copied)
+            continue;
+        if (app_signature_valid(staging, log))
+            return true;
+        /* a damaged source copies no better the second time */
+        if (!app_signature_valid(source, NULL))
+            return false;
+    }
+    return false;
+}
+
 /* Takes source (freed here) */
 static bool install_app_locked(const char* home, char* source, const char* name, char* error, size_t error_size) {
     char app[PATH_MAX], staging[PATH_MAX], old[PATH_MAX], runtime[PATH_MAX], log[PATH_MAX], logs[PATH_MAX];
     char source_identity[256] = "", installed_identity[256] = "", message[128];
-    bool ok = false;
+    bool ok = false, fex = !strcmp(name, "MetalSharp-Wine.app");
+    const char* override = existing_override(fex ? "METALSHARP_WINE_APP_SOURCE" : "METALSHARP_WINE_X86_64_APP_SOURCE");
     if (!source) {
         snprintf(message, sizeof(message), "this MetalSharp does not carry %s; reinstall MetalSharp", name);
         set_error(error, error_size, message, NULL);
@@ -914,20 +983,69 @@ static bool install_app_locked(const char* home, char* source, const char* name,
     }
     if (!(access(app, R_OK) == 0 && app_identity(app, installed_identity, sizeof(installed_identity)) &&
           !strcmp(source_identity, installed_identity) && app_signature_valid(app, log))) {
-        const char* const copy[] = {"/usr/bin/ditto", source, staging, NULL};
-        /* ditto gives a directory its mode before filling it, so it cannot copy a read-only app (one this backend
-         * installed, copied on); cp -Rp sets the modes after */
-        const char* const copy_read_only[] = {"/bin/cp", "-Rp", source, staging, NULL};
-        if (!remove_tree(staging) ||
-            (!run_wait(copy, NULL, log, 900) && (!remove_tree(staging) || !run_wait(copy_read_only, NULL, log, 900)))) {
-            set_error(error, error_size, "could not copy MetalSharp Wine", staging);
-            goto done;
-        }
-        if (!app_signature_valid(staging, log)) {
+        char damage[256], failure[512];
+        bool copied;
+        if (!copy_app_verified(source, staging, log, &copied)) {
+            bool source_damaged;
+            if (!copied) {
+                (void)remove_tree(staging);
+                set_error(error, error_size, "could not copy MetalSharp Wine", staging);
+                goto done;
+            }
+            source_damaged = !app_signature_valid(source, NULL);
+            app_signature_damage(source_damaged ? source : staging, log, damage, sizeof(damage));
             (void)remove_tree(staging);
-            set_error(error, error_size, "MetalSharp Wine's signature did not verify; see logs/setup-metalsharp-wine.log",
-                      NULL);
-            goto done;
+            if (!source_damaged) {
+                snprintf(failure, sizeof(failure),
+                         "MetalSharp Wine was changed while it was copied%s%s%s. Security software can remove or "
+                         "change files: allow MetalSharp in it and try again (logs/setup-metalsharp-wine.log)",
+                         damage[0] ? " (" : "", damage, damage[0] ? ")" : "");
+                set_error(error, error_size, failure, NULL);
+                goto done;
+            }
+            snprintf(failure, sizeof(failure), "The %s to install from is damaged%s%s: %s", name, damage[0] ? ", " : "",
+                     damage, source);
+            ms_log_event(home, failure);
+            if (override) {
+                set_error(error, error_size, failure, NULL);
+                goto done;
+            }
+            /* The installed one, when it is this release and whole, needs nothing from the damaged one */
+            if (app_version_is(app, MS_WINE_RELEASE_VERSION) && app_signature_valid(app, NULL)) {
+                ms_log_event(home, "The installed MetalSharp Wine is this release and whole; keeping it");
+                ok = true;
+                goto done;
+            }
+            /* MetalSharp.app carries its MetalSharp Wine from the release unchanged: the release's own replaces it */
+            ms_log_event(home, "Downloading MetalSharp Wine " MS_WINE_RELEASE_VERSION " in its place...");
+            if (install_progress)
+                install_progress(install_progress_context,
+                                 "MetalSharp.app's copy of MetalSharp Wine is damaged; downloading it again...");
+            {
+                const char* fetch = fetch_runtime_app(home, fex ? "fex" : "regular", NULL);
+                char* downloaded = fetch ? NULL : malloc(PATH_MAX);
+                if (!downloaded || !format_path(downloaded, PATH_MAX, "%s/downloads/%s", home, name)) {
+                    free(downloaded);
+                    snprintf(failure, sizeof(failure),
+                             "MetalSharp.app is damaged%s%s%s and MetalSharp Wine could not be downloaded again (%s); "
+                             "reinstall MetalSharp",
+                             damage[0] ? " (" : "", damage, damage[0] ? ")" : "", fetch ? fetch : "out of memory");
+                    set_error(error, error_size, failure, NULL);
+                    goto done;
+                }
+                free(source);
+                source = downloaded;
+            }
+            if (!copy_app_verified(source, staging, log, &copied)) {
+                app_signature_damage(staging, log, damage, sizeof(damage));
+                (void)remove_tree(staging);
+                snprintf(failure, sizeof(failure),
+                         "the downloaded MetalSharp Wine could not be installed%s%s%s; see "
+                         "logs/setup-metalsharp-wine.log",
+                         damage[0] ? " (" : "", damage, damage[0] ? ")" : "");
+                set_error(error, error_size, failure, NULL);
+                goto done;
+            }
         }
         if (!remove_tree(old) || (access(app, F_OK) == 0 && rename(app, old) != 0) || rename(staging, app) != 0) {
             set_error(error, error_size, "could not install MetalSharp Wine", app);
@@ -2071,8 +2189,11 @@ static const char* fetch_runtime_app(const char* home, const char* variant, void
     {
         const char* const fetch[] = {"/usr/bin/curl", "-fL", "--retry", "3", "-o", zip, url, NULL};
         const char* const extract[] = {"/usr/bin/ditto", "-x", "-k", zip, unpack, NULL};
+        struct stat info;
         (void)remove_tree(unpack);
-        if (!run_wait(fetch, NULL, log, 3600)) {
+        (void)unlink(zip);
+        /* with --retry, macOS's curl exits 0 after an error it gave up on (a 404), and leaves no file */
+        if (!run_wait(fetch, NULL, log, 3600) || stat(zip, &info) != 0 || info.st_size == 0) {
             (void)unlink(zip);
             return "could not download the Wine runtime";
         }
