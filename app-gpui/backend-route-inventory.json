@@ -42,7 +42,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1410,
+          "line": 1436,
           "kind": "literal-candidate"
         }
       ],
@@ -59,7 +59,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 925,
+          "line": 941,
           "kind": "literal-candidate"
         }
       ],
@@ -76,7 +76,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 918,
+          "line": 934,
           "kind": "literal-candidate"
         }
       ],
@@ -132,7 +132,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1358,
+          "line": 1364,
           "kind": "literal-candidate"
         },
         {
@@ -154,12 +154,12 @@
       "literal_references": [
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 183,
+          "line": 189,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 567,
+          "line": 573,
           "kind": "literal-candidate"
         }
       ],
@@ -211,67 +211,67 @@
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 537,
+          "line": 543,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1149,
+          "line": 1155,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1183,
+          "line": 1189,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1221,
+          "line": 1227,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1256,
+          "line": 1262,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2196,
+          "line": 2265,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2466,
+          "line": 2535,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2492,
+          "line": 2561,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2583,
+          "line": 2652,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2617,
+          "line": 2686,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2654,
+          "line": 2723,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2680,
+          "line": 2749,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2802,
+          "line": 2871,
           "kind": "literal-candidate"
         }
       ],
@@ -323,67 +323,67 @@
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 537,
+          "line": 543,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1149,
+          "line": 1155,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1183,
+          "line": 1189,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1221,
+          "line": 1227,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1256,
+          "line": 1262,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2196,
+          "line": 2265,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2466,
+          "line": 2535,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2492,
+          "line": 2561,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2583,
+          "line": 2652,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2617,
+          "line": 2686,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2654,
+          "line": 2723,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2680,
+          "line": 2749,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2802,
+          "line": 2871,
           "kind": "literal-candidate"
         }
       ],
@@ -422,7 +422,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1411,
+          "line": 1437,
           "kind": "literal-candidate"
         }
       ],
@@ -450,7 +450,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 880,
+          "line": 896,
           "kind": "literal-candidate"
         }
       ],
@@ -489,12 +489,12 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2240,
+          "line": 2309,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2561,
+          "line": 2630,
           "kind": "literal-candidate"
         }
       ],
@@ -511,12 +511,12 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2240,
+          "line": 2309,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2561,
+          "line": 2630,
           "kind": "literal-candidate"
         }
       ],
@@ -548,17 +548,17 @@
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 204,
+          "line": 207,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 232,
+          "line": 235,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2367,
+          "line": 2436,
           "kind": "literal-candidate"
         }
       ],
@@ -590,17 +590,17 @@
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 204,
+          "line": 207,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 232,
+          "line": 235,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2367,
+          "line": 2436,
           "kind": "literal-candidate"
         }
       ],
@@ -617,17 +617,17 @@
       "literal_references": [
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 723,
+          "line": 739,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 1144,
+          "line": 1160,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 1149,
+          "line": 1165,
           "kind": "literal-candidate"
         }
       ],
@@ -644,12 +644,12 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1172,
+          "line": 1198,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2007,
+          "line": 2076,
           "kind": "literal-candidate"
         }
       ],
@@ -666,7 +666,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1250,
+          "line": 1259,
           "kind": "literal-candidate"
         }
       ],
@@ -694,7 +694,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1554,
+          "line": 1563,
           "kind": "literal-candidate"
         }
       ],
@@ -711,7 +711,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1458,
+          "line": 1467,
           "kind": "literal-candidate"
         }
       ],
@@ -750,7 +750,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1423,
+          "line": 1432,
           "kind": "literal-candidate"
         }
       ],
@@ -772,7 +772,7 @@
         },
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 930,
+          "line": 946,
           "kind": "literal-candidate"
         }
       ],
@@ -789,7 +789,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1488,
+          "line": 1497,
           "kind": "literal-candidate"
         }
       ],
@@ -806,7 +806,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1170,
+          "line": 1196,
           "kind": "literal-candidate"
         }
       ],
@@ -823,12 +823,12 @@
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1277,
+          "line": 1286,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1387,
+          "line": 1396,
           "kind": "literal-candidate"
         }
       ],
@@ -845,12 +845,12 @@
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1277,
+          "line": 1286,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1387,
+          "line": 1396,
           "kind": "literal-candidate"
         }
       ],
@@ -867,12 +867,12 @@
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1333,
+          "line": 1342,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1089,
+          "line": 1115,
           "kind": "literal-candidate"
         }
       ],
@@ -889,7 +889,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1516,
+          "line": 1525,
           "kind": "literal-candidate"
         }
       ],
@@ -906,7 +906,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1192,
+          "line": 1218,
           "kind": "literal-candidate"
         }
       ],
@@ -934,7 +934,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2832,
+          "line": 2901,
           "kind": "literal-candidate"
         }
       ],
@@ -951,12 +951,12 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1186,
+          "line": 1212,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2047,
+          "line": 2116,
           "kind": "literal-candidate"
         }
       ],
@@ -973,7 +973,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 880,
+          "line": 886,
           "kind": "literal-candidate"
         },
         {
@@ -1110,7 +1110,7 @@
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2254,
+          "line": 2323,
           "kind": "literal-candidate"
         }
       ],
@@ -1132,7 +1132,7 @@
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2440,
+          "line": 2509,
           "kind": "literal-candidate"
         }
       ],
@@ -1149,22 +1149,22 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 171,
+          "line": 174,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 272,
+          "line": 275,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2699,
+          "line": 2768,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2730,
+          "line": 2799,
           "kind": "literal-candidate"
         }
       ],
@@ -1181,12 +1181,12 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 167,
+          "line": 170,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 2878,
+          "line": 2947,
           "kind": "literal-candidate"
         }
       ],
@@ -1203,7 +1203,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 3017,
+          "line": 3086,
           "kind": "literal-candidate"
         }
       ],
@@ -1231,7 +1231,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 3068,
+          "line": 3137,
           "kind": "literal-candidate"
         }
       ],
@@ -1259,12 +1259,12 @@
       "literal_references": [
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1096,
+          "line": 1102,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1440,
+          "line": 1446,
           "kind": "literal-candidate"
         }
       ],
@@ -1292,7 +1292,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 911,
+          "line": 927,
           "kind": "literal-candidate"
         }
       ],
@@ -1309,7 +1309,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1409,
+          "line": 1435,
           "kind": "literal-candidate"
         }
       ],
@@ -1426,7 +1426,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 583,
+          "line": 589,
           "kind": "literal-candidate"
         },
         {
@@ -1470,7 +1470,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 636,
+          "line": 642,
           "kind": "literal-candidate"
         }
       ],
@@ -1504,7 +1504,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1432,
+          "line": 1458,
           "kind": "literal-candidate"
         }
       ],
@@ -1538,12 +1538,12 @@
       "literal_references": [
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 715,
+          "line": 721,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 3924,
+          "line": 3993,
           "kind": "literal-candidate"
         }
       ],
@@ -1575,7 +1575,7 @@
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 3601,
+          "line": 3670,
           "kind": "literal-candidate"
         }
       ],
@@ -1597,7 +1597,7 @@
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 3642,
+          "line": 3711,
           "kind": "literal-candidate"
         }
       ],
@@ -1614,12 +1614,12 @@
       "literal_references": [
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 732,
+          "line": 738,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 3985,
+          "line": 4054,
           "kind": "literal-candidate"
         }
       ],
@@ -1646,12 +1646,12 @@
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 704,
+          "line": 714,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 853,
+          "line": 863,
           "kind": "literal-candidate"
         }
       ],
@@ -1713,7 +1713,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 902,
+          "line": 911,
           "kind": "literal-candidate"
         }
       ],
@@ -1730,12 +1730,12 @@
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 676,
+          "line": 685,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 717,
+          "line": 726,
           "kind": "literal-candidate"
         }
       ],
@@ -1752,7 +1752,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 744,
+          "line": 753,
           "kind": "literal-candidate"
         }
       ],
@@ -1769,7 +1769,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 994,
+          "line": 1003,
           "kind": "literal-candidate"
         }
       ],
@@ -1786,7 +1786,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 806,
+          "line": 815,
           "kind": "literal-candidate"
         }
       ],
@@ -1803,7 +1803,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1115,
+          "line": 1124,
           "kind": "literal-candidate"
         }
       ],
@@ -1820,7 +1820,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1061,
+          "line": 1070,
           "kind": "literal-candidate"
         }
       ],
@@ -1854,7 +1854,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1227,
+          "line": 1236,
           "kind": "literal-candidate"
         }
       ],
@@ -1871,12 +1871,12 @@
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 663,
+          "line": 672,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 773,
+          "line": 782,
           "kind": "literal-candidate"
         }
       ],
@@ -1893,7 +1893,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1147,
+          "line": 1156,
           "kind": "literal-candidate"
         }
       ],
@@ -1910,7 +1910,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1193,
+          "line": 1219,
           "kind": "literal-candidate"
         }
       ],
@@ -1927,7 +1927,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 945,
+          "line": 954,
           "kind": "literal-candidate"
         }
       ],
@@ -1944,7 +1944,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 1179,
+          "line": 1188,
           "kind": "literal-candidate"
         }
       ],
@@ -1961,7 +1961,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 434,
+          "line": 443,
           "kind": "literal-candidate"
         }
       ],
@@ -1978,7 +1978,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 482,
+          "line": 491,
           "kind": "literal-candidate"
         }
       ],
@@ -2017,7 +2017,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 387,
+          "line": 396,
           "kind": "literal-candidate"
         }
       ],
@@ -2039,7 +2039,7 @@
         },
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 929,
+          "line": 945,
           "kind": "literal-candidate"
         }
       ],
@@ -2056,7 +2056,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 578,
+          "line": 587,
           "kind": "literal-candidate"
         }
       ],
@@ -2141,7 +2141,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 541,
+          "line": 550,
           "kind": "literal-candidate"
         }
       ],
@@ -2158,12 +2158,12 @@
       "literal_references": [
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1434,
+          "line": 1440,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1169,
+          "line": 1195,
           "kind": "literal-candidate"
         }
       ],
@@ -2197,7 +2197,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/sharp_live.rs",
-          "line": 608,
+          "line": 617,
           "kind": "literal-candidate"
         }
       ],
@@ -2254,27 +2254,27 @@
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 779,
+          "line": 789,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 813,
+          "line": 823,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1000,
+          "line": 1026,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 4145,
+          "line": 4214,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 5133,
+          "line": 5202,
           "kind": "literal-candidate"
         },
         {
@@ -2301,7 +2301,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 840,
+          "line": 850,
           "kind": "literal-candidate"
         }
       ],
@@ -2318,7 +2318,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 3970,
+          "line": 4039,
           "kind": "literal-candidate"
         }
       ],
@@ -2335,12 +2335,12 @@
       "literal_references": [
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 810,
+          "line": 816,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 3781,
+          "line": 3850,
           "kind": "literal-candidate"
         }
       ],
@@ -2373,12 +2373,12 @@
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 776,
+          "line": 782,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 933,
+          "line": 939,
           "kind": "literal-candidate"
         },
         {
@@ -2388,7 +2388,7 @@
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 3352,
+          "line": 3421,
           "kind": "literal-candidate"
         }
       ],
@@ -2405,22 +2405,22 @@
       "literal_references": [
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 721,
+          "line": 737,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 833,
+          "line": 849,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 839,
+          "line": 855,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 1142,
+          "line": 1158,
           "kind": "literal-candidate"
         }
       ],
@@ -2447,7 +2447,7 @@
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1399,
+          "line": 1425,
           "kind": "literal-candidate"
         }
       ],
@@ -2464,7 +2464,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 956,
+          "line": 962,
           "kind": "literal-candidate"
         }
       ],
@@ -2481,7 +2481,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1021,
+          "line": 1027,
           "kind": "literal-candidate"
         }
       ],
@@ -2498,12 +2498,12 @@
       "literal_references": [
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 719,
+          "line": 735,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 1154,
+          "line": 1170,
           "kind": "literal-candidate"
         }
       ],
@@ -2520,7 +2520,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 987,
+          "line": 993,
           "kind": "literal-candidate"
         }
       ],
@@ -2552,12 +2552,12 @@
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 676,
+          "line": 682,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 4003,
+          "line": 4072,
           "kind": "literal-candidate"
         }
       ],
@@ -2579,7 +2579,7 @@
         },
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 946,
+          "line": 962,
           "kind": "literal-candidate"
         }
       ],
@@ -2601,17 +2601,17 @@
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 838,
+          "line": 844,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1210,
+          "line": 1236,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 3744,
+          "line": 3813,
           "kind": "literal-candidate"
         }
       ],
@@ -2628,17 +2628,17 @@
       "literal_references": [
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 760,
+          "line": 766,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 907,
+          "line": 913,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1037,
+          "line": 1043,
           "kind": "literal-candidate"
         },
         {
@@ -2648,22 +2648,22 @@
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 3387,
+          "line": 3456,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 3887,
+          "line": 3956,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 4316,
+          "line": 4385,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 4701,
+          "line": 4770,
           "kind": "literal-candidate"
         }
       ],
@@ -2680,7 +2680,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 3856,
+          "line": 3925,
           "kind": "literal-candidate"
         }
       ],
@@ -2697,7 +2697,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1359,
+          "line": 1385,
           "kind": "literal-candidate"
         }
       ],
@@ -2748,7 +2748,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 179,
+          "line": 182,
           "kind": "literal-candidate"
         },
         {
@@ -2860,7 +2860,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 4857,
+          "line": 4926,
           "kind": "literal-candidate"
         }
       ],
@@ -2877,7 +2877,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 4885,
+          "line": 4954,
           "kind": "literal-candidate"
         }
       ],
@@ -2894,7 +2894,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 4954,
+          "line": 5023,
           "kind": "literal-candidate"
         }
       ],
@@ -2921,7 +2921,7 @@
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 4782,
+          "line": 4851,
           "kind": "literal-candidate"
         }
       ],
@@ -2938,7 +2938,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 4927,
+          "line": 4996,
           "kind": "literal-candidate"
         }
       ],
@@ -2955,7 +2955,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 4982,
+          "line": 5051,
           "kind": "literal-candidate"
         }
       ],
@@ -2972,7 +2972,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 3448,
+          "line": 3517,
           "kind": "literal-candidate"
         }
       ],
@@ -2989,7 +2989,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/library_model.rs",
-          "line": 1161,
+          "line": 1177,
           "kind": "literal-candidate"
         }
       ],
@@ -3011,7 +3011,7 @@
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1408,
+          "line": 1434,
           "kind": "literal-candidate"
         }
       ],
@@ -3055,7 +3055,7 @@
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 1232,
+          "line": 1258,
           "kind": "literal-candidate"
         }
       ],
@@ -3072,7 +3072,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 3422,
+          "line": 3491,
           "kind": "literal-candidate"
         }
       ],
@@ -3089,17 +3089,17 @@
       "literal_references": [
         {
           "file": "app-gpui/src/settings_preview.rs",
-          "line": 1381,
+          "line": 1387,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 4067,
+          "line": 4136,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 4145,
+          "line": 4214,
           "kind": "literal-candidate"
         }
       ],
@@ -3116,7 +3116,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 4709,
+          "line": 4778,
           "kind": "literal-candidate"
         }
       ],
@@ -3144,12 +3144,12 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 5146,
+          "line": 5215,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 5154,
+          "line": 5223,
           "kind": "literal-candidate"
         }
       ],
@@ -3166,7 +3166,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 4655,
+          "line": 4724,
           "kind": "literal-candidate"
         }
       ],
@@ -3183,7 +3183,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 4610,
+          "line": 4679,
           "kind": "literal-candidate"
         }
       ],
@@ -3200,7 +3200,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 4460,
+          "line": 4529,
           "kind": "literal-candidate"
         }
       ],
@@ -3217,7 +3217,7 @@
       "literal_references": [
         {
           "file": "app-gpui/src/ui_live.rs",
-          "line": 4426,
+          "line": 4495,
           "kind": "literal-candidate"
         }
       ],

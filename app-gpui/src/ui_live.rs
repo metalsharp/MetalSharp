@@ -127,6 +127,9 @@ pub(super) struct LiveState {
     /// engine lists and the Sharp Library's entries. None until the first `/status`.
     pub lists_fex: Option<bool>,
     pub deck_running: HashSet<u64>,
+    /// What Discord shows, and when each running game started (epoch seconds).
+    discord: crate::discord::Presence,
+    pub(super) discord_started: HashMap<u64, u64>,
     pub deck_busy: HashSet<u64>,
     pub deck_progress: HashMap<u64, f64>,
     /// Card and hero art the user picked for Sharp Library entries, by
@@ -400,6 +403,8 @@ impl Default for LiveState {
             deck_games: Vec::new(),
             lists_fex: None,
             deck_running: HashSet::new(),
+            discord: crate::discord::Presence::default(),
+            discord_started: HashMap::new(),
             deck_busy: HashSet::new(),
             deck_progress: HashMap::new(),
             custom_art: HashMap::new(),
@@ -580,6 +585,10 @@ impl MetalSharpApp {
             .get("glassTransparency")
             .and_then(Value::as_u64)
             .map_or(0, |percent| percent.min(100) as u8);
+        self.discord_presence = value
+            .get("discordPresence")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         self.library_grid = value.get("libraryLayout").and_then(Value::as_str) == Some("grid");
         self.window_size = value
             .get("windowSize")
@@ -652,6 +661,7 @@ impl MetalSharpApp {
             "lowPerformanceMode": self.low_performance,
             "liquidGlass": self.liquid_glass,
             "glassTransparency": self.glass_transparency,
+            "discordPresence": self.discord_presence,
             "libraryLayout": if self.library_grid { "grid" } else { "steamDeck" },
             "windowSize": self.window_size,
             "libraryPage": self.page.storage_id(),
@@ -923,6 +933,22 @@ impl MetalSharpApp {
         // LibraryView: /game/running every 2 s while mounted.
         if library_mounted && tick % 4 == 0 {
             self.refresh_running_games(cx);
+        }
+        if self.discord_presence && crate::discord::available() {
+            // The pages refresh what runs only while they show; Discord's game also ends behind another page.
+            if tick % 10 == 0 {
+                if !library_mounted {
+                    self.refresh_running_games(cx);
+                }
+                if let Some(sharp) = self.sharp_preview.clone()
+                    && !self.live.deck_running.is_empty()
+                {
+                    sharp.update(cx, |sharp, cx| sharp.refresh_running_in_background(cx));
+                }
+            }
+            if tick % 4 == 0 {
+                self.update_discord();
+            }
         }
         if !self.live.health_started {
             return;
@@ -1875,6 +1901,49 @@ impl MetalSharpApp {
 
     pub(super) fn is_running(&self, appid: u64) -> bool {
         self.live.running.contains_key(&appid) || self.live.deck_running.contains(&appid)
+    }
+
+    /// Tells Discord which game is being played, or that none is.
+    pub(super) fn update_discord(&mut self) {
+        let activity = self
+            .discord_presence
+            .then(|| self.discord_activity())
+            .flatten();
+        self.live.discord.set(activity);
+    }
+
+    /// The game Discord shows: of those running, the one started last. A hidden game is never shown, whether or not
+    /// Settings lists hidden games.
+    pub(super) fn discord_activity(&mut self) -> Option<crate::discord::Activity> {
+        let live = &mut self.live;
+        let (running, deck_running) = (&live.running, &live.deck_running);
+        live.discord_started
+            .retain(|appid, _| running.contains_key(appid) || deck_running.contains(appid));
+        let now = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map_or(0, |now| now.as_secs());
+        for (appid, pid) in running
+            .iter()
+            .map(|(appid, pid)| (*appid, *pid))
+            .chain(deck_running.iter().map(|appid| (*appid, 0)))
+        {
+            live.discord_started
+                .entry(appid)
+                .or_insert_with(|| crate::discord::process_started(pid).unwrap_or(now));
+        }
+        let (game, started) = live
+            .library
+            .iter()
+            .chain(&live.deck_games)
+            .filter(|game| !game.name.trim().is_empty())
+            .filter(|game| !live.hidden_games.contains(&game.hide_key()))
+            .filter_map(|game| Some((game, *live.discord_started.get(&game.appid)?)))
+            .max_by_key(|(game, started)| (*started, game.appid))?;
+        Some(crate::discord::Activity {
+            name: game.name.clone(),
+            started,
+            images: game.public_art(),
+        })
     }
 
     /// Mirror the Sharp Library's installed games into the deck pages.

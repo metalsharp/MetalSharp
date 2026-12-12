@@ -377,6 +377,15 @@ impl SharpPreview {
 
     // ───────────────────────────── installers ─────────────────────────────
 
+    /// What runs, refreshed while this view does not show (it polls only while it does).
+    pub fn refresh_running_in_background(&mut self, cx: &mut Context<Self>) {
+        if self.live.as_ref().is_some_and(|live| !live.active) {
+            self.refresh_sharp_running(cx);
+            self.refresh_gamejolt_running(cx);
+            self.refresh_gog_running(cx);
+        }
+    }
+
     fn refresh_sharp_running(&mut self, cx: &mut Context<Self>) {
         if !self.guarded("sharp-running") {
             return;

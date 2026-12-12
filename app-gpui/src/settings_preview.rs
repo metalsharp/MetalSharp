@@ -39,6 +39,7 @@ pub enum SettingsPreviewEvent {
     ShowHiddenGames(bool),
     /// Library Layout: true for Grid, false for Steam Deck
     LibraryLayout(bool),
+    DiscordPresence(bool),
     WindowSize(WindowSize),
     DeviceName(String),
     BackendRestarted,
@@ -72,6 +73,8 @@ pub struct AppState {
     pub liquid_glass_available: bool,
     /// Liquid Glass's transparency, 0–100 % in steps of 10: 0 is the default, tinted look.
     pub glass_transparency: u8,
+    /// The game being played shows on the user's Discord profile
+    pub discord_presence: bool,
     pub library_grid: bool,
     pub window_size: WindowSize,
 }
@@ -136,6 +139,7 @@ enum SettingsSection {
     Library,
     SteamAccount,
     SteamRuntime,
+    Discord,
     Folders,
     Cache,
     Updates,
@@ -149,7 +153,9 @@ impl SettingsSection {
     fn category(self) -> SettingsCategory {
         match self {
             Self::Device | Self::Library => SettingsCategory::General,
-            Self::SteamAccount | Self::SteamRuntime => SettingsCategory::Integrations,
+            Self::SteamAccount | Self::SteamRuntime | Self::Discord => {
+                SettingsCategory::Integrations
+            }
             Self::Folders | Self::Cache => SettingsCategory::Storage,
             Self::Updates => SettingsCategory::Updates,
             Self::Services | Self::Developer | Self::DataAccess | Self::Danger => {
@@ -2287,6 +2293,20 @@ impl Render for SettingsPreview {
                 cx.notify();
             }),
         );
+        let discord_row = self.row(
+            t!("Show the game I'm playing"),
+            t!(
+                "The game's name, artwork and how long you have played, on your Discord profile. It needs the Discord \
+                 app running on this Mac."
+            ),
+            self.toggle("discord-presence", app.discord_presence, cx, |s, cx| {
+                let next = !s.app.discord_presence;
+                s.app.discord_presence = next;
+                cx.emit(SettingsPreviewEvent::DiscordPresence(next));
+                cx.notify();
+            })
+            .debug_selector(|| "discord-presence".into()),
+        );
         let glass_row = self.row(
             "Liquid Glass",
             if app.liquid_glass_available {
@@ -2749,7 +2769,7 @@ impl Render for SettingsPreview {
         if let Some(r) = progress {
             updates = updates.child(r)
         }
-        let sections = vec![
+        let mut sections = vec![
             (
                 SettingsSection::Device,
                 self.card(
@@ -2846,6 +2866,12 @@ impl Render for SettingsPreview {
                 ),
             ),
         ];
+        if crate::discord::available() {
+            sections.push((
+                SettingsSection::Discord,
+                self.card("Discord", div().child(discord_row.border_b_0()), false),
+            ));
+        }
         let active = self.category;
         let content = div()
             .w_full()
@@ -3054,6 +3080,42 @@ fn format_bytes(bytes: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // Settings > Integrations draws the Discord switch, and a click on it tells the app
+    #[gpui::test]
+    fn the_discord_switch_is_under_integrations(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = cx.add_window_view(|window, cx| {
+            let mut settings = SettingsPreview::new();
+            settings.open(window, cx);
+            settings.category = SettingsCategory::Integrations;
+            // no opening animation to wait for
+            settings.app.low_performance = true;
+            settings
+        });
+        let told = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let _subscription = cx.update(|_, cx| {
+            let told = told.clone();
+            cx.subscribe(&view, move |_, event: &SettingsPreviewEvent, _| {
+                if let SettingsPreviewEvent::DiscordPresence(on) = event {
+                    told.borrow_mut().push(*on);
+                }
+            })
+        });
+        cx.simulate_resize(gpui::size(px(1400.0), px(1100.0)));
+        cx.run_until_parked();
+        // the last card of the page
+        view.update(cx, |settings, cx| {
+            settings.category_scroll.scroll_to_bottom();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        for _ in 0..2 {
+            let switch = cx.debug_bounds("discord-presence").expect("not drawn");
+            cx.simulate_click(switch.center(), gpui::Modifiers::none());
+            cx.run_until_parked();
+        }
+        assert_eq!(*told.borrow(), [true, false]);
+    }
+
     #[test]
     fn language_menu_fits_near_bottom_and_preserves_top_anchors() {
         for height in [540.0, 640.0, 1080.0] {

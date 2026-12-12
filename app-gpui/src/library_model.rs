@@ -300,6 +300,22 @@ impl LibGame {
     pub fn key(&self) -> (LibraryPage, u64) {
         (self.page(), self.appid)
     }
+    /// Public addresses of the game's cover, best first: its store's own, then Steam's for a Steam game.
+    pub fn public_art(&self) -> Vec<String> {
+        let steam = self.page() == LibraryPage::Steam && !self.is_shortcut();
+        let asset = |name| steam.then(|| crate::artwork::steam_cdn(self.appid, name));
+        [
+            self.cover_url.clone(),
+            asset("library_600x900"),
+            self.header_url.clone(),
+            asset("header"),
+            self.ubisoft_artwork_url.clone(),
+        ]
+        .into_iter()
+        .flatten()
+        .filter(|url| url.starts_with("https://"))
+        .collect()
+    }
     /// The game's name in the saved list of hidden games: its page and id.
     pub fn hide_key(&self) -> String {
         format!("{}:{}", self.page().storage_id(), self.appid)
