@@ -31,6 +31,119 @@ static void write_text(const char* path, const char* text) {
     }
 }
 
+/* A small signed app named as the x86_64 runtime's, of version, with a DLL sealed in it. */
+static void make_wine_app(const char* folder, const char* version, const char* contents) {
+    char command[PATH_MAX * 4];
+    snprintf(command, sizeof(command),
+             "set -e; a='%s/MetalSharp-Wine-x86_64.app'; rm -rf \"$a\"; mkdir -p \"$a/Contents/MacOS\" "
+             "\"$a/Contents/share\"; cp /usr/bin/true \"$a/Contents/MacOS/wine\"; printf '%s' > "
+             "\"$a/Contents/share/steam_api64.dll\"; printf '<plist version=\"1.0\"><dict><key>CFBundleExecutable</key>"
+             "<string>wine</string><key>CFBundleIdentifier</key><string>test.wine</string>"
+             "<key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key>"
+             "<string>%s</string></dict></plist>' > \"$a/Contents/Info.plist\"; "
+             "/usr/bin/codesign --force --sign - \"$a\" 2>/dev/null",
+             folder, contents, version);
+    EXPECT(system(command) == 0);
+}
+
+static bool wine_app_whole(const char* app) {
+    char command[PATH_MAX * 2];
+    snprintf(command, sizeof(command), "/usr/bin/codesign --verify --deep --strict '%s' 2>/dev/null", app);
+    return system(command) == 0;
+}
+
+static unsigned install_progress_calls;
+
+static void count_install_progress(void* context, const char* message) {
+    EXPECT(context == &install_progress_calls && message && strstr(message, "downloading"));
+    install_progress_calls++;
+}
+
+/* Setup installs MetalSharp Wine although the copy MetalSharp.app carries is damaged (#887: "a sealed resource is
+ * missing or invalid"): the release's is downloaded in its place, and when it can't be, the error names the file. */
+static void test_damaged_app_source(const char* scratch) {
+    char home[PATH_MAX], carried[PATH_MAX], release[PATH_MAX], installed[PATH_MAX], path[PATH_MAX], url[PATH_MAX * 2],
+        command[PATH_MAX * 4], error[512] = "";
+    snprintf(home, sizeof(home), "%s/damaged/home", scratch);
+    snprintf(carried, sizeof(carried), "%s/damaged/Resources", scratch);
+    snprintf(release, sizeof(release), "%s/damaged/release", scratch);
+    snprintf(installed, sizeof(installed), "%s/runtime/MetalSharp-Wine-x86_64.app", home);
+    snprintf(command, sizeof(command), "mkdir -p '%s' '%s' '%s'", home, carried, release);
+    EXPECT(system(command) == 0);
+    make_wine_app(carried, ms_wine_release_version(), "dll");
+    make_wine_app(release, ms_wine_release_version(), "dll");
+    snprintf(command, sizeof(command),
+             "cd '%s' && /usr/bin/ditto -c -k --keepParent MetalSharp-Wine-x86_64.app wine.zip", release);
+    EXPECT(system(command) == 0);
+    setenv("METALSHARP_HOME", home, 1);
+    setenv("METALSHARP_APP_RESOURCES", carried, 1);
+    unsetenv("METALSHARP_WINE_X86_64_APP_SOURCE");
+    snprintf(url, sizeof(url), "file://%s/no-such.zip", release);
+    setenv("METALSHARP_RUNTIME_URL_REGULAR", url, 1);
+    ms_wine_set_install_progress(count_install_progress, &install_progress_calls);
+
+    /* A whole one is installed as it is, read-only, with nothing downloaded. */
+    EXPECT(ms_wine_x86_64_install_app(home, error, sizeof(error)));
+    EXPECT(wine_app_whole(installed) && install_progress_calls == 0);
+    snprintf(path, sizeof(path), "%s/Contents/share/steam_api64.dll", installed);
+    EXPECT(access(path, R_OK) == 0 && access(path, W_OK) != 0);
+    snprintf(command, sizeof(command), "chmod -R u+w '%s' && rm -rf '%s'", installed, installed);
+    EXPECT(system(command) == 0);
+
+    /* Its DLL removed, and nothing to download: refused, naming the file, and nothing half installed is left. */
+    snprintf(path, sizeof(path), "%s/MetalSharp-Wine-x86_64.app/Contents/share/steam_api64.dll", carried);
+    EXPECT(unlink(path) == 0);
+    EXPECT(!ms_wine_x86_64_install_app(home, error, sizeof(error)));
+    EXPECT(strstr(error, "file missing: Contents/share/steam_api64.dll") && strstr(error, "reinstall MetalSharp"));
+    EXPECT(strstr(error, "could not download the Wine runtime"));
+    EXPECT(install_progress_calls == 1);
+    EXPECT(access(installed, F_OK) != 0);
+    snprintf(path, sizeof(path), "%s.new", installed);
+    EXPECT(access(path, F_OK) != 0);
+
+    /* The log has the file too. */
+    snprintf(command, sizeof(command), "grep -q '^file missing: .*steam_api64.dll' '%s/logs/setup-metalsharp-wine.log'",
+             home);
+    EXPECT(system(command) == 0);
+
+    /* One the user names is not replaced by a download. */
+    snprintf(path, sizeof(path), "%s/MetalSharp-Wine-x86_64.app", carried);
+    setenv("METALSHARP_WINE_X86_64_APP_SOURCE", path, 1);
+    snprintf(url, sizeof(url), "file://%s/wine.zip", release);
+    setenv("METALSHARP_RUNTIME_URL_REGULAR", url, 1);
+    EXPECT(!ms_wine_x86_64_install_app(home, error, sizeof(error)));
+    EXPECT(strstr(error, "damaged") && strstr(error, "steam_api64.dll") && install_progress_calls == 1);
+    unsetenv("METALSHARP_WINE_X86_64_APP_SOURCE");
+
+    /* The release's is downloaded and installed, and the download is not kept. */
+    error[0] = '\0';
+    EXPECT(ms_wine_x86_64_install_app(home, error, sizeof(error)));
+    EXPECT(error[0] == '\0' && install_progress_calls == 2 && wine_app_whole(installed));
+    snprintf(path, sizeof(path), "%s/downloads/MetalSharp-Wine-x86_64.app", home);
+    EXPECT(access(path, F_OK) != 0);
+
+    /* A damaged one of another build doesn't replace an installed one of this release, nor is it downloaded each time
+     * MetalSharp starts. */
+    make_wine_app(carried, ms_wine_release_version(), "other");
+    snprintf(path, sizeof(path), "%s/MetalSharp-Wine-x86_64.app/Contents/Info.plist", carried);
+    snprintf(command, sizeof(command),
+             "/usr/bin/plutil -insert Other -string x '%s' && /usr/bin/codesign --force --sign - "
+             "'%s/MetalSharp-Wine-x86_64.app' 2>/dev/null",
+             path, carried);
+    EXPECT(system(command) == 0);
+    snprintf(path, sizeof(path), "%s/MetalSharp-Wine-x86_64.app/Contents/share/steam_api64.dll", carried);
+    EXPECT(unlink(path) == 0);
+    EXPECT(ms_wine_x86_64_install_app(home, error, sizeof(error)));
+    EXPECT(install_progress_calls == 2 && wine_app_whole(installed));
+
+    ms_wine_set_install_progress(NULL, NULL);
+    snprintf(command, sizeof(command), "chmod -R u+w '%s'", home);
+    EXPECT(system(command) == 0);
+    unsetenv("METALSHARP_RUNTIME_URL_REGULAR");
+    unsetenv("METALSHARP_APP_RESOURCES");
+    unsetenv("METALSHARP_HOME");
+}
+
 int main(int argc, char** argv) {
     char path[PATH_MAX], other[PATH_MAX], command[PATH_MAX * 3], output[256] = "";
     const char* home = argc > 1 ? argv[1] : NULL;
@@ -615,6 +728,8 @@ int main(int argc, char** argv) {
         }
         unsetenv("METALSHARP_HOME");
     }
+
+    test_damaged_app_source(home);
 
     if (!app) {
         printf("wine runtime tests passed (no MetalSharp Wine app; facade not run)\n");

@@ -160,6 +160,9 @@ bool ms_wine_runtime_outdated(const char* home, const char* variant);
 bool ms_wine_fetch_outdated_runtime(const char* home, const char* variant, char* error, size_t error_size);
 bool ms_wine_x86_64_app_contents(const char* home, char* out, size_t out_size);
 bool ms_wine_x86_64_install_app(const char* home, char* error, size_t error_size);
+/* Both installs (this one and ms_wine_fex_install_app) download this release's app when the one they were to install
+ * from is damaged (its signature does not verify). progress is told before that download, which takes minutes. */
+void ms_wine_set_install_progress(void (*progress)(void* context, const char* message), void* context);
 
 /* Two runtimes in one home: the build's own and the other build's, which the user switches between (FEX | x86_64).
  * ms_wine_is_fex() and ms_wine_variant() are the active runtime's; ms_wine_app_variant() is the build's, which
