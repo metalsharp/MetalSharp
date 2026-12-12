@@ -383,8 +383,8 @@ char* ms_metalvr_prepare(const char* home) {
 
 /* ---- the headset (the game settings' Headset tab) ---- */
 
-#define METALVR_RELEASE     "0.2.5"
-#define METALVR_RELEASE_SHA "0c832c8bd97b2cd4bdd4437d27b88f7b59ca88a2c27e5d53e4bddfff138cc13c"
+#define METALVR_RELEASE     "0.3.0"
+#define METALVR_RELEASE_SHA "47416d1c4c0a81f979d59fe6171686babbb8fa0d74601abd6a1d0ad0a0ac57d0"
 
 static char* headset_reply(const char* home, const char* error) {
     char server[1024], helper[1024];
