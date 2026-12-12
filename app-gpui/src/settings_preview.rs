@@ -39,6 +39,7 @@ pub enum SettingsPreviewEvent {
     ShowHiddenGames(bool),
     /// Library Layout: true for Grid, false for Steam Deck
     LibraryLayout(bool),
+    DiscordPresence(bool),
     WindowSize(WindowSize),
     DeviceName(String),
     BackendRestarted,
@@ -72,6 +73,8 @@ pub struct AppState {
     pub liquid_glass_available: bool,
     /// Liquid Glass's transparency, 0–100 % in steps of 10: 0 is the default, tinted look.
     pub glass_transparency: u8,
+    /// The game being played shows on the user's Discord profile
+    pub discord_presence: bool,
     pub library_grid: bool,
     pub window_size: WindowSize,
 }
@@ -136,6 +139,7 @@ enum SettingsSection {
     Library,
     SteamAccount,
     SteamRuntime,
+    Discord,
     Folders,
     Cache,
     Updates,
@@ -149,7 +153,9 @@ impl SettingsSection {
     fn category(self) -> SettingsCategory {
         match self {
             Self::Device | Self::Library => SettingsCategory::General,
-            Self::SteamAccount | Self::SteamRuntime => SettingsCategory::Integrations,
+            Self::SteamAccount | Self::SteamRuntime | Self::Discord => {
+                SettingsCategory::Integrations
+            }
             Self::Folders | Self::Cache => SettingsCategory::Storage,
             Self::Updates => SettingsCategory::Updates,
             Self::Services | Self::Developer | Self::DataAccess | Self::Danger => {
@@ -2287,6 +2293,19 @@ impl Render for SettingsPreview {
                 cx.notify();
             }),
         );
+        let discord_row = self.row(
+            t!("Show the game I'm playing"),
+            t!(
+                "The game's name, artwork and how long you have played, on your Discord profile. It needs the Discord \
+                 app running on this Mac."
+            ),
+            self.toggle("discord-presence", app.discord_presence, cx, |s, cx| {
+                let next = !s.app.discord_presence;
+                s.app.discord_presence = next;
+                cx.emit(SettingsPreviewEvent::DiscordPresence(next));
+                cx.notify();
+            }),
+        );
         let glass_row = self.row(
             "Liquid Glass",
             if app.liquid_glass_available {
@@ -2749,7 +2768,7 @@ impl Render for SettingsPreview {
         if let Some(r) = progress {
             updates = updates.child(r)
         }
-        let sections = vec![
+        let mut sections = vec![
             (
                 SettingsSection::Device,
                 self.card(
@@ -2846,6 +2865,12 @@ impl Render for SettingsPreview {
                 ),
             ),
         ];
+        if crate::discord::available() {
+            sections.push((
+                SettingsSection::Discord,
+                self.card("Discord", div().child(discord_row.border_b_0()), false),
+            ));
+        }
         let active = self.category;
         let content = div()
             .w_full()

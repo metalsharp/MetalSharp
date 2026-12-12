@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- **The game you are playing, on Discord** — **Settings > Integrations > Discord > Show the game I'm playing** puts the game's name, artwork and play time on your Discord profile, for games from every store page. It is off until you turn it on, and needs only the normal Discord app running on this Mac. A game you hid is not shown.
+
 ### Changed
 
 - **MetalVR 0.2.5 → 0.3.0** — a headset's Setup downloads and installs [MetalVR 0.3.0](https://github.com/metalsharp/MetalVR/releases/tag/v0.3.0), checked against its SHA-256. SteamVR games on a Quest stutter less and no longer flash an old view, clicking a VR game's window no longer slows the headset, and the HTC Vive Pro and its wands are recognised (its position tracking does not work yet). It also plays VR games that draw with OpenGL, which needs WineMetalGL 4.8.0: MetalSharp Wine 14.0 has 4.6.0, so that part waits for the next MetalSharp Wine. With an older MetalVR installed, **Reinstall** in the **Headset** tab updates it.

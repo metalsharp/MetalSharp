@@ -8,6 +8,7 @@ mod backend_host;
 mod compat;
 mod data_location;
 mod diagnostics;
+mod discord;
 mod host_actions;
 mod hotkeys;
 mod intro_video;

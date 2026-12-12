@@ -399,7 +399,7 @@ Open **Settings** from the header, or press <kbd>⌘</kbd><kbd>,</kbd>.
 | Page | What is there |
 | --- | --- |
 | General | Device name, language, **Library Layout**, window size, **Low Performance Mode**, **Show hidden games**, **Liquid Glass** and **Glass Transparency**, **High Resolution (Retina)** |
-| Integrations | **Steam Web API Key**, Wine Steam and Mac Steam start and stop |
+| Integrations | **Steam Web API Key**, Wine Steam and Mac Steam start and stop, **Discord** |
 | Storage | **Open Logs**, **Open Data**, **Data Location**, and the shader caches |
 | Updates | The installed version, **Check Now**, and **Download & Install** |
 | Advanced | **Restart Backend**, **Developer Tools**, **Data Access Check**, and the **Danger Zone** |
@@ -409,6 +409,7 @@ Things worth knowing:
 - **Steam Web API Key** loads your full Steam library. Without a key, only installed games are shown.
 - **Data Location** moves MetalSharp's data to an external drive, or back to this Mac. The drive then needs to be connected to use MetalSharp.
 - **Cache** has one row per graphics engine, each with its own **Clear**. Mullion's **Clear** asks before it also clears the Metal cache that every Mullion game shares.
+- **Discord > Show the game I'm playing** puts the game's name, artwork and play time on your Discord profile while the Discord app is running. It is off until you turn it on. With several games running, it shows the one started last. It leaves out games you hid. Discord's own activity settings still decide who sees it.
 - **Liquid Glass** needs macOS 26 or newer. **Low Performance Mode** turns it off.
 - **Danger Zone** has **Force Kill Processes**, the runtime uninstall buttons, **Delete Wine Steam** and **Uninstall MetalSharp**.
 - **Delete Wine Steam** removes the Windows Steam client. Installed games and saves stay.

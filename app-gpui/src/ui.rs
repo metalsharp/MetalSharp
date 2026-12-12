@@ -765,6 +765,8 @@ pub struct MetalSharpApp {
     liquid_glass: bool,
     /// Liquid Glass's transparency, 0–100 % (Settings > Library & Display): 0 is the tinted look.
     glass_transparency: u8,
+    /// The game being played shows on the user's Discord profile (Settings > Integrations); off unless turned on
+    discord_presence: bool,
     /// The window background last set (blurred for Liquid Glass)
     window_glass: Option<bool>,
     /// The library's layout, and the tab it opens on: Grid (Collection) or Steam Deck (Play).
@@ -845,6 +847,7 @@ impl MetalSharpApp {
             dock_slots: DOCK_VISIBLE_CARDS,
             liquid_glass: true,
             glass_transparency: 0,
+            discord_presence: false,
             window_glass: None,
             library_grid: false,
             window_size: crate::window_layout::WindowSize::default(),
@@ -4888,6 +4891,11 @@ impl MetalSharpApp {
                         this.save_ui_state(cx);
                         cx.notify();
                     }
+                    E::DiscordPresence(value) => {
+                        this.discord_presence = *value;
+                        this.save_ui_state(cx);
+                        this.update_discord();
+                    }
                     E::LibraryLayout(grid) => {
                         this.library_grid = *grid;
                         // The library behind Settings switches now too.
@@ -4950,6 +4958,7 @@ impl MetalSharpApp {
             liquid_glass: self.liquid_glass,
             liquid_glass_available: game_settings_impl::macos_major() >= 26,
             glass_transparency: self.glass_transparency,
+            discord_presence: self.discord_presence,
             library_grid: self.library_grid,
             window_size: self.window_size,
         }
@@ -7324,6 +7333,45 @@ mod tests {
         assert!(!app.is_hidden(&app.games[1]));
         app.show_hidden_games = true;
         assert!(!app.is_hidden(&game));
+    }
+
+    // Discord shows the game started last, with its art; a hidden game never, even while Settings lists hidden games
+    #[test]
+    fn discord_shows_the_latest_game_that_is_not_hidden() {
+        let mut app = MetalSharpApp::new();
+        assert!(!app.discord_presence, "off until the user turns it on");
+        let game = |appid: u64, name: &str, source: Option<&str>| crate::library_model::LibGame {
+            appid,
+            name: name.into(),
+            source: source.map(str::to_owned),
+            ..Default::default()
+        };
+        app.live.library = vec![game(620, "Portal 2", None), game(1145360, "Hades", None)];
+        app.live.deck_games = vec![game(7, "Cuphead", Some("gog"))];
+        assert_eq!(app.discord_activity(), None);
+
+        // pids of no process: both started when first seen, so their times are set here
+        app.live.running = [(620, 0), (1145360, 0), (99, 0)].into();
+        app.live.discord_started = [(620, 100), (1145360, 200), (5, 900)].into();
+        let shown = app.discord_activity().unwrap();
+        assert_eq!((shown.name.as_str(), shown.started), ("Hades", 200));
+        assert!(shown.images[0].contains("/1145360/"));
+        // one that is gone is forgotten, so it counts anew when it is played again
+        assert!(!app.live.discord_started.contains_key(&5));
+
+        let hades = app.live.library[1].clone();
+        app.live.hidden_games.insert(hades.hide_key());
+        app.show_hidden_games = true;
+        assert_eq!(app.discord_activity().unwrap().name, "Portal 2");
+
+        app.live.deck_running = [7].into();
+        let shown = app.discord_activity().unwrap();
+        assert_eq!(shown.name, "Cuphead");
+        assert!(shown.images.is_empty(), "no Steam address for a GOG game");
+
+        app.live.running.clear();
+        app.live.deck_running.clear();
+        assert_eq!(app.discord_activity(), None);
     }
 
     // Game Settings > Advanced draws Report a problem and the Mullion switches, in a test window (TestPlatform: no
