@@ -1632,6 +1632,7 @@ static void remove_stale_route_dlls(const char* home, const char* pipeline, cons
                                      "runtime/wine/lib/wine/i386-windows",
                                      "runtime/d3dmetal-gptk4-beta2/wine/x86_64-windows",
                                      "runtime/d3dmetal-gptk4-beta3/wine/x86_64-windows",
+                                     "runtime/d3dmetal-gptk4-beta4/wine/x86_64-windows",
                                      "runtime/d3dmetal-gptk3/wine/x86_64-windows",
                                      "vkd3d/vkd3d-proton/x86_64-windows",
                                      "vkd3d/dxvk/x86_64-windows",
@@ -1786,7 +1787,7 @@ static bool stage_route_dlls(const char* home, unsigned id, const char* pipeline
     }
     for (size_t i = 0; i < file_count; i++) {
         bool staged = stage_route_asset(home, source, files[i], exe_dir);
-        /* d3d12core.dll: GPTK 4.0 beta 3's D3DMetal has it, beta 2's does not */
+        /* d3d12core.dll: GPTK 4.0's D3DMetal has it from beta 3 on, beta 2's does not */
         bool optional = !strncmp(files[i], "nvapi", 5) || !strncmp(files[i], "nvngx", 5) ||
                         !strcmp(files[i], "d3d12core.dll");
         if (!staged && !optional)
