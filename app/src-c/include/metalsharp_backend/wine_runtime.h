@@ -27,7 +27,8 @@ bool ms_wine_fex_write_facade(const char* home, char* error, size_t error_size);
 bool ms_wine_fex_facade_ready(const char* home);
 
 /* Whether MetalSharp Wine has the D3DMetal lane: the FEX runtime is active, its MetalSharp-Wine.app carries Apple's arm64
- * D3DMetal (Game Porting Toolkit 4.0 beta 4), on macOS 27 or later and not on LinuxHost. */
+ * D3DMetal (Game Porting Toolkit 4.0 beta 4), on macOS 27 or later. On LinuxHost, its Linux
+ * engine has to have the lane too. */
 bool ms_wine_fex_d3dmetal_available(const char* home);
 /* A game's default pipeline (a rule's, or the API its files show) for the active runtime: D3DMetal is the user's
  * choice on MetalSharp Wine, not a default, so there it is VKD3D-Proton. */

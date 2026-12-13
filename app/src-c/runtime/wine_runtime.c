@@ -103,11 +103,22 @@ static bool x86_64_app_runtime(void) {
 
 /* D3DMetal's folder in MetalSharp-Wine.app: Apple's, from Game Porting Toolkit 4.0 beta 4, the first with arm64 code */
 #define FEX_D3DMETAL_DIR "runtime/MetalSharp-Wine.app/Contents/share/metalsharp/runtime/d3dmetal-gptk4-beta4"
+/* What the Linux engine draws a game's Direct3D on D3DMetal with */
+#define LINUXHOST_D3DMETAL                                                                                             \
+    "runtime/MetalSharp-Wine.app/Contents/lib/linuxhost/graphics/lib/libd3dmetal-native.dylib"
+
+/* LinuxHost is off, or its engine has the D3DMetal lane too */
+static bool linuxhost_has_d3dmetal(const char* home) {
+    char path[PATH_MAX];
+    return !ms_wine_linuxhost_on(home) ||
+           (snprintf(path, sizeof(path), "%s/%s", home, LINUXHOST_D3DMETAL) < (int)sizeof(path) &&
+            access(path, R_OK) == 0);
+}
 
 bool ms_wine_fex_d3dmetal_available(const char* home) {
     char path[PATH_MAX];
-    /* as on the x86_64 runtime, its D3DMetal is macOS 27's; LinuxHost's engine runs no Mac libraries */
-    return home && ms_wine_is_fex() && !ms_host_before_macos27() && !ms_wine_linuxhost_on(home) &&
+    /* as on the x86_64 runtime, its D3DMetal is macOS 27's */
+    return home && ms_wine_is_fex() && !ms_host_before_macos27() && linuxhost_has_d3dmetal(home) &&
            snprintf(path, sizeof(path), "%s/%s/external/D3DMetal.framework/Versions/A/D3DMetal", home,
                     FEX_D3DMETAL_DIR) < (int)sizeof(path) &&
            access(path, R_OK) == 0 &&

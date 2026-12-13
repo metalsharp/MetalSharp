@@ -224,6 +224,26 @@ static void test_store_lanes(const char* home) {
             setenv("METALSHARP_HOME", home, 1);
             setenv("METALSHARP_HOST_MACOS", "27", 1);
             assert(!strcmp(lane_ids("d3dmetal", ids, sizeof(ids)), "dxmt vkd3d* dxvk wine_bare d3dmetal"));
+            /* and what a page saves reaches the game, whichever launcher starts it: every page writes its launch.env
+             * with this */
+            {
+                static const char* const saved[] = {"d3dmetal", "m13", "dxmt"};
+                static const char* const lane[] = {"d3dmetal", "d3dmetal", "dxmt"};
+                char game[PATH_MAX], exe[PATH_MAX + 16], env[PATH_MAX + 32], text[8192], line[64];
+                fixture(home, "games/Lane Test/game.exe", "x");
+                snprintf(game, sizeof(game), "%s/games/Lane Test", home);
+                snprintf(exe, sizeof(exe), "%s/game.exe", game);
+                snprintf(env, sizeof(env), "%s/.metalsharp/launch.env", game);
+                for (size_t i = 0; i < sizeof(saved) / sizeof(saved[0]); i++) {
+                    assert(ms_steam_write_game_launch_env(home, 0x80001234u, saved[i], game, exe));
+                    FILE* file = fopen(env, "r");
+                    assert(file);
+                    text[fread(text, 1, sizeof(text) - 1, file)] = 0;
+                    fclose(file);
+                    snprintf(line, sizeof(line), "\nGRAPHICS_BACKEND=%s\n", lane[i]);
+                    assert(strstr(text, line));
+                }
+            }
             unsetenv("METALSHARP_HOST_MACOS");
             unsetenv("METALSHARP_HOME");
             snprintf(dll, sizeof(dll), "%s/%s", home, path);

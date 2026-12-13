@@ -168,6 +168,21 @@ static void test_d3dmetal_lane(const char* scratch) {
     EXPECT(!strcmp(ms_wine_fex_graphics_backend("d3dmetal"), "d3dmetal"));
     EXPECT(!strcmp(ms_wine_default_pipeline("d3dmetal"), "vkd3d") && !strcmp(ms_wine_default_pipeline("dxmt"), "dxmt"));
     EXPECT(!strcmp(ms_wine_route_pipeline("dxvk"), "vkd3d"));
+    /* on LinuxHost, once the engine has what draws on D3DMetal */
+    snprintf(command, sizeof(command),
+             "app='%s/runtime/MetalSharp-Wine.app/Contents' && mkdir -p \"$app/MacOS\" \"$app/lib/linuxhost/bin\" "
+             "\"$app/lib/linuxhost/graphics/lib\" '%s/config' && echo x > \"$app/MacOS/wine-linuxhost\" && "
+             "echo x > \"$app/lib/linuxhost/bin/linuxhost\" && chmod +x \"$app/MacOS/wine-linuxhost\" "
+             "\"$app/lib/linuxhost/bin/linuxhost\" && echo x > '%s/config/linuxhost'",
+             home, home, home);
+    EXPECT(system(command) == 0);
+    EXPECT(ms_wine_linuxhost_on(home) && !ms_wine_fex_d3dmetal_available(home) &&
+           !strcmp(ms_wine_route_pipeline("d3dmetal"), "vkd3d"));
+    snprintf(command, sizeof(command),
+             "echo x > '%s/runtime/MetalSharp-Wine.app/Contents/lib/linuxhost/graphics/lib/libd3dmetal-native.dylib'",
+             home);
+    EXPECT(system(command) == 0);
+    EXPECT(ms_wine_fex_d3dmetal_available(home) && !strcmp(ms_wine_route_pipeline("d3dmetal"), "d3dmetal"));
     /* macOS 27's, as on the x86_64 runtime */
     setenv("METALSHARP_HOST_MACOS", "26", 1);
     EXPECT(!ms_wine_fex_d3dmetal_available(home) && !strcmp(ms_wine_route_pipeline("d3dmetal"), "vkd3d"));
