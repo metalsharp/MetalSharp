@@ -1,5 +1,5 @@
 # User Guide
-**Updated:** 2026-12-06
+**Updated:** 2026-12-12
 
 MetalSharp runs Windows games and programs on an Apple Silicon Mac. This guide covers installing it, playing games from each store, and the settings you are most likely to need.
 
@@ -25,7 +25,7 @@ MetalSharp runs Windows games and programs on an Apple Silicon Mac. This guide c
 
 ## Builds and runtimes
 
-MetalSharp comes as two downloads. Both run on MetalSharp Wine 14.0.
+MetalSharp comes as two downloads. Both run on MetalSharp Wine 15.0.
 
 | Build | File | Runs x86 games with | Needs |
 | --- | --- | --- | --- |

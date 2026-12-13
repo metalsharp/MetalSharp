@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v1.12.0 — 2026-12-12
+
+MetalSharp 1.12.0 runs on [MetalSharp Wine 15.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v15.0) on both runtimes. 5K, Retina and notched displays work properly, changing a game's resolution no longer changes the Mac's, frames are paced evenly at every refresh rate, and mouse and controller input is reworked. Your Discord profile can show the game you are playing, and setup recovers from a damaged MetalSharp Wine.
 
 ### Added
 
@@ -8,7 +10,18 @@
 
 ### Changed
 
-- **MetalVR 0.2.5 → 0.3.0** — a headset's Setup downloads and installs [MetalVR 0.3.0](https://github.com/metalsharp/MetalVR/releases/tag/v0.3.0), checked against its SHA-256. SteamVR games on a Quest stutter less and no longer flash an old view, clicking a VR game's window no longer slows the headset, and the HTC Vive Pro and its wands are recognised (its position tracking does not work yet). It also plays VR games that draw with OpenGL, which needs WineMetalGL 4.8.0: MetalSharp Wine 14.0 has 4.6.0, so that part waits for the next MetalSharp Wine. With an older MetalVR installed, **Reinstall** in the **Headset** tab updates it.
+- **MetalSharp Wine 14.0 → 15.0** — both builds carry and download [MetalSharp Wine 15.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v15.0) (`MS_WINE_RELEASE_VERSION`, and Release CI's `METALSHARP_WINE_TAG`). Its release notes have the full list. On both runtimes:
+  - **Displays:** a game's resolution change is scaled instead of switching the whole Mac, every refresh rate is offered, the area beside a MacBook's camera is left out, and the Retina setting only applies to Retina displays.
+  - **Frame pacing:** VSync and sync intervals follow the display the game is on, at its exact refresh rate, on every lane except D3DMetal, which is Apple's and paces itself.
+  - **Mouse:** motion is no longer lost when a game locks, releases or recentres the cursor, the wheel moves one step per notch, and scrolling stops when your fingers leave the trackpad.
+  - **Controllers:** many more work without setup, vibration lasts until the game stops it, triggers and sticks report their full resolution, and the Home button no longer opens Launchpad.
+  - **Prefixes:** creating one no longer freezes when several programs start at once.
+  - **Discord:** a game that supports Discord shows its own details through the Discord app on this Mac. Games with the EAC switch on do not have this yet.
+  - **Graphics engines:** Mullion `c886b625`, with fixes for Phantom Blade Zero's upscaling that have not been tried in the game; MetalVulkan 12.0 with later frame pacing work; WineMetalGL 4.8.0; and KosmicKrisp and Zink from newer Mesa. DXVK compiles pipelines in the background, and games on it rebuild their shader cache once, so expect some stutter the first time. `DXVK_ASYNC=0` in a game's environment waits for pipelines as before.
+  - **x86_64 runtime:** it now has Zink and KosmicKrisp, so Game Settings' **OpenGL renderer** and **Vulkan renderer** work there too.
+  - **FEX runtime:** 89 FEX changes for speed and correctness, among them AVX for 32-bit programs.
+- **MetalVR 0.2.5 → 0.3.0** — a headset's Setup downloads and installs [MetalVR 0.3.0](https://github.com/metalsharp/MetalVR/releases/tag/v0.3.0), checked against its SHA-256. SteamVR games on a Quest stutter less and no longer flash an old view, clicking a VR game's window no longer slows the headset, and the HTC Vive Pro and its wands are recognised (its position tracking does not work yet). With MetalSharp Wine 15.0 it also plays VR games that draw with OpenGL, on WineMetalGL. With an older MetalVR installed, **Reinstall** in the **Headset** tab updates it.
+- **Less work in the background** (#879, #880, #881, #882, #883, #884, by @Darkroom4364) — an idle backend no longer wakes about 100 times a second, the library reads its built-in rules once instead of once per installed game, the running-game and Steam checks share one process listing, and the window is drawn again only when something changed. Disk scans no longer run on the app's drawing thread.
 
 ### Fixed
 
