@@ -18,16 +18,17 @@
 #include <time.h>
 #include <unistd.h>
 
-/* GPTK 4.0 beta 3's D3DMetal (MetalSharp-Wine-x86_64.app) on macOS 27 and later, GPTK 3.0's (the same app) below
- * macOS 27; beta 2's from the bundles before them */
+/* GPTK 4.0 beta 4's D3DMetal (MetalSharp-Wine-x86_64.app) on macOS 27 and later, GPTK 3.0's (the same app) below
+ * macOS 27; beta 3's from that app before 15.0, beta 2's from the bundles before it */
 #define D3DMETAL_RUNTIME_GPTK3 "runtime/d3dmetal-gptk3"
+#define D3DMETAL_RUNTIME_BETA4 "runtime/d3dmetal-gptk4-beta4"
 #define D3DMETAL_RUNTIME_BETA3 "runtime/d3dmetal-gptk4-beta3"
 #define D3DMETAL_RUNTIME_BETA2 "runtime/d3dmetal-gptk4-beta2"
 #define D3DMETAL_RUNTIME       ms_d3dmetal_runtime(home)
 
 static const char* gptk_route_dlls[] = {"d3d10.dll", "d3d11.dll",   "d3d12.dll",
                                         "dxgi.dll",  "nvapi64.dll", "nvngx-on-metalfx.dll"};
-/* Staged with them where the runtime has it: GPTK 4.0 beta 3's D3D12 core */
+/* Staged with them where the runtime has it: GPTK 4.0's D3D12 core, from beta 3 on */
 static const char* gptk_optional_route_dlls[] = {"d3d12core.dll"};
 
 static bool d3dmetal_runtime_installed(const char* home, const char* runtime) {
@@ -39,9 +40,11 @@ static bool d3dmetal_runtime_installed(const char* home, const char* runtime) {
 }
 
 const char* ms_d3dmetal_runtime(const char* home) {
-    /* GPTK 4.0 beta 3's D3DMetal is macOS 27's; below it, GPTK 3.0's where the app carries it */
+    /* GPTK 4.0's D3DMetal is macOS 27's; below it, GPTK 3.0's where the app carries it */
     if (ms_host_before_macos27() && d3dmetal_runtime_installed(home, D3DMETAL_RUNTIME_GPTK3))
         return D3DMETAL_RUNTIME_GPTK3;
+    if (d3dmetal_runtime_installed(home, D3DMETAL_RUNTIME_BETA4))
+        return D3DMETAL_RUNTIME_BETA4;
     if (d3dmetal_runtime_installed(home, D3DMETAL_RUNTIME_BETA3))
         return D3DMETAL_RUNTIME_BETA3;
     return D3DMETAL_RUNTIME_BETA2;

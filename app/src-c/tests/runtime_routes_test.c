@@ -2,6 +2,7 @@
 // clang-format off
 #include "../runtime/steam_actions.c"
 #include "../runtime/ubisoft.c"
+#include "metalsharp_backend/d3dmetal.h"
 #include "metalsharp_backend/metalfx.h"
 #include "metalsharp_backend/frame_rate.h"
 #include "metalsharp_backend/rosetta.h"
@@ -666,6 +667,28 @@ static void vdf_end(vdf_buffer* vdf) {
 
 /* Non-Steam games come from Wine Steam's binary shortcuts.vdf and start
  * through Steam by their 64-bit game id. */
+/* The x86_64 runtime's D3DMetal: the newest GPTK 4.0 the runtime has, and GPTK 3.0's below macOS 27 */
+static void test_d3dmetal_runtime_choice(const char* home) {
+    char root[PATH_MAX];
+    const char* saved = getenv("METALSHARP_HOST_MACOS");
+    char* host = saved ? strdup(saved) : NULL;
+    snprintf(root, sizeof(root), "%s/gptk-choice", home);
+    setenv("METALSHARP_HOST_MACOS", "27", 1);
+    assert(!strcmp(ms_d3dmetal_runtime(root), "runtime/d3dmetal-gptk4-beta2"));
+    fixture(root, "runtime/d3dmetal-gptk4-beta3/external/D3DMetal.framework/D3DMetal", "beta3");
+    assert(!strcmp(ms_d3dmetal_runtime(root), "runtime/d3dmetal-gptk4-beta3"));
+    fixture(root, "runtime/d3dmetal-gptk4-beta4/external/D3DMetal.framework/D3DMetal", "beta4");
+    fixture(root, "runtime/d3dmetal-gptk3/external/D3DMetal.framework/D3DMetal", "gptk3");
+    assert(!strcmp(ms_d3dmetal_runtime(root), "runtime/d3dmetal-gptk4-beta4"));
+    setenv("METALSHARP_HOST_MACOS", "26", 1);
+    assert(!strcmp(ms_d3dmetal_runtime(root), "runtime/d3dmetal-gptk3"));
+    if (host)
+        setenv("METALSHARP_HOST_MACOS", host, 1);
+    else
+        unsetenv("METALSHARP_HOST_MACOS");
+    free(host);
+}
+
 static void test_steam_shortcuts(void) {
     static const char steamapps[] = "/prefix/drive_c/Program Files (x86)/Steam/steamapps";
     vdf_buffer vdf = {{0}, 0};
@@ -1473,6 +1496,7 @@ int main(int argc, char** argv) {
     test_wine_sdl_link(home);
     test_steamwebhelper_update(home);
     test_steam_shortcuts();
+    test_d3dmetal_runtime_choice(home);
     test_cs2_d3dmetal_cursor(home);
     test_aoe2_no_mode_emulation(home);
     test_wine_steam_logon_log(home);
