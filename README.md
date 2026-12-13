@@ -13,6 +13,8 @@
 
 </div>
 
+> **[Redesign MetalSharp and win $100](https://github.com/metalsharp/MetalSharp/discussions/896):** entries close December 19, 2026 at 5:00 PM MST.
+
 ---
 
 <div align="center">
