@@ -31,8 +31,7 @@ pub(super) const FEX_WELCOME_PAGES: [(&str, &[&str]); 3] = [
         &[
             tn!(
                 "VKD3D / DXVK: one lane for Direct3D 12 down to 3 on Vulkan, through MetalSharp's MoltenVK to Metal: \
-             VKD3D-Proton runs Direct3D 12, and DXVK Direct3D 11 to 3, for 64-bit and 32-bit games. Games that \
-             used D3DMetal or GPTK on the x86_64 build, DXVK or the D3D9 route move to this lane."
+             VKD3D-Proton runs Direct3D 12, and DXVK Direct3D 11 to 3, for 64-bit and 32-bit games."
             ),
             tn!(
                 "Mullion (DXMT): Direct3D 12, 11 and 10 straight to Metal for 64-bit games, and Direct3D 11 and \

@@ -285,7 +285,9 @@ impl SharpPreview {
     /// `launchApp` D3DMetal branch. Returns false when the regular launch applies.
     pub(super) fn launch_app_d3dmetal(&mut self, app: &Value, cx: &mut Context<Self>) -> bool {
         let engine = s(app, "engine");
-        if engine != "d3dmetal" {
+        // MetalSharp Wine's own D3DMetal lane launches like its others
+        if engine != "d3dmetal" || (crate::variant::is_fex() && crate::variant::fex_has_d3dmetal())
+        {
             return false;
         }
         let Some(bottle) = self.bottle_for_app(app) else {

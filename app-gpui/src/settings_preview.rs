@@ -214,9 +214,9 @@ impl Default for SettingsPreview {
     }
 }
 
-/// The FEX build's cache rows: lane id (Mullion is "dxmt"), name, and what the lane keeps.
-/// The x86_64 runtime's lanes: the FEX runtime's, plus Apple's D3DMetal.
-const X86_64_CACHE_LANES: [(&str, &str, &str); 4] = [
+/// The cache rows of both runtimes: lane id (Mullion is "dxmt"), name, and what the lane keeps. The FEX runtime's
+/// has D3DMetal's, the last, where MetalSharp Wine carries it.
+const CACHE_LANES: [(&str, &str, &str); 4] = [
     (
         "dxmt",
         "Mullion (DXMT)",
@@ -245,34 +245,12 @@ const X86_64_CACHE_LANES: [(&str, &str, &str); 4] = [
 
 /// The active runtime's cache lanes (Settings shows one row each).
 fn cache_lanes() -> &'static [(&'static str, &'static str, &'static str)] {
-    if crate::variant::is_fex() {
-        &FEX_CACHE_LANES
+    if crate::variant::is_fex() && !crate::variant::fex_has_d3dmetal() {
+        &CACHE_LANES[..CACHE_LANES.len() - 1]
     } else {
-        &X86_64_CACHE_LANES
+        &CACHE_LANES
     }
 }
-
-const FEX_CACHE_LANES: [(&str, &str, &str); 3] = [
-    (
-        "dxmt",
-        "Mullion (DXMT)",
-        tn!(
-            "Mullion's shader databases per game, and Metal's pipeline cache that every Mullion game shares (cleared only after you confirm)"
-        ),
-    ),
-    (
-        "vkd3d",
-        "VKD3D-Proton",
-        tn!(
-            "VKD3D-Proton's pipeline cache and DXVK state caches for games on the VKD3D-Proton lane"
-        ),
-    ),
-    (
-        "dxvk",
-        "DXVK",
-        tn!("DXVK's state caches for games on the DXVK lane"),
-    ),
-];
 
 #[derive(Clone, Copy, Debug)]
 struct SettingsLayout {
@@ -3062,7 +3040,7 @@ impl Render for SettingsPreview {
     }
 }
 
-fn format_bytes(bytes: u64) -> String {
+pub(crate) fn format_bytes(bytes: u64) -> String {
     if bytes < 1024 {
         t!("{0} B", bytes)
     } else if bytes < 1024 * 1024 {

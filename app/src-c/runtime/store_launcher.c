@@ -44,8 +44,10 @@ typedef struct {
     const char* id;
     const char* name;
 } store_lane;
+/* the last one where MetalSharp Wine carries D3DMetal */
 static const store_lane FEX_STORE_LANES[] = {
-    {"dxmt", "Mullion (DXMT)"}, {"vkd3d", "VKD3D-Proton"}, {"dxvk", "DXVK"}, {"wine_bare", "OpenGL"}};
+    {"dxmt", "Mullion (DXMT)"}, {"vkd3d", "VKD3D-Proton"}, {"dxvk", "DXVK"}, {"wine_bare", "OpenGL"},
+    {"d3dmetal", "D3DMetal"}};
 static const store_lane X86_64_STORE_LANES[] = {
     {"d3dmetal", "D3DMetal"}, {"vkd3d", "VKD3D / DXVK"}, {"dxmt", "Mullion (DXMT)"}, {"wine_bare", "OpenGL"}};
 static const store_lane BUNDLES_STORE_LANES[] = {
@@ -54,10 +56,12 @@ static const store_lane BUNDLES_STORE_LANES[] = {
 void ms_store_write_pipeline_options(ms_json_writer* w, const char* default_pipeline) {
     const store_lane* lanes = BUNDLES_STORE_LANES;
     size_t count = sizeof(BUNDLES_STORE_LANES) / sizeof(BUNDLES_STORE_LANES[0]);
-    const char* recommended = ms_wine_route_pipeline(default_pipeline);
+    const char* recommended = ms_wine_route_pipeline(ms_wine_default_pipeline(default_pipeline));
     if (ms_wine_is_fex()) {
         lanes = FEX_STORE_LANES;
         count = sizeof(FEX_STORE_LANES) / sizeof(FEX_STORE_LANES[0]);
+        if (strcmp(ms_wine_route_pipeline("d3dmetal"), "d3dmetal"))
+            count--;
     } else if (ms_wine_metalsharp_launch_model()) {
         lanes = X86_64_STORE_LANES;
         count = sizeof(X86_64_STORE_LANES) / sizeof(X86_64_STORE_LANES[0]);
@@ -862,7 +866,7 @@ char* ms_store_pipeline_for_game(const char* home, const ms_store_provider* prov
     if (json)
         (void)ms_json_as_string(ms_json_object_get(json, "preferred_pipeline"), &stored);
     result = strdup(ms_store_canonical_pipeline(stored) ? ms_store_canonical_pipeline(stored)
-                                                        : provider->default_pipeline);
+                                                        : ms_wine_default_pipeline(provider->default_pipeline));
     free(stored);
     free(path);
     free(data);
@@ -1000,7 +1004,7 @@ void ms_store_write_game_json(ms_json_writer* w, const char* home, const ms_stor
     ms_json_writer_key(w, "launch_method");
     ms_json_writer_string(w, provider->source);
     ms_json_writer_key(w, "preferred_pipeline");
-    ms_json_writer_string(w, pipeline ? pipeline : provider->default_pipeline);
+    ms_json_writer_string(w, pipeline ? pipeline : ms_wine_default_pipeline(provider->default_pipeline));
     ms_json_writer_key(w, "available_pipelines");
     ms_store_write_pipeline_options(w, provider->default_pipeline);
     ms_json_writer_object_end(w);

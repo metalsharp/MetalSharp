@@ -2,7 +2,7 @@ MetalSharp bundles and stages third-party software. This file is the top-level
 notice surface; component license files are kept in `LICENSES/`, vendored
 source folders, or the referenced upstream/runtime packages.
 
-MetalSharp ships two builds. Each carries MetalSharp Wine 14.0 as a signed app,
+MetalSharp ships two builds. Each carries MetalSharp Wine 15.0 as a signed app,
 unmodified, and redistributes everything in it; neither carries runtime
 bundles. Each entry says which build it applies to:
 
@@ -206,10 +206,10 @@ example `lib/mullion/LICENSE`).
 
 # MetalSharp Wine
 
-Both builds distribute MetalSharp Wine 14.0
-(https://github.com/metalsharp/MetalSharp-Wine, release `v14.0`) unmodified:
-the Arm64 FEX build the asset `MetalSharp-Wine-14.0-arm64.zip`
-(`MetalSharp-Wine.app`), the x86_64 build `MetalSharp-Wine-14.0-x86_64.zip`
+Both builds distribute MetalSharp Wine 15.0
+(https://github.com/metalsharp/MetalSharp-Wine, release `v15.0`) unmodified:
+the Arm64 FEX build the asset `MetalSharp-Wine-15.0-arm64.zip`
+(`MetalSharp-Wine.app`), the x86_64 build `MetalSharp-Wine-15.0-x86_64.zip`
 (`MetalSharp-Wine-x86_64.app`). Provenance, authorship and the
 WineForge port record are in MetalSharp Wine's `docs/PROVENANCE.md`; the
 original copyright and license notices in each source file take precedence
@@ -398,6 +398,25 @@ release is built from.
 - License: Mozilla Public License 2.0, with component-specific terms as
   documented by Wine Gecko
 - Used as: Wine's HTML engine (`share/wine/gecko/`, x86 and x86_64), unmodified.
+
+## Mesa — KosmicKrisp (Vulkan on Metal) and Zink (OpenGL on Vulkan)
+
+- Builds: Both builds
+- Repository: https://gitlab.freedesktop.org/mesa/mesa, with MetalSharp Wine's
+  `patches/mesa`
+- License: MIT
+- Files: in MetalSharp Wine, `Contents/share/licenses/mesa/` (Arm64 FEX build)
+  and `Contents/lib/kosmickrisp/LICENSE.mesa` (x86_64 build)
+- Used as: the KosmicKrisp and Zink renderers, off unless chosen for a game.
+
+## SDL GameControllerDB — controller mappings
+
+- Builds: Both builds
+- Repository: https://github.com/mdqinc/SDL_GameControllerDB
+- License: zlib
+- Files: in MetalSharp Wine,
+  `Contents/share/licenses/sdl-gamecontrollerdb/LICENSE`
+- Used as: Unmodified, `Contents/share/wine/gamecontrollerdb.txt`.
 
 ## Other libraries in MetalSharp Wine
 

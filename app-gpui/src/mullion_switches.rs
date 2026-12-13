@@ -1,8 +1,8 @@
-//! Game Settings > Advanced > Mullion: switches for Mullion's features a player may want per game, kept as variables
-//! in the game's own environment variables (`/game-tuning`'s `env`), so the field shows what a switch did and a
+//! Game Settings > Graphics > Mullion: switches for Mullion's features a player may want per game, kept as variables
+//! in the game's own environment variables (`/game-tuning`'s `env`), so Advanced's field shows what a switch did and a
 //! variable typed there turns its switch on. Mullion reads them where it starts (Direct3D 10 to 12 on the DXMT and
 //! Mullion routes); other routes ignore them. The display log (#834) is a switch of the same kind, for Wine, on any
-//! route.
+//! route, and is in Advanced.
 
 /// One switch: its variable, the value that turns it on, and whether it is on without the variable.
 pub struct Switch {

@@ -1,5 +1,5 @@
 # User Guide
-**Updated:** 2026-12-06
+**Updated:** 2026-12-12
 
 MetalSharp runs Windows games and programs on an Apple Silicon Mac. This guide covers installing it, playing games from each store, and the settings you are most likely to need.
 
@@ -25,7 +25,7 @@ MetalSharp runs Windows games and programs on an Apple Silicon Mac. This guide c
 
 ## Builds and runtimes
 
-MetalSharp comes as two downloads. Both run on MetalSharp Wine 14.0.
+MetalSharp comes as two downloads. Both run on MetalSharp Wine 15.0.
 
 | Build | File | Runs x86 games with | Needs |
 | --- | --- | --- | --- |
@@ -114,13 +114,13 @@ A lane is the graphics engine a game runs on. Each runtime offers its own list.
 
 | Lane | What it runs | x86_64 runtime | FEX runtime |
 | --- | --- | --- | --- |
-| D3DMetal | Direct3D 10, 11 and 12 through Apple's D3DMetal | Yes | No |
-| VKD3D / DXVK | Direct3D 12 down to Direct3D 3, through Vulkan | Yes | Yes |
+| D3DMetal | Direct3D 10, 11 and 12 through Apple's D3DMetal | Yes | macOS 27 and later |
 | Mullion (DXMT) | Direct3D 10, 11 and 12 on Metal | Yes | Yes |
-| MetalVR | Mullion with a VR headset | Yes | Yes |
+| VKD3D / DXVK | Direct3D 12 down to Direct3D 3, through Vulkan | Yes | Yes |
 | OpenGL | Wine's own Direct3D over OpenGL, on Metal through WineMetalGL | Yes | Yes |
+| MetalVR | Mullion with a VR headset | Yes | Yes |
 
-A game saved on D3DMetal runs on VKD3D / DXVK when you switch to the FEX runtime.
+On the FEX runtime D3DMetal is for 64-bit games, and no game starts on it unless you pick it. Below macOS 27, a game saved on D3DMetal runs on VKD3D / DXVK there.
 
 The [README](../README.md#graphics-routes) has more detail on each lane.
 
@@ -265,6 +265,7 @@ Some rows only show for certain games, stores or runtimes.
 | MoltenVK ray tracing | Ray tracing on the VKD3D / DXVK lane. FEX runtime only. |
 | OpenGL renderer | **WineMetalGL** or **Zink**, for this game. |
 | Vulkan renderer | **MoltenVK** or **KosmicKrisp**, for this game. KosmicKrisp needs macOS 26 or newer. |
+| Mullion | Switches for the Mullion lane, for this game: **Memory saver**, **Keep memory ready while idle** and **Detailed log**. Each one is a variable in **Advanced > Environment variables**. |
 
 ### Runtime
 
@@ -289,7 +290,6 @@ Some rows only show for certain games, stores or runtimes.
 | CPU cores | How many processor cores the game sees, where MetalSharp starts the game itself. |
 | Low priority | Runs the game at a lower priority so the Mac stays responsive. |
 | Display log | Adds window, fullscreen, focus and display mode changes to the game's launch log. |
-| Mullion | Switches for the Mullion lane: **Memory saver**, **Keep memory ready while idle** and **Detailed log**. |
 
 ### Presentation
 
@@ -309,6 +309,17 @@ Notes on **High resolution (Retina)**:
 - A Steam game whose setting differs from the one Wine Steam is running with makes Wine Steam restart when you click **Play**.
 - If another game is running in Steam at that moment, MetalSharp asks you to quit it first.
 - A game started from a launcher that is already running keeps the launcher's Retina mode.
+
+### Storage
+
+How much room the game's shader caches take, with a **Remove Shader Cache** button for each graphics lane: **D3DMetal**, **Mullion**, **VKD3D / DXVK** and **OpenGL**.
+
+- Removing a cache can help when a game draws wrongly or crashes after an update. The game makes its shaders again as it runs, so it can stutter or load slower the first time.
+- Only this game's caches are removed. Saves and settings stay.
+- Quit the game first. The buttons do nothing while it runs.
+- If you moved a cache yourself with an environment variable, such as `MULLION_SHADER_CACHE_PATH`, MetalSharp leaves that folder alone.
+- Programs of different games that have the same file name, such as `Launcher.exe`, share part of their caches. The other game makes its part again too.
+- OpenGL's translated shaders, and Zink's and KosmicKrisp's caches, are shared by all games and stay.
 
 ### Uninstall
 
@@ -408,7 +419,7 @@ Things worth knowing:
 
 - **Steam Web API Key** loads your full Steam library. Without a key, only installed games are shown.
 - **Data Location** moves MetalSharp's data to an external drive, or back to this Mac. The drive then needs to be connected to use MetalSharp.
-- **Cache** has one row per graphics engine, each with its own **Clear**. Mullion's **Clear** asks before it also clears the Metal cache that every Mullion game shares.
+- **Cache** has one row per graphics engine, each with its own **Clear**. Games on an external drive keep their shader caches on that drive, next to the game, and **Clear** removes those too while the drive is connected. Mullion's **Clear** asks before it also clears the Metal cache that every Mullion game shares.
 - **Discord > Show the game I'm playing** puts the game's name, artwork and play time on your Discord profile while the Discord app is running. It is off until you turn it on. With several games running, it shows the one started last. It leaves out games you hid. Discord's own activity settings still decide who sees it.
 - **Liquid Glass** needs macOS 26 or newer. **Low Performance Mode** turns it off.
 - **Danger Zone** has **Force Kill Processes**, the runtime uninstall buttons, **Delete Wine Steam** and **Uninstall MetalSharp**.

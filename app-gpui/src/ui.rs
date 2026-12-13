@@ -7374,59 +7374,99 @@ mod tests {
         assert_eq!(app.discord_activity(), None);
     }
 
-    // Game Settings > Advanced draws Report a problem and the Mullion switches, in a test window (TestPlatform: no
-    // real window, backend or data home), for a game whose settings have loaded
-    #[gpui::test]
-    fn advanced_settings_draw_the_report_button_and_mullion_switches(
+    /// Game Settings on one tab in a test window (TestPlatform: no real window, backend or data home), for a game
+    /// whose settings have loaded.
+    fn game_settings_window(
         cx: &mut gpui::TestAppContext,
-    ) {
-        let (view, cx) = cx.add_window_view(|_, _| {
+        tab: super::GameSettingsTab,
+    ) -> (gpui::Entity<MetalSharpApp>, &mut gpui::VisualTestContext) {
+        let (view, cx) = cx.add_window_view(move |_, _| {
             let mut app = MetalSharpApp::new();
             let selected = app
                 .games
                 .iter()
                 .position(|game| app.tunable(game))
                 .expect("a preview game takes settings");
-            let key = app.games[selected]
-                .tuning_key()
-                .map(|(p, id)| (p.to_owned(), id));
+            let game = app.games[selected].clone();
             app.selected_game = selected;
             // Liquid Glass draws through the native window, which a test window has not: the plain look, a setting
             app.liquid_glass = false;
             app.window_glass = Some(false);
             app.game_settings_open = true;
-            app.game_settings_tab = super::GameSettingsTab::Advanced;
+            app.game_settings_tab = tab;
             app.live.tuning = super::live_impl::GameTuning {
-                key,
+                key: game.tuning_key().map(|(p, id)| (p.to_owned(), id)),
                 loaded: true,
                 env: "MULLION_LOSSY_TEXTURES=1".into(),
                 ..Default::default()
+            };
+            app.live.game_caches = super::live_impl::GameCaches {
+                key: Some(game.key()),
+                sizes: Some([("dxmt".to_owned(), 5 << 20), ("vkd3d".to_owned(), 0)].into()),
+                removing: None,
             };
             app
         });
         cx.simulate_resize(gpui::size(gpui::px(1400.0), gpui::px(2400.0)));
         cx.run_until_parked();
-        for selector in [
-            "game-report-problem",
-            "mullion-memory-saver",
-            "mullion-keep-wired",
-            "mullion-detailed-log",
-        ] {
-            let bounds = cx.debug_bounds(selector);
-            assert!(
-                bounds.is_some_and(
-                    |b| f32::from(b.size.width) > 0.0 && f32::from(b.size.height) > 0.0
-                ),
-                "{selector} was not drawn: {bounds:?}"
-            );
+        (view, cx)
+    }
+
+    // Advanced has Report a problem and the display log, Graphics Mullion's switches, and Storage a button per graphics
+    // route in the graphics menu's order. A click saves through the backend, which a test has not: it is ignored, and
+    // nothing panics.
+    #[gpui::test]
+    fn game_settings_draw_each_tabs_rows(cx: &mut gpui::TestAppContext) {
+        use super::GameSettingsTab as Tab;
+        let tabs: [(Tab, &[&'static str]); 3] = [
+            (Tab::Advanced, &["game-report-problem", "game-display-log"]),
+            (
+                Tab::Graphics,
+                &[
+                    "mullion-memory-saver",
+                    "mullion-keep-wired",
+                    "mullion-detailed-log",
+                ],
+            ),
+            (
+                Tab::Storage,
+                &[
+                    "game-cache-d3dmetal",
+                    "game-cache-dxmt",
+                    "game-cache-vkd3d",
+                    "game-cache-wine_bare",
+                ],
+            ),
+        ];
+        for (tab, shown) in tabs {
+            let (view, cx) = game_settings_window(cx, tab);
+            for selector in tabs.iter().flat_map(|(_, rows)| rows.iter().copied()) {
+                let bounds = cx.debug_bounds(selector);
+                let drawn = bounds.is_some_and(|b| {
+                    f32::from(b.size.width) > 0.0 && f32::from(b.size.height) > 0.0
+                });
+                assert_eq!(
+                    drawn,
+                    shown.contains(&selector),
+                    "{tab:?}: {selector} {bounds:?}"
+                );
+            }
+            let centers: Vec<_> = shown
+                .iter()
+                .map(|selector| cx.debug_bounds(selector).unwrap().center())
+                .collect();
+            assert!(centers.windows(2).all(|pair| pair[0].y < pair[1].y));
+            if tab != Tab::Advanced {
+                for center in centers {
+                    cx.simulate_click(center, gpui::Modifiers::none());
+                    cx.run_until_parked();
+                }
+            }
+            view.update(cx, |app, _| {
+                assert_eq!(app.live.tuning.env, "MULLION_LOSSY_TEXTURES=1");
+                assert_eq!(app.live.game_caches.removing, None);
+            });
         }
-        // a switch's click saves through the backend, which a test has not: it is ignored, and nothing panics
-        let center = cx.debug_bounds("mullion-memory-saver").unwrap().center();
-        cx.simulate_click(center, gpui::Modifiers::none());
-        cx.run_until_parked();
-        view.update(cx, |app, _| {
-            assert_eq!(app.live.tuning.env, "MULLION_LOSSY_TEXTURES=1")
-        });
     }
 
     // #833: a GOG, Windows Programs or Game Jolt Collection card's gear selects that game and opens its settings,

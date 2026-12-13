@@ -144,6 +144,52 @@ static void test_damaged_app_source(const char* scratch) {
     unsetenv("METALSHARP_HOME");
 }
 
+/* The D3DMetal lane is there when the installed MetalSharp Wine carries Apple's arm64 D3DMetal, and then only for games
+ * the user puts on it: a default stays on VKD3D-Proton. */
+static void test_d3dmetal_lane(const char* scratch) {
+    static const char dir[] = "runtime/MetalSharp-Wine.app/Contents/share/metalsharp/runtime/d3dmetal-gptk4-beta4";
+    char home[PATH_MAX], command[PATH_MAX * 4];
+    snprintf(home, sizeof(home), "%s/d3dmetal-home", scratch);
+    setenv("METALSHARP_HOME", home, 1);
+    setenv("METALSHARP_HOST_MACOS", "27", 1);
+    EXPECT(!ms_wine_fex_d3dmetal_available(home) && !strcmp(ms_wine_route_pipeline("d3dmetal"), "vkd3d"));
+    snprintf(command, sizeof(command),
+             "mkdir -p '%s/%s/external/D3DMetal.framework/Versions/A' '%s/%s/wine/aarch64-windows' && "
+             "echo x > '%s/%s/external/D3DMetal.framework/Versions/A/D3DMetal'",
+             home, dir, home, dir, home, dir);
+    EXPECT(system(command) == 0);
+    /* an x86_64 one (no aarch64-windows DLLs) is not one it can run */
+    EXPECT(!ms_wine_fex_d3dmetal_available(home) && !strcmp(ms_wine_route_pipeline("m13"), "vkd3d"));
+    snprintf(command, sizeof(command), "echo x > '%s/%s/wine/aarch64-windows/d3d12.dll'", home, dir);
+    EXPECT(system(command) == 0);
+    EXPECT(ms_wine_fex_d3dmetal_available(home));
+    EXPECT(!strcmp(ms_wine_route_pipeline("d3dmetal"), "d3dmetal") &&
+           !strcmp(ms_wine_route_pipeline("m13"), "d3dmetal"));
+    EXPECT(!strcmp(ms_wine_fex_graphics_backend("d3dmetal"), "d3dmetal"));
+    EXPECT(!strcmp(ms_wine_default_pipeline("d3dmetal"), "vkd3d") && !strcmp(ms_wine_default_pipeline("dxmt"), "dxmt"));
+    EXPECT(!strcmp(ms_wine_route_pipeline("dxvk"), "vkd3d"));
+    /* on LinuxHost, once the engine has what draws on D3DMetal */
+    snprintf(command, sizeof(command),
+             "app='%s/runtime/MetalSharp-Wine.app/Contents' && mkdir -p \"$app/MacOS\" \"$app/lib/linuxhost/bin\" "
+             "\"$app/lib/linuxhost/graphics/lib\" '%s/config' && echo x > \"$app/MacOS/wine-linuxhost\" && "
+             "echo x > \"$app/lib/linuxhost/bin/linuxhost\" && chmod +x \"$app/MacOS/wine-linuxhost\" "
+             "\"$app/lib/linuxhost/bin/linuxhost\" && echo x > '%s/config/linuxhost'",
+             home, home, home);
+    EXPECT(system(command) == 0);
+    EXPECT(ms_wine_linuxhost_on(home) && !ms_wine_fex_d3dmetal_available(home) &&
+           !strcmp(ms_wine_route_pipeline("d3dmetal"), "vkd3d"));
+    snprintf(command, sizeof(command),
+             "echo x > '%s/runtime/MetalSharp-Wine.app/Contents/lib/linuxhost/graphics/lib/libd3dmetal-native.dylib'",
+             home);
+    EXPECT(system(command) == 0);
+    EXPECT(ms_wine_fex_d3dmetal_available(home) && !strcmp(ms_wine_route_pipeline("d3dmetal"), "d3dmetal"));
+    /* macOS 27's, as on the x86_64 runtime */
+    setenv("METALSHARP_HOST_MACOS", "26", 1);
+    EXPECT(!ms_wine_fex_d3dmetal_available(home) && !strcmp(ms_wine_route_pipeline("d3dmetal"), "vkd3d"));
+    unsetenv("METALSHARP_HOST_MACOS");
+    unsetenv("METALSHARP_HOME");
+}
+
 int main(int argc, char** argv) {
     char path[PATH_MAX], other[PATH_MAX], command[PATH_MAX * 3], output[256] = "";
     const char* home = argc > 1 ? argv[1] : NULL;
@@ -173,6 +219,7 @@ int main(int argc, char** argv) {
         fprintf(stderr, "usage: %s <scratch home> [MetalSharp-Wine.app]\n", argv[0]);
         return 2;
     }
+    test_d3dmetal_lane(home);
 
     /* A data folder on another drive: ~/.metalsharp is a link to the folder, and the kernel reports its processes'
      * paths through the folder itself. Here <scratch>/drive/MetalSharp is the folder and <scratch>/data the link. */
@@ -349,6 +396,225 @@ int main(int argc, char** argv) {
         EXPECT(access(path, F_OK) == 0);
         snprintf(path, sizeof(path), "%s/shader-cache/mullion/6", home);
         EXPECT(access(path, F_OK) != 0);
+    }
+
+    /* a game on another drive keeps its caches there, in its own folder, and MetalSharp's folder links to them: what
+     * it made here before moves, Settings measures and clears them through the link, a launch that names the program's
+     * folder changes nothing, and they follow the game to another drive and back */
+    {
+        static const char clear_dxmt[] = "{\"type\":\"lane\",\"lane\":\"dxmt\"}";
+        char drives[PATH_MAX], game[PATH_MAX], program[PATH_MAX], other[PATH_MAX], local[PATH_MAX], own[PATH_MAX];
+        char got[PATH_MAX], file[PATH_MAX];
+        struct stat info;
+        char* json;
+        snprintf(drives, sizeof(drives), "%s/drives", home);
+        snprintf(game, sizeof(game), "%s/One/Game", drives);
+        snprintf(program, sizeof(program), "%s/bin", game);
+        snprintf(other, sizeof(other), "%s/Two/Game", drives);
+        snprintf(local, sizeof(local), "%s/Game", home);
+        snprintf(own, sizeof(own), "%s/shader-cache/mullion/42", home);
+        snprintf(command, sizeof(command), "mkdir -p '%s' '%s' '%s' '%s'", program, other, local, own);
+        EXPECT(system(command) == 0);
+        setenv("METALSHARP_VOLUMES_ROOT", drives, 1);
+        snprintf(file, sizeof(file), "%s/shaders_400.v157.db", own);
+        write_text(file, "twenty bytes of it.\n");
+        /* on MetalSharp's drive they stay */
+        EXPECT(ms_cache_game_folder(home, "shader-cache", "dxmt", 42, local, got, sizeof(got)) && !strcmp(got, own));
+        EXPECT(lstat(own, &info) == 0 && S_ISDIR(info.st_mode) && access(file, F_OK) == 0);
+        /* while a program has them open they stay too */
+        {
+            FILE* open_file = fopen(file, "rb");
+            EXPECT(open_file != NULL);
+            EXPECT(ms_cache_game_folder(home, "shader-cache", "dxmt", 42, game, got, sizeof(got)) && !strcmp(got, own));
+            EXPECT(access(file, F_OK) == 0);
+            if (open_file)
+                fclose(open_file);
+        }
+        EXPECT(ms_cache_game_folder(home, "shader-cache", "dxmt", 42, game, got, sizeof(got)));
+        snprintf(path, sizeof(path), "%s/.metalsharp/shader-cache/mullion/42", game);
+        EXPECT(!strcmp(got, path));
+        EXPECT(lstat(own, &info) == 0 && S_ISLNK(info.st_mode));
+        snprintf(path, sizeof(path), "%s/.metalsharp/shader-cache/mullion/42/shaders_400.v157.db", game);
+        EXPECT(access(path, F_OK) == 0 && access(file, F_OK) == 0);
+        json = ms_cache_size_json(home);
+        EXPECT(json && strstr(json, "\"lanes\":{\"dxmt\":") && strstr(json, "\"shader_cache\":{\"bytes\":"));
+        free(json);
+        snprintf(path, sizeof(path), "%s/.metalsharp/shader-cache/mullion/42", game);
+        EXPECT(ms_cache_game_folder(home, "shader-cache", "dxmt", 42, program, got, sizeof(got)) && !strcmp(got, path));
+        EXPECT(ms_cache_game_folder(home, "shader-cache", "dxmt", 42, NULL, got, sizeof(got)) && !strcmp(got, path));
+        /* to another drive, and back to MetalSharp's */
+        EXPECT(ms_cache_game_folder(home, "shader-cache", "dxmt", 42, other, got, sizeof(got)));
+        EXPECT(access(path, F_OK) != 0 && access(file, F_OK) == 0 && strstr(got, "/Two/Game/"));
+        EXPECT(ms_cache_game_folder(home, "shader-cache", "dxmt", 42, local, got, sizeof(got)) && !strcmp(got, own));
+        EXPECT(lstat(own, &info) == 0 && S_ISDIR(info.st_mode) && access(file, F_OK) == 0);
+        /* D3DMetal's stay on MetalSharp's drive */
+        EXPECT(ms_cache_game_folder(home, "shader-cache", "d3dmetal", 42, game, got, sizeof(got)) &&
+               !strncmp(got, home, strlen(home)) && !strstr(got, "/One/"));
+        /* Clear empties the drive's folder, and leaves a link to a drive that is away */
+        EXPECT(ms_cache_game_folder(home, "shader-cache", "dxmt", 42, game, got, sizeof(got)));
+        snprintf(file, sizeof(file), "%s/shaders_400.v157.db", got);
+        EXPECT(access(file, F_OK) == 0);
+        json = ms_cache_clear_json(home, (const unsigned char*)clear_dxmt, strlen(clear_dxmt));
+        EXPECT(json && strstr(json, "\"bytes_freed\":"));
+        free(json);
+        EXPECT(access(file, F_OK) != 0 && lstat(own, &info) != 0 && access(program, F_OK) == 0);
+        EXPECT(ms_cache_game_folder(home, "shader-cache", "dxmt", 42, game, got, sizeof(got)));
+        snprintf(command, sizeof(command), "mv '%s/One' '%s/Away'", drives, drives);
+        EXPECT(system(command) == 0);
+        free(ms_cache_clear_json(home, (const unsigned char*)clear_dxmt, strlen(clear_dxmt)));
+        EXPECT(lstat(own, &info) == 0 && S_ISLNK(info.st_mode));
+        /* a link that is not MetalSharp's is never followed to remove anything */
+        snprintf(path, sizeof(path), "%s/kept/43", home);
+        snprintf(command, sizeof(command), "mkdir -p '%s' && touch '%s/file' && ln -s '%s' '%s/shader-cache/mullion/43'", path,
+                 path, path, home);
+        EXPECT(system(command) == 0);
+        free(ms_cache_clear_json(home, (const unsigned char*)clear_dxmt, strlen(clear_dxmt)));
+        snprintf(path, sizeof(path), "%s/kept/43/file", home);
+        EXPECT(access(path, F_OK) == 0);
+        unsetenv("METALSHARP_VOLUMES_ROOT");
+    }
+
+    /* Game Settings > Storage: one game's caches on each route, of both runtimes and by its programs' names, and their
+     * removal, which leaves every other game's and every other file of its own. */
+    {
+        char caches[PATH_MAX], game[PATH_MAX], body[PATH_MAX * 3], big[PATH_MAX * 8];
+        char* json;
+        struct stat info;
+        snprintf(caches, sizeof(caches), "%s/user-caches", home);
+        snprintf(game, sizeof(game), "%s/games/Some Game", home);
+        setenv("METALSHARP_USER_CACHES_ROOT", caches, 1);
+        snprintf(
+            big, sizeof(big),
+            "set -e; h='%s'; c='%s'; g='%s'; "
+            "mkdir -p \"$h/shader-cache/fex-d3dmetal/501\" \"$h/shader-cache/d3dmetal/501\" "
+            "\"$h/shader-cache/mullion/501\" \"$h/pipeline-cache/mullion_32/501\" \"$h/shader-cache/mullion/502\" "
+            "\"$h/pipeline-cache/fex-vkd3d/501\" \"$h/shader-cache/fex-wine_bare/501\" "
+            "\"$c/darwin/d3dm/some game-win64.exe\" \"$c/darwin/d3dm/Other.exe\" \"$c/darwin/d3dm/steam.exe\" "
+            "\"$c/darwin/mullion/Some Game-Win64.exe/com.apple.metal\" \"$c/darwin/mullion/Other.exe\" "
+            "\"$c/library/MoltenVK/Some_Game-Win64.exe.msc\" \"$c/library/WineMetalGL/pipelines\" "
+            "\"$g/Binaries/Win64\"; "
+            "printf 1 > \"$h/shader-cache/fex-d3dmetal/501/a\"; printf 22 > \"$h/shader-cache/d3dmetal/501/a\"; "
+            "printf 333 > \"$c/darwin/d3dm/some game-win64.exe/shaders.cache\"; "
+            "printf 4 > \"$c/darwin/d3dm/Other.exe/shaders.cache\"; printf 4 > "
+            "\"$c/darwin/d3dm/steam.exe/shaders.cache\"; "
+            "printf 1 > \"$h/shader-cache/mullion/501/shaders_400.v157.db\"; printf 1 > "
+            "\"$h/pipeline-cache/mullion_32/501/b\"; "
+            "printf 5 > \"$h/shader-cache/mullion/502/shaders_400.v157.db\"; "
+            "printf 22 > \"$c/darwin/mullion/Some Game-Win64.exe/com.apple.metal/x\"; "
+            "printf 4 > \"$c/darwin/mullion/Other.exe/x\"; "
+            "printf 1 > \"$h/pipeline-cache/fex-vkd3d/501/vkd3d-proton.cache\"; "
+            "printf 1 > \"$c/library/MoltenVK/Some_Game-Win64.exe.msc/s\"; "
+            "printf 1 > \"$c/library/MoltenVK/Some_Game-Win64.exe-ab12.mvkpc\"; "
+            "printf 4 > \"$c/library/MoltenVK/Other.exe-ab12.mvkpc\"; "
+            "printf 1 > \"$h/shader-cache/fex-wine_bare/501/a\"; "
+            "printf 1 > \"$c/library/WineMetalGL/pipelines/Some_Game-Win64.exe-9-M6.metallib\"; "
+            "printf 4 > \"$c/library/WineMetalGL/pipelines/Some_Game-Win64.exe2-9-M6.metallib\"; "
+            "printf x > \"$g/Launcher.exe\"; printf x > \"$g/steam.exe\"; "
+            "printf x > \"$g/Binaries/Win64/Some Game-Win64.exe\"; printf x > \"$g/Binaries/Win64/save.dat\"; "
+            "printf 1 > \"$g/Binaries/Win64/Some Game-Win64.dxvk-cache\"; "
+            "printf 1 > \"$g/Binaries/Win64/vkd3d-proton.cache\"; printf 4 > \"$g/Binaries/Win64/Kept.dxvk-cache\"",
+            home, caches, game);
+        EXPECT(system(big) == 0);
+#define GAME_BODY(extra)    (snprintf(body, sizeof(body), "{\"appid\":501,\"gameDir\":\"%s\"" extra "}", game), body)
+#define GAME_CALL(function) function(home, (const unsigned char*)body, strlen(body))
+        GAME_BODY("");
+        json = GAME_CALL(ms_cache_game_size_json);
+        EXPECT(json && strstr(json, "\"d3dmetal\":{\"bytes\":6,\"files\":3}"));
+        EXPECT(json && strstr(json, "\"dxmt\":{\"bytes\":4,\"files\":3}"));
+        EXPECT(json && strstr(json, "\"vkd3d\":{\"bytes\":5,\"files\":5}"));
+        EXPECT(json && strstr(json, "\"wine_bare\":{\"bytes\":2,\"files\":2}"));
+        free(json);
+        /* a file the game has open: nothing goes */
+        snprintf(path, sizeof(path), "%s/shader-cache/mullion/501/shaders_400.v157.db", home);
+        {
+            FILE* open_file = fopen(path, "rb");
+            EXPECT(open_file != NULL);
+            GAME_BODY(",\"lane\":\"dxmt\"");
+            json = GAME_CALL(ms_cache_game_clear_json);
+            EXPECT(json && strstr(json, "\"ok\":false") && strstr(json, "\"in_use\":true"));
+            free(json);
+            EXPECT(access(path, F_OK) == 0);
+            if (open_file)
+                fclose(open_file);
+        }
+        json = GAME_CALL(ms_cache_game_clear_json);
+        EXPECT(json && strstr(json, "\"ok\":true") && strstr(json, "\"bytes_freed\":4"));
+        free(json);
+        EXPECT(access(path, F_OK) != 0);
+        snprintf(path, sizeof(path), "%s/shader-cache/mullion/502/shaders_400.v157.db", home);
+        EXPECT(access(path, F_OK) == 0);
+        snprintf(path, sizeof(path), "%s/darwin/mullion/Other.exe/x", caches);
+        EXPECT(access(path, F_OK) == 0);
+        /* the other routes' are still there, then go one by one */
+        json = GAME_CALL(ms_cache_game_size_json);
+        EXPECT(json && strstr(json, "\"d3dmetal\":{\"bytes\":6,") && strstr(json, "\"dxmt\":{\"bytes\":0,"));
+        free(json);
+        GAME_BODY(",\"lane\":\"vkd3d\"");
+        json = GAME_CALL(ms_cache_game_clear_json);
+        EXPECT(json && strstr(json, "\"bytes_freed\":5"));
+        free(json);
+        GAME_BODY(",\"lane\":\"d3dmetal\"");
+        json = GAME_CALL(ms_cache_game_clear_json);
+        EXPECT(json && strstr(json, "\"bytes_freed\":6"));
+        free(json);
+        GAME_BODY(",\"lane\":\"wine_bare\"");
+        json = GAME_CALL(ms_cache_game_clear_json);
+        EXPECT(json && strstr(json, "\"bytes_freed\":2"));
+        free(json);
+        {
+            static const char* const kept[] = {
+                "user-caches/darwin/d3dm/Other.exe/shaders.cache",
+                "user-caches/darwin/d3dm/steam.exe/shaders.cache",
+                "user-caches/library/MoltenVK/Other.exe-ab12.mvkpc",
+                "user-caches/library/WineMetalGL/pipelines/Some_Game-Win64.exe2-9-M6.metallib",
+                "games/Some Game/Binaries/Win64/Some Game-Win64.exe",
+                "games/Some Game/Binaries/Win64/save.dat",
+                "games/Some Game/Binaries/Win64/Kept.dxvk-cache",
+            };
+            for (size_t i = 0; i < sizeof(kept) / sizeof(kept[0]); i++) {
+                snprintf(path, sizeof(path), "%s/%s", home, kept[i]);
+                EXPECT(access(path, F_OK) == 0);
+            }
+        }
+        /* a link in the game's place that is not MetalSharp's is left alone, with what it leads to */
+        snprintf(command, sizeof(command),
+                 "mkdir -p '%s/elsewhere/501' && touch '%s/elsewhere/501/f' && ln -s '%s/elsewhere/501' "
+                 "'%s/shader-cache/mullion/501'",
+                 home, home, home, home);
+        EXPECT(system(command) == 0);
+        GAME_BODY(",\"lane\":\"dxmt\"");
+        free(GAME_CALL(ms_cache_game_clear_json));
+        snprintf(path, sizeof(path), "%s/shader-cache/mullion/501", home);
+        EXPECT(lstat(path, &info) == 0 && S_ISLNK(info.st_mode));
+        snprintf(path, sizeof(path), "%s/elsewhere/501/f", home);
+        EXPECT(access(path, F_OK) == 0);
+        /* MetalSharp's own home is no game's folder: only the program named counts */
+        snprintf(body, sizeof(body), "{\"gameDir\":\"%s\",\"executable\":\"%s/Other.exe\"}", home, home);
+        json = GAME_CALL(ms_cache_game_size_json);
+        EXPECT(json && strstr(json, "\"d3dmetal\":{\"bytes\":1,") && strstr(json, "\"dxmt\":{\"bytes\":1,"));
+        free(json);
+        /* a Game Jolt game's caches are under the id its executable's path gives */
+        EXPECT(ms_cache_gamejolt_id("/Games/a.exe", true) ==
+               (ms_cache_gamejolt_id("/Games/a.exe", false) | 0x80000000u));
+        snprintf(command, sizeof(command),
+                 "mkdir -p '%s/shader-cache/mullion/%u' && printf 123 > '%s/shader-cache/mullion/%u/a'", home,
+                 ms_cache_gamejolt_id("/Games/a.exe", true), home, ms_cache_gamejolt_id("/Games/a.exe", true));
+        EXPECT(system(command) == 0);
+        snprintf(body, sizeof(body), "{\"gamejolt\":true,\"executable\":\"/Games/a.exe\"}");
+        json = GAME_CALL(ms_cache_game_size_json);
+        EXPECT(json && strstr(json, "\"dxmt\":{\"bytes\":3,"));
+        free(json);
+        snprintf(body, sizeof(body), "{\"appid\":501,\"lane\":\"x\"}");
+        json = GAME_CALL(ms_cache_game_clear_json);
+        EXPECT(json && strstr(json, "\"ok\":false"));
+        free(json);
+        snprintf(body, sizeof(body), "{\"lane\":\"dxmt\"}");
+        json = GAME_CALL(ms_cache_game_clear_json);
+        EXPECT(json && strstr(json, "unknown game"));
+        free(json);
+#undef GAME_BODY
+#undef GAME_CALL
+        unsetenv("METALSHARP_USER_CACHES_ROOT");
     }
 
     /* The startup refresh and a migration's install never replace MetalSharp Wine at once: the

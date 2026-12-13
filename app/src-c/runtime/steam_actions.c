@@ -502,7 +502,7 @@ static const char* canonical_pipeline_any(const char* requested) {
     return NULL;
 }
 
-/* On MetalSharp Wine (the fex build) the D3DMetal lane runs on VKD3D-Proton, the D3D9
+/* On MetalSharp Wine (the fex build) the D3DMetal lane runs on VKD3D-Proton where its app carries no D3DMetal, the D3D9
  * route on DXVK, and DXVK is a lane of its own (x86_64 and 32-bit programs) instead of a name for D3D9. */
 static const char* canonical_pipeline(const char* requested) {
     /* DXVK is a lane of its own (x86_64 and 32-bit programs) on MetalSharp Wine; on the x86_64 app runtime it is
@@ -1102,8 +1102,9 @@ static bool x86_64_metalsharp_wine(void) {
     return !ms_wine_is_fex() && ms_wine_routes_lane("vkd3d");
 }
 
-static void set_launch_cache_env(const char* home, unsigned id, const char* pipeline) {
-    char fex_subdir[64], cache_folder[64];
+/* game_dir: the game's folder, whose drive its caches go on; NULL keeps them under MetalSharp's home */
+static void set_launch_cache_env(const char* home, unsigned id, const char* pipeline, const char* game_dir) {
+    char fex_subdir[64];
     const char* subdir = pipeline;
     char shader[PATH_MAX], cache[PATH_MAX], summary[PATH_MAX * 2];
     /* the last launch's game folder is not this one's */
@@ -1116,11 +1117,8 @@ static void set_launch_cache_env(const char* home, unsigned id, const char* pipe
     /* Mullion's caches are one folder for both runtimes where both run Mullion (cache.c ms_cache_lane_folder): a game
      * switched from one to the other finds its shaders converted and its pipelines compiled */
     ms_cache_adopt_mullion_cache(home, pipeline, id);
-    ms_cache_lane_folder(pipeline, cache_folder, sizeof(cache_folder));
-    snprintf(shader, sizeof(shader), "%s/shader-cache/%s/%u", home, cache_folder, id);
-    snprintf(cache, sizeof(cache), "%s/pipeline-cache/%s/%u", home, cache_folder, id);
-    (void)ensure_directory(shader);
-    (void)ensure_directory(cache);
+    (void)ms_cache_game_folder(home, "shader-cache", pipeline, id, game_dir, shader, sizeof(shader));
+    (void)ms_cache_game_folder(home, "pipeline-cache", pipeline, id, game_dir, cache, sizeof(cache));
     snprintf(summary, sizeof(summary), "shader=%s/;pipeline=%s/", shader, cache);
     setenv("METALSHARP_SHADER_CACHE_PATH", shader, 1);
     setenv("METALSHARP_PIPELINE_CACHE_PATH", cache, 1);
@@ -1634,6 +1632,7 @@ static void remove_stale_route_dlls(const char* home, const char* pipeline, cons
                                      "runtime/wine/lib/wine/i386-windows",
                                      "runtime/d3dmetal-gptk4-beta2/wine/x86_64-windows",
                                      "runtime/d3dmetal-gptk4-beta3/wine/x86_64-windows",
+                                     "runtime/d3dmetal-gptk4-beta4/wine/x86_64-windows",
                                      "runtime/d3dmetal-gptk3/wine/x86_64-windows",
                                      "vkd3d/vkd3d-proton/x86_64-windows",
                                      "vkd3d/dxvk/x86_64-windows",
@@ -1644,6 +1643,7 @@ static void remove_stale_route_dlls(const char* home, const char* pipeline, cons
                                      "runtime/wine/lib/mullion/i386-windows",
                                      "runtime/wine/lib/dxvk/x86_64-windows",
                                      "runtime/wine/lib/vkd3d-proton/x86_64-windows",
+                                     "runtime/wine/share/metalsharp/runtime/d3dmetal-gptk4-beta4/wine/aarch64-windows",
                                      "runtime/wine-x86_64/lib/dxmt/x86_64-windows",
                                      "runtime/wine-x86_64/lib/dxmt/i386-windows",
                                      "runtime/wine-x86_64/lib/metalsharp/x86_64-windows",
@@ -1787,7 +1787,7 @@ static bool stage_route_dlls(const char* home, unsigned id, const char* pipeline
     }
     for (size_t i = 0; i < file_count; i++) {
         bool staged = stage_route_asset(home, source, files[i], exe_dir);
-        /* d3d12core.dll: GPTK 4.0 beta 3's D3DMetal has it, beta 2's does not */
+        /* d3d12core.dll: GPTK 4.0's D3DMetal has it from beta 3 on, beta 2's does not */
         bool optional = !strncmp(files[i], "nvapi", 5) || !strncmp(files[i], "nvngx", 5) ||
                         !strcmp(files[i], "d3d12core.dll");
         if (!staged && !optional)
@@ -1864,7 +1864,7 @@ static const char* default_pipeline_for_appid(const char* home, unsigned appid) 
         snprintf(pipeline, sizeof(pipeline), "%s", detected ? detected : "vkd3d");
         free(game_dir);
     }
-    return pipeline;
+    return ms_wine_default_pipeline(pipeline);
 }
 
 static bool bottle_pipeline_value(const char* home, unsigned appid, char* out, size_t out_size) {
@@ -2189,7 +2189,7 @@ bool ms_steam_migrate_baldurs_gate_3_route_default(const char* home) {
     char* serialized = NULL;
     bool ok = false;
 
-    /* MetalSharp Wine has no D3DMetal lane, and BG3 runs on Mullion there. */
+    /* BG3 runs on Mullion on MetalSharp Wine, whose D3DMetal lane is the user's choice. */
     if (ms_wine_is_fex())
         ok = true;
     if (ok || !path || !marker || !temporary)
@@ -3785,7 +3785,7 @@ static char* spawn_wine_for_pipeline(const char* home, const char* pipeline, uns
         set_route_default_env(home, pipeline);
         set_game_opengl_env(0, pipeline);
         if (id > 0)
-            set_launch_cache_env(home, id, pipeline);
+            set_launch_cache_env(home, id, pipeline, NULL);
         /* FEX translates every trace call; the Steam client's CEF is slow enough without them. */
         setenv("WINEDEBUG",
                ms_wine_is_fex() || x86_64_metalsharp_wine() ? "-all" : "+vulkan,+d3d,+d3d11,+dxgi,+wined3d,+opengl", 1);
@@ -6008,7 +6008,8 @@ static bool crashrpt_beside_chromium(const char* dir, int depth) {
 }
 
 static void set_direct_game_env(const char* home, const char* prefix, unsigned id, const char* pipeline,
-                                const char* env_pipeline, const rockstar_launcher_game* rockstar) {
+                                const char* env_pipeline, const rockstar_launcher_game* rockstar,
+                                const char* game_dir) {
     char app_id[32];
     snprintf(app_id, sizeof(app_id), "%u", id);
     setenv("WINEPREFIX", prefix, 1);
@@ -6058,7 +6059,7 @@ static void set_direct_game_env(const char* home, const char* prefix, unsigned i
         }
     }
     set_game_opengl_env(id, env_pipeline);
-    set_launch_cache_env(home, id, env_pipeline);
+    set_launch_cache_env(home, id, env_pipeline, game_dir);
     if (pipeline_overrides(env_pipeline))
         setenv("WINEDLLOVERRIDES", pipeline_overrides(env_pipeline), 1);
     else
@@ -6221,7 +6222,7 @@ static bool write_fex_launch_env(const char* home, unsigned id, const char* pipe
         before = calloc(count + 1, sizeof(*before));
         for (size_t i = 0; before && i < count; i++)
             before[i] = strdup(environ[i]);
-        set_direct_game_env(home, prefix, id, pipeline, pipeline, NULL);
+        set_direct_game_env(home, prefix, id, pipeline, pipeline, NULL, game_dir ? game_dir : exe_dir);
 #define APPEND_LINE(...)                                                                                               \
     do {                                                                                                               \
         int needed = snprintf(NULL, 0, __VA_ARGS__);                                                                   \
@@ -6543,7 +6544,11 @@ static char* spawn_direct_game(const char* home, const char* executable, unsigne
         char* argv[32];
         size_t argc = 0;
         (void)app_id;
-        set_direct_game_env(home, prefix, id, pipeline, env_pipeline, rockstar);
+        char program_dir[PATH_MAX];
+        snprintf(program_dir, sizeof(program_dir), "%s", executable);
+        if (strrchr(program_dir, '/'))
+            *strrchr(program_dir, '/') = '\0';
+        set_direct_game_env(home, prefix, id, pipeline, env_pipeline, rockstar, program_dir);
         if (cpu_shim) {
             /* The wrapper restores DYLD_INSERT_LIBRARIES from this name. */
             setenv("METALSHARP_DYLD_INSERT_LIBRARIES", cpu_shim, 1);
@@ -7426,7 +7431,7 @@ void ms_steam_prepare_rockstar_on_discovery(const char* home, unsigned id) {
     static pthread_mutex_t attempted_lock = PTHREAD_MUTEX_INITIALIZER;
     static unsigned attempted[16];
     static size_t attempted_count = 0;
-    char marker[PATH_MAX], pipeline[32] = "d3dmetal";
+    char marker[PATH_MAX], pipeline[32];
     const rockstar_launcher_game* game;
     rockstar_discovery_job* job;
     pthread_t thread;
@@ -7435,6 +7440,7 @@ void ms_steam_prepare_rockstar_on_discovery(const char* home, unsigned id) {
         return;
     /* The bottle manifest is materialized just before this on discovery; an unreadable one keeps
      * the D3DMetal default. */
+    snprintf(pipeline, sizeof(pipeline), "%s", ms_wine_default_pipeline("d3dmetal"));
     (void)bottle_pipeline_value(home, id, pipeline, sizeof(pipeline));
     if (!(game = rockstar_launcher_game_for(id, canonical_pipeline(pipeline))))
         return;
