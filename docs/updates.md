@@ -96,6 +96,7 @@ tools/sparkle/sparkle_release.py publish --app app-gpui/target/MetalSharp.app \
 
 - Each delta is applied to a copy of the old release's app. The result must be identical to the new app and pass `codesign --verify --deep --strict`, or the release stops.
 - No delta is made from or to an app containing a file whose code signature is stored in extended attributes (a `.dSYM`, for example): `BinaryDelta` cannot diff those. The log names the file, and Sparkle installs the full `.zip`.
+- A release built on GitHub's runners makes no deltas for the FEX build: they take too long there. Sparkle installs the full `.zip`.
 - The release job publishes the files next to the DMGs. Apps read `releases/latest/download/<appcast>`, so the newest published, non-prerelease release is the feed.
 
 ## Signing key

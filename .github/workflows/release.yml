@@ -292,13 +292,15 @@ jobs:
 
       - name: Sparkle update (archive, deltas, appcast)
         # The update archive, a .delta from each of the last two releases with one, and this build's appcast, all
-        # signed with the Sparkle EdDSA key.
+        # signed with the Sparkle EdDSA key. On GitHub's runners there are no deltas: two of them hadn't finished
+        # after 90 minutes (1.12.0), against 18 on the local runner. Updates then install the full archive.
         if: steps.apple-signing.outputs.ready == 'true' && startsWith(github.ref, 'refs/tags/v')
         run: |
           set -euo pipefail
           tools/sparkle/sparkle_release.py publish --app app-gpui/target/MetalSharp.app --variant fex \
-            --version "${GITHUB_REF_NAME#v}" --out dist/gpui-fex
+            --version "${GITHUB_REF_NAME#v}" --out dist/gpui-fex --previous "$SPARKLE_DELTAS"
         env:
+          SPARKLE_DELTAS: ${{ vars.METALSHARP_RELEASE_RUNNER == 'local' && '2' || '0' }}
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
