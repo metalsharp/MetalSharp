@@ -11,9 +11,10 @@
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-purple.svg?style=for-the-badge" alt="License"></a>
 <a href="https://discord.gg/H3YrTQ9ZJU"><img src="https://img.shields.io/badge/Discord-Join%20Chat-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
 
+**[Redesign MetalSharp and win $100](https://github.com/metalsharp/MetalSharp/discussions/896):** Entries close December 19, 2026 at 5:00 PM MST. 
+
 </div>
 
-> **[Redesign MetalSharp and win $100](https://github.com/metalsharp/MetalSharp/discussions/896):** entries close December 19, 2026 at 5:00 PM MST.
 
 ---
 
