@@ -351,6 +351,82 @@ int main(int argc, char** argv) {
         EXPECT(access(path, F_OK) != 0);
     }
 
+    /* a game on another drive keeps its caches there, in its own folder, and MetalSharp's folder links to them: what
+     * it made here before moves, Settings measures and clears them through the link, a launch that names the program's
+     * folder changes nothing, and they follow the game to another drive and back */
+    {
+        static const char clear_dxmt[] = "{\"type\":\"lane\",\"lane\":\"dxmt\"}";
+        char drives[PATH_MAX], game[PATH_MAX], program[PATH_MAX], other[PATH_MAX], local[PATH_MAX], own[PATH_MAX];
+        char got[PATH_MAX], file[PATH_MAX];
+        struct stat info;
+        char* json;
+        snprintf(drives, sizeof(drives), "%s/drives", home);
+        snprintf(game, sizeof(game), "%s/One/Game", drives);
+        snprintf(program, sizeof(program), "%s/bin", game);
+        snprintf(other, sizeof(other), "%s/Two/Game", drives);
+        snprintf(local, sizeof(local), "%s/Game", home);
+        snprintf(own, sizeof(own), "%s/shader-cache/mullion/42", home);
+        snprintf(command, sizeof(command), "mkdir -p '%s' '%s' '%s' '%s'", program, other, local, own);
+        EXPECT(system(command) == 0);
+        setenv("METALSHARP_VOLUMES_ROOT", drives, 1);
+        snprintf(file, sizeof(file), "%s/shaders_400.v157.db", own);
+        write_text(file, "twenty bytes of it.\n");
+        /* on MetalSharp's drive they stay */
+        EXPECT(ms_cache_game_folder(home, "shader-cache", "dxmt", 42, local, got, sizeof(got)) && !strcmp(got, own));
+        EXPECT(lstat(own, &info) == 0 && S_ISDIR(info.st_mode) && access(file, F_OK) == 0);
+        /* while a program has them open they stay too */
+        {
+            FILE* open_file = fopen(file, "rb");
+            EXPECT(open_file != NULL);
+            EXPECT(ms_cache_game_folder(home, "shader-cache", "dxmt", 42, game, got, sizeof(got)) && !strcmp(got, own));
+            EXPECT(access(file, F_OK) == 0);
+            if (open_file)
+                fclose(open_file);
+        }
+        EXPECT(ms_cache_game_folder(home, "shader-cache", "dxmt", 42, game, got, sizeof(got)));
+        snprintf(path, sizeof(path), "%s/.metalsharp/shader-cache/mullion/42", game);
+        EXPECT(!strcmp(got, path));
+        EXPECT(lstat(own, &info) == 0 && S_ISLNK(info.st_mode));
+        snprintf(path, sizeof(path), "%s/.metalsharp/shader-cache/mullion/42/shaders_400.v157.db", game);
+        EXPECT(access(path, F_OK) == 0 && access(file, F_OK) == 0);
+        json = ms_cache_size_json(home);
+        EXPECT(json && strstr(json, "\"lanes\":{\"dxmt\":") && strstr(json, "\"shader_cache\":{\"bytes\":"));
+        free(json);
+        snprintf(path, sizeof(path), "%s/.metalsharp/shader-cache/mullion/42", game);
+        EXPECT(ms_cache_game_folder(home, "shader-cache", "dxmt", 42, program, got, sizeof(got)) && !strcmp(got, path));
+        EXPECT(ms_cache_game_folder(home, "shader-cache", "dxmt", 42, NULL, got, sizeof(got)) && !strcmp(got, path));
+        /* to another drive, and back to MetalSharp's */
+        EXPECT(ms_cache_game_folder(home, "shader-cache", "dxmt", 42, other, got, sizeof(got)));
+        EXPECT(access(path, F_OK) != 0 && access(file, F_OK) == 0 && strstr(got, "/Two/Game/"));
+        EXPECT(ms_cache_game_folder(home, "shader-cache", "dxmt", 42, local, got, sizeof(got)) && !strcmp(got, own));
+        EXPECT(lstat(own, &info) == 0 && S_ISDIR(info.st_mode) && access(file, F_OK) == 0);
+        /* D3DMetal's stay on MetalSharp's drive */
+        EXPECT(ms_cache_game_folder(home, "shader-cache", "d3dmetal", 42, game, got, sizeof(got)) &&
+               !strncmp(got, home, strlen(home)) && !strstr(got, "/One/"));
+        /* Clear empties the drive's folder, and leaves a link to a drive that is away */
+        EXPECT(ms_cache_game_folder(home, "shader-cache", "dxmt", 42, game, got, sizeof(got)));
+        snprintf(file, sizeof(file), "%s/shaders_400.v157.db", got);
+        EXPECT(access(file, F_OK) == 0);
+        json = ms_cache_clear_json(home, (const unsigned char*)clear_dxmt, strlen(clear_dxmt));
+        EXPECT(json && strstr(json, "\"bytes_freed\":"));
+        free(json);
+        EXPECT(access(file, F_OK) != 0 && lstat(own, &info) != 0 && access(program, F_OK) == 0);
+        EXPECT(ms_cache_game_folder(home, "shader-cache", "dxmt", 42, game, got, sizeof(got)));
+        snprintf(command, sizeof(command), "mv '%s/One' '%s/Away'", drives, drives);
+        EXPECT(system(command) == 0);
+        free(ms_cache_clear_json(home, (const unsigned char*)clear_dxmt, strlen(clear_dxmt)));
+        EXPECT(lstat(own, &info) == 0 && S_ISLNK(info.st_mode));
+        /* a link that is not MetalSharp's is never followed to remove anything */
+        snprintf(path, sizeof(path), "%s/kept/43", home);
+        snprintf(command, sizeof(command), "mkdir -p '%s' && touch '%s/file' && ln -s '%s' '%s/shader-cache/mullion/43'", path,
+                 path, path, home);
+        EXPECT(system(command) == 0);
+        free(ms_cache_clear_json(home, (const unsigned char*)clear_dxmt, strlen(clear_dxmt)));
+        snprintf(path, sizeof(path), "%s/kept/43/file", home);
+        EXPECT(access(path, F_OK) == 0);
+        unsetenv("METALSHARP_VOLUMES_ROOT");
+    }
+
     /* The startup refresh and a migration's install never replace MetalSharp Wine at once: the
      * install lock is exclusive, and a pending or running migration keeps the refresh away. */
     {

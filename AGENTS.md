@@ -76,7 +76,7 @@ Runtime paths:
 | `bottles/<bottle_id>/` | Bottles |
 | `logs/` | Day logs; `logs/launches/` has one log per launch |
 | `run/` | IPC sockets (`0700`, owner-only) |
-| `shader-cache/<lane>/<appid>/`, `pipeline-cache/<lane>/<appid>/` | Caches. Mullion uses `mullion`; other FEX lanes use `fex-<lane>`. |
+| `shader-cache/<lane>/<appid>/`, `pipeline-cache/<lane>/<appid>/` | Caches. Mullion uses `mullion`; other FEX lanes use `fex-<lane>`. A link to `<game>/.metalsharp/…` for a game on another drive. |
 
 ## Backend API
 

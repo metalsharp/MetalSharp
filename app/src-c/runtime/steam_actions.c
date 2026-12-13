@@ -1102,8 +1102,9 @@ static bool x86_64_metalsharp_wine(void) {
     return !ms_wine_is_fex() && ms_wine_routes_lane("vkd3d");
 }
 
-static void set_launch_cache_env(const char* home, unsigned id, const char* pipeline) {
-    char fex_subdir[64], cache_folder[64];
+/* game_dir: the game's folder, whose drive its caches go on; NULL keeps them under MetalSharp's home */
+static void set_launch_cache_env(const char* home, unsigned id, const char* pipeline, const char* game_dir) {
+    char fex_subdir[64];
     const char* subdir = pipeline;
     char shader[PATH_MAX], cache[PATH_MAX], summary[PATH_MAX * 2];
     /* the last launch's game folder is not this one's */
@@ -1116,11 +1117,8 @@ static void set_launch_cache_env(const char* home, unsigned id, const char* pipe
     /* Mullion's caches are one folder for both runtimes where both run Mullion (cache.c ms_cache_lane_folder): a game
      * switched from one to the other finds its shaders converted and its pipelines compiled */
     ms_cache_adopt_mullion_cache(home, pipeline, id);
-    ms_cache_lane_folder(pipeline, cache_folder, sizeof(cache_folder));
-    snprintf(shader, sizeof(shader), "%s/shader-cache/%s/%u", home, cache_folder, id);
-    snprintf(cache, sizeof(cache), "%s/pipeline-cache/%s/%u", home, cache_folder, id);
-    (void)ensure_directory(shader);
-    (void)ensure_directory(cache);
+    (void)ms_cache_game_folder(home, "shader-cache", pipeline, id, game_dir, shader, sizeof(shader));
+    (void)ms_cache_game_folder(home, "pipeline-cache", pipeline, id, game_dir, cache, sizeof(cache));
     snprintf(summary, sizeof(summary), "shader=%s/;pipeline=%s/", shader, cache);
     setenv("METALSHARP_SHADER_CACHE_PATH", shader, 1);
     setenv("METALSHARP_PIPELINE_CACHE_PATH", cache, 1);
@@ -3785,7 +3783,7 @@ static char* spawn_wine_for_pipeline(const char* home, const char* pipeline, uns
         set_route_default_env(home, pipeline);
         set_game_opengl_env(0, pipeline);
         if (id > 0)
-            set_launch_cache_env(home, id, pipeline);
+            set_launch_cache_env(home, id, pipeline, NULL);
         /* FEX translates every trace call; the Steam client's CEF is slow enough without them. */
         setenv("WINEDEBUG",
                ms_wine_is_fex() || x86_64_metalsharp_wine() ? "-all" : "+vulkan,+d3d,+d3d11,+dxgi,+wined3d,+opengl", 1);
@@ -6008,7 +6006,8 @@ static bool crashrpt_beside_chromium(const char* dir, int depth) {
 }
 
 static void set_direct_game_env(const char* home, const char* prefix, unsigned id, const char* pipeline,
-                                const char* env_pipeline, const rockstar_launcher_game* rockstar) {
+                                const char* env_pipeline, const rockstar_launcher_game* rockstar,
+                                const char* game_dir) {
     char app_id[32];
     snprintf(app_id, sizeof(app_id), "%u", id);
     setenv("WINEPREFIX", prefix, 1);
@@ -6058,7 +6057,7 @@ static void set_direct_game_env(const char* home, const char* prefix, unsigned i
         }
     }
     set_game_opengl_env(id, env_pipeline);
-    set_launch_cache_env(home, id, env_pipeline);
+    set_launch_cache_env(home, id, env_pipeline, game_dir);
     if (pipeline_overrides(env_pipeline))
         setenv("WINEDLLOVERRIDES", pipeline_overrides(env_pipeline), 1);
     else
@@ -6221,7 +6220,7 @@ static bool write_fex_launch_env(const char* home, unsigned id, const char* pipe
         before = calloc(count + 1, sizeof(*before));
         for (size_t i = 0; before && i < count; i++)
             before[i] = strdup(environ[i]);
-        set_direct_game_env(home, prefix, id, pipeline, pipeline, NULL);
+        set_direct_game_env(home, prefix, id, pipeline, pipeline, NULL, game_dir ? game_dir : exe_dir);
 #define APPEND_LINE(...)                                                                                               \
     do {                                                                                                               \
         int needed = snprintf(NULL, 0, __VA_ARGS__);                                                                   \
@@ -6543,7 +6542,11 @@ static char* spawn_direct_game(const char* home, const char* executable, unsigne
         char* argv[32];
         size_t argc = 0;
         (void)app_id;
-        set_direct_game_env(home, prefix, id, pipeline, env_pipeline, rockstar);
+        char program_dir[PATH_MAX];
+        snprintf(program_dir, sizeof(program_dir), "%s", executable);
+        if (strrchr(program_dir, '/'))
+            *strrchr(program_dir, '/') = '\0';
+        set_direct_game_env(home, prefix, id, pipeline, env_pipeline, rockstar, program_dir);
         if (cpu_shim) {
             /* The wrapper restores DYLD_INSERT_LIBRARIES from this name. */
             setenv("METALSHARP_DYLD_INSERT_LIBRARIES", cpu_shim, 1);

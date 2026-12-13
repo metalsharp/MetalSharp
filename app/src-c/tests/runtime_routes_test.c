@@ -1028,12 +1028,12 @@ static void test_cs2_d3dmetal_cursor(const char* home) {
     char prefix[PATH_MAX];
     snprintf(prefix, sizeof(prefix), "%s/prefix-steam", home);
     unsetenv("METALSHARP_CONFINE_CURSOR");
-    set_direct_game_env(home, prefix, 730, "d3dmetal", "d3dmetal", NULL);
+    set_direct_game_env(home, prefix, 730, "d3dmetal", "d3dmetal", NULL, NULL);
     assert(getenv("METALSHARP_CONFINE_CURSOR") && !strcmp(getenv("METALSHARP_CONFINE_CURSOR"), "0"));
     unsetenv("METALSHARP_CONFINE_CURSOR");
-    set_direct_game_env(home, prefix, 730, "dxmt", "dxmt", NULL);
+    set_direct_game_env(home, prefix, 730, "dxmt", "dxmt", NULL, NULL);
     assert(!getenv("METALSHARP_CONFINE_CURSOR"));
-    set_direct_game_env(home, prefix, 570, "d3dmetal", "d3dmetal", NULL);
+    set_direct_game_env(home, prefix, 570, "d3dmetal", "d3dmetal", NULL, NULL);
     assert(!getenv("METALSHARP_CONFINE_CURSOR"));
 }
 
@@ -1045,12 +1045,12 @@ static void test_aoe2_no_mode_emulation(const char* home) {
     snprintf(prefix, sizeof(prefix), "%s/prefix-steam", home);
     unsetenv("WINEMETALGL_EMULATE_MODES");
     unsetenv("OPENGL_BACKEND");
-    set_direct_game_env(home, prefix, 813780, "dxmt", "dxmt", NULL);
+    set_direct_game_env(home, prefix, 813780, "dxmt", "dxmt", NULL, NULL);
     assert(getenv("WINEMETALGL_EMULATE_MODES") && !strcmp(getenv("WINEMETALGL_EMULATE_MODES"), "0"));
     assert(!getenv("OPENGL_BACKEND"));
-    set_direct_game_env(home, prefix, 813780, "d3dmetal", "d3dmetal", NULL);
+    set_direct_game_env(home, prefix, 813780, "d3dmetal", "d3dmetal", NULL, NULL);
     assert(getenv("WINEMETALGL_EMULATE_MODES") && !strcmp(getenv("WINEMETALGL_EMULATE_MODES"), "0"));
-    set_direct_game_env(home, prefix, 570, "dxmt", "dxmt", NULL);
+    set_direct_game_env(home, prefix, 570, "dxmt", "dxmt", NULL, NULL);
     assert(!getenv("WINEMETALGL_EMULATE_MODES"));
 }
 

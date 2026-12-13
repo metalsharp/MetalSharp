@@ -7,16 +7,21 @@
 
 #include "metalsharp_backend/json.h"
 #include "metalsharp_backend/json_writer.h"
+#include "metalsharp_backend/library_locations.h"
 #include "metalsharp_backend/wine_runtime.h"
 
+#include <copyfile.h>
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
+#include <libproc.h>
 #include <limits.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mount.h>
+#include <sys/param.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -48,12 +53,31 @@ static bool numeric_name(const char* name) {
     return true;
 }
 
+/* What a game's link in MetalSharp's cache folders leads to (ms_cache_game_folder): only a folder of the same app id
+ * in a .metalsharp cache folder counts, so nothing else is ever measured or removed through one. */
+static bool cache_link_target(const char* path, char out[PATH_MAX]) {
+    const char* id = strrchr(path, '/');
+    const char* end;
+    ssize_t length;
+    if (!id || !numeric_name(id + 1) || (length = readlink(path, out, PATH_MAX - 1)) <= 0)
+        return false;
+    out[length] = '\0';
+    end = strrchr(out, '/');
+    return out[0] == '/' && !strstr(out, "/../") && end && !strcmp(end, id) &&
+           (strstr(out, "/.metalsharp/shader-cache/") || strstr(out, "/.metalsharp/pipeline-cache/"));
+}
+
 static void collect_stats(const char* path, unsigned depth, struct cache_stats* stats) {
+    char linked[PATH_MAX];
     struct stat st;
     DIR* dir;
     struct dirent* entry;
     if (lstat(path, &st) != 0)
         return;
+    if (S_ISLNK(st.st_mode) && cache_link_target(path, linked)) {
+        collect_stats(linked, depth, stats);
+        return;
+    }
     if ((unsigned long long)st.st_mtime > stats->newest && depth > 0)
         stats->newest = (unsigned long long)st.st_mtime;
     if (S_ISREG(st.st_mode)) {
@@ -86,12 +110,15 @@ static void collect_stats(const char* path, unsigned depth, struct cache_stats* 
 }
 
 static bool remove_tree(const char* path) {
+    char linked[PATH_MAX];
     struct stat st;
     DIR* dir;
     struct dirent* entry;
     bool ok = true;
     if (lstat(path, &st) != 0)
         return errno == ENOENT;
+    if (S_ISLNK(st.st_mode) && cache_link_target(path, linked))
+        return access(linked, F_OK) == 0 && remove_tree(linked) && unlink(path) == 0;
     if (!S_ISDIR(st.st_mode))
         return unlink(path) == 0;
     dir = opendir(path);
@@ -110,6 +137,107 @@ static bool remove_tree(const char* path) {
     if (rmdir(path) != 0)
         ok = false;
     return ok;
+}
+
+bool ms_cache_remove_tree(const char* path) {
+    return remove_tree(path);
+}
+
+static bool make_directories(const char* path) {
+    char part[PATH_MAX];
+    struct stat st;
+    if (snprintf(part, sizeof(part), "%s", path) >= (int)sizeof(part))
+        return false;
+    for (char* slash = strchr(part + 1, '/'); slash; slash = strchr(slash + 1, '/')) {
+        *slash = '\0';
+        if (mkdir(part, 0755) != 0 && errno != EEXIST)
+            return false;
+        *slash = '/';
+    }
+    return (mkdir(part, 0755) == 0 || errno == EEXIST) && stat(part, &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+/* Whether a program has one of a folder's databases open (Mullion's shader store, VKD3D-Proton's and DXVK's caches). */
+static bool caches_in_use(const char* path) {
+    DIR* dir = opendir(path);
+    struct dirent* entry;
+    bool used = false;
+    while (dir && !used && (entry = readdir(dir)) != NULL) {
+        char* file;
+        pid_t pids[8];
+        if (!strstr(entry->d_name, ".db") && !strstr(entry->d_name, "cache"))
+            continue;
+        if ((file = join_path(path, entry->d_name)) != NULL)
+            used = proc_listpidspath(PROC_ALL_PIDS, 0, file, 0, pids, sizeof(pids)) > 0;
+        free(file);
+    }
+    if (dir)
+        closedir(dir);
+    return used;
+}
+
+/* Moves a folder of caches to `to`, on whichever drive, and leaves it where it is when that fails. Where both have
+ * caches the larger are kept. */
+static bool move_caches(const char* from, const char* to) {
+    struct cache_stats source = {0}, held = {0};
+    struct statfs volume;
+    char parent[PATH_MAX], partial[PATH_MAX];
+    char* slash;
+    collect_stats(from, 1, &source);
+    collect_stats(to, 1, &held);
+    if (source.files == 0 || (held.files != 0 && held.bytes >= source.bytes))
+        return (caches_in_use(from) ? false : remove_tree(from)) && make_directories(to);
+    if (caches_in_use(from) || caches_in_use(to) || snprintf(parent, sizeof(parent), "%s", to) >= (int)sizeof(parent) ||
+        snprintf(partial, sizeof(partial), "%s.moving", to) >= (int)sizeof(partial) || !(slash = strrchr(parent, '/')))
+        return false;
+    *slash = '\0';
+    if (!make_directories(parent) || !remove_tree(partial))
+        return false;
+    if (rename(from, partial) != 0) {
+        /* another drive: copied with a tenth of their size to spare, and gone from here once they are there whole */
+        if (errno != EXDEV || statfs(parent, &volume) != 0 ||
+            (unsigned long long)volume.f_bavail * volume.f_bsize < source.bytes + source.bytes / 10)
+            return false;
+        fprintf(stderr, "metalsharp: moving %llu MB of a game's shader caches from %s to %s\n", source.bytes >> 20, from,
+                to);
+        if (copyfile(from, partial, NULL, COPYFILE_DATA | COPYFILE_RECURSIVE) != 0) {
+            (void)remove_tree(partial);
+            return false;
+        }
+        (void)remove_tree(from);
+    }
+    return remove_tree(to) && rename(partial, to) == 0;
+}
+
+/* The tests' stand-in for /Volumes (library_locations.h) holds folders that count as drives: the length of the one a
+ * path is in, 0 for none. */
+static size_t test_drive(const char* path) {
+    const char* root = ms_library_volumes_root();
+    size_t length = strlen(root);
+    const char* end;
+    if (!strcmp(root, "/Volumes") || strncmp(path, root, length) || path[length] != '/')
+        return 0;
+    end = strchr(path + length + 1, '/');
+    return end ? (size_t)(end - path) : strlen(path);
+}
+
+/* Whether two folders are on one drive; false when either is not there. */
+static bool same_drive(const char* left, const char* right) {
+    size_t drive = test_drive(left);
+    struct stat a, b;
+    return stat(left, &a) == 0 && stat(right, &b) == 0 && a.st_dev == b.st_dev && drive == test_drive(right) &&
+           !strncmp(left, right, drive);
+}
+
+/* Whether a game's folder is on another drive than MetalSharp's home, one that can hold its caches: a local, writable
+ * volume. */
+static bool on_another_drive(const char* home, const char* game_dir) {
+    struct statfs volume;
+    if (game_dir[0] != '/' || access(game_dir, W_OK | X_OK) != 0 || same_drive(home, game_dir))
+        return false;
+    /* FAT holds no file past 4 GB, which a game's shader database can pass */
+    return statfs(game_dir, &volume) == 0 && (volume.f_flags & MNT_LOCAL) && !(volume.f_flags & MNT_RDONLY) &&
+           strcmp(volume.f_fstypename, "msdos");
 }
 
 static char* cache_path(const char* home, const char* type) {
@@ -155,7 +283,8 @@ static void write_summary(ms_json_writer* writer, const char* path) {
 }
 
 /* The caches per graphics lane, on both runtimes. Each game's go in shader-cache/<lane>/<appid> and
- * pipeline-cache/<lane>/<appid> (steam_actions.c set_launch_cache_env), where the FEX runtime's lanes are
+ * pipeline-cache/<lane>/<appid> (steam_actions.c set_launch_cache_env), links to the game's own drive where that is
+ * another one (ms_cache_game_folder), where the FEX runtime's lanes are
  * fex-<lane>. Mullion is "dxmt" (and "dxmt_32"); Metal's own pipeline cache for its games is in the user's
  * cache folder, mullion/<exe>/com.apple.metal, beside Mullion's shader databases for games started without
  * MetalSharp's environment. The x86_64 runtime also has D3DMetal's lane, whose Metal shader cache the launch
@@ -263,13 +392,55 @@ void ms_cache_adopt_mullion_cache(const char* home, const char* lane, unsigned a
         keep = held[0] && (!held[1] || bytes[0] >= bytes[1]) ? 0 : 1;
         snprintf(parent, sizeof(parent), "%s/%s/%s", home, kinds[k], folder);
         (void)mkdir(parent, 0755);
-        /* an empty shared folder made at an earlier launch gives way */
-        (void)rmdir(shared);
+        /* an empty shared folder made at an earlier launch gives way, or the link to one on the game's drive */
+        if (rmdir(shared) != 0 && errno == ENOTDIR)
+            (void)unlink(shared);
         if (rename(own[keep], shared) != 0)
             continue;
         if (held[1 - keep])
             (void)remove_tree(own[1 - keep]);
     }
+}
+
+bool ms_cache_game_folder(const char* home, const char* kind, const char* lane, unsigned appid, const char* game_dir,
+                          char* out, size_t out_size) {
+    char folder[64], own[PATH_MAX], wanted[PATH_MAX], linked[PATH_MAX];
+    struct stat st;
+    bool is_link;
+    ms_cache_lane_folder(lane, folder, sizeof(folder));
+    if (snprintf(own, sizeof(own), "%s/%s/%s/%u", home, kind, folder, appid) >= (int)sizeof(own) ||
+        snprintf(out, out_size, "%s", own) >= (int)out_size)
+        return false;
+    is_link = lstat(own, &st) == 0 && S_ISLNK(st.st_mode);
+    if (is_link && !cache_link_target(own, linked))
+        return true; /* a link someone else made: theirs */
+    /* on the game's drive already: a launch may name the game's folder or its program's, and both are right */
+    if (is_link && access(linked, W_OK | X_OK) == 0 && (!game_dir || same_drive(linked, game_dir)))
+        return snprintf(out, out_size, "%s", linked) < (int)out_size;
+    if (!game_dir || !strcmp(lane, "d3dmetal") || !on_another_drive(home, game_dir) ||
+        snprintf(wanted, sizeof(wanted), "%s/.metalsharp/%s/%s/%u", game_dir, kind, folder, appid) >=
+            (int)sizeof(wanted)) {
+        /* the game is on MetalSharp's drive now: so are its caches */
+        if (is_link && unlink(own) == 0 && access(linked, F_OK) == 0 && !move_caches(linked, own) &&
+            symlink(linked, own) == 0)
+            return snprintf(out, out_size, "%s", linked) < (int)out_size;
+        (void)make_directories(own);
+        return true;
+    }
+    if (is_link) {
+        /* the game was moved to another drive, or its folder was removed and it is installed again */
+        if (access(linked, F_OK) == 0 ? !move_caches(linked, wanted) : !make_directories(wanted))
+            return snprintf(out, out_size, "%s", linked) < (int)out_size;
+        (void)unlink(own);
+    } else if (lstat(own, &st) == 0 ? !move_caches(own, wanted) : !make_directories(wanted)) {
+        (void)make_directories(own);
+        return true;
+    }
+    *strrchr(own, '/') = '\0';
+    (void)make_directories(own);
+    own[strlen(own)] = '/';
+    (void)symlink(wanted, own);
+    return snprintf(out, out_size, "%s", wanted) < (int)out_size;
 }
 
 /* Mullion's folder in the user's cache folder: Metal's pipeline cache for every Mullion game (one

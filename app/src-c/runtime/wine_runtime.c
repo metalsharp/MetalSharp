@@ -2,6 +2,8 @@
 #define _DARWIN_C_SOURCE
 #endif
 #include "metalsharp_backend/wine_runtime.h"
+
+#include "metalsharp_backend/cache.h"
 #include "metalsharp_backend/json.h"
 #include "metalsharp_backend/json_writer.h"
 #include "metalsharp_backend/logs.h"
@@ -2106,7 +2108,7 @@ bool ms_wine_uninstall_runtime(const char* home, const char* variant, bool* swit
     /* its lanes' caches (what is left of a folder that cannot be removed does no harm) */
     for (size_t i = 0; i < cache_count; i++)
         if (format_path(path, sizeof(path), "%s/%s", home, caches[i]))
-            (void)remove_tree(path);
+            (void)ms_cache_remove_tree(path);
     return true;
 }
 

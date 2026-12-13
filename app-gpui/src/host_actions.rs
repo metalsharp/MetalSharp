@@ -230,11 +230,51 @@ pub fn verify_data_access(home: &Path) -> Value {
     json!({"ok": ok, "path": home.to_string_lossy(), "checks": checks})
 }
 
+/// The caches of games on other drives, which `<kind>/<lane>/<appid>` under MetalSharp's home links to (cache.c
+/// `ms_cache_game_folder`). Only a folder of the same app id in a `.metalsharp` cache folder counts.
+fn linked_game_caches(home: &Path) -> Vec<PathBuf> {
+    let mut caches = Vec::new();
+    for kind in ["shader-cache", "pipeline-cache"] {
+        let lanes = std::fs::read_dir(home.join(kind))
+            .into_iter()
+            .flatten()
+            .flatten();
+        for lane in lanes {
+            let games = std::fs::read_dir(lane.path())
+                .into_iter()
+                .flatten()
+                .flatten();
+            for game in games {
+                let Ok(target) = std::fs::read_link(game.path()) else {
+                    continue;
+                };
+                let ours = target
+                    .to_string_lossy()
+                    .contains(&format!("/.metalsharp/{kind}/"))
+                    && !target
+                        .components()
+                        .any(|part| part == std::path::Component::ParentDir)
+                    && target.file_name() == Some(game.file_name().as_os_str())
+                    && game
+                        .file_name()
+                        .to_string_lossy()
+                        .bytes()
+                        .all(|byte| byte.is_ascii_digit());
+                if target.is_absolute() && ours && target.is_dir() {
+                    caches.push(target);
+                }
+            }
+        }
+    }
+    caches
+}
+
 /// main `metalsharpRelatedDataPaths` (Electron-specific entries map to this app's identifiers).
 pub fn related_data_paths(home: &Path) -> Vec<PathBuf> {
     let user = user_home();
     let library = user.join("Library");
-    let mut paths = Vec::new();
+    // ahead of the home, whose links lead to them
+    let mut paths = linked_game_caches(home);
     // a data folder on an external drive: its folder there, ahead of the link to it
     if std::fs::symlink_metadata(home).is_ok_and(|meta| meta.file_type().is_symlink()) {
         if let Ok(folder) = std::fs::canonicalize(home) {
@@ -846,6 +886,33 @@ fn gamejolt_title(reply: &Value) -> Option<String> {
         .or_else(|| reply.get("game"))?;
     let title = game.get("title")?.as_str()?.trim();
     (!title.is_empty() && title.chars().count() <= 160).then(|| title.to_string())
+}
+
+#[cfg(test)]
+mod linked_cache_tests {
+    use super::*;
+
+    #[test]
+    fn uninstall_takes_the_caches_on_the_games_drives_and_nothing_else() {
+        let root =
+            std::env::temp_dir().join(format!("metalsharp-linked-caches-{}", std::process::id()));
+        let home = root.join("home");
+        let cache = root.join("Drive/Game/.metalsharp/shader-cache/mullion/42");
+        let theirs = root.join("Drive/Other/43");
+        let lane = home.join("shader-cache/mullion");
+        for folder in [&cache, &theirs, &lane, &lane.join("7")] {
+            std::fs::create_dir_all(folder).unwrap();
+        }
+        std::os::unix::fs::symlink(&cache, lane.join("42")).unwrap();
+        std::os::unix::fs::symlink(&theirs, lane.join("43")).unwrap();
+        std::os::unix::fs::symlink(
+            root.join("Away/.metalsharp/shader-cache/mullion/44"),
+            lane.join("44"),
+        )
+        .unwrap();
+        assert_eq!(linked_game_caches(&home), vec![cache]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 }
 
 #[cfg(test)]
