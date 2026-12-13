@@ -6,7 +6,9 @@ MetalSharp 1.12.0 runs on [MetalSharp Wine 15.0](https://github.com/metalsharp/M
 
 ### Added
 
+- **D3DMetal on the FEX runtime** — Apple's Game Porting Toolkit 4.0 beta 4 has an Arm64 D3DMetal, and MetalSharp Wine now runs it. On macOS 27 and later, 64-bit games have a **D3DMetal** lane in the menu next to Play. No game is moved to it: it is there to pick. A game with the **EAC** switch on, which runs on MetalSharp Wine's Linux engine, can use it too.
 - **The game you are playing, on Discord** — **Settings > Integrations > Discord > Show the game I'm playing** puts the game's name, artwork and play time on your Discord profile, for games from every store page. It is off until you turn it on, and needs only the normal Discord app running on this Mac. A game you hid is not shown.
+- **Remove one game's shader caches** — Game Settings has a **Storage** tab that shows what the game's caches take on D3DMetal, Mullion, VKD3D / DXVK and OpenGL, each with a **Remove Shader Cache** button. Other games' caches, saves and settings stay.
 
 ### Changed
 
@@ -17,14 +19,19 @@ MetalSharp 1.12.0 runs on [MetalSharp Wine 15.0](https://github.com/metalsharp/M
   - **Controllers:** many more work without setup, vibration lasts until the game stops it, triggers and sticks report their full resolution, and the Home button no longer opens Launchpad.
   - **Prefixes:** creating one no longer freezes when several programs start at once.
   - **Discord:** a game that supports Discord shows its own details through the Discord app on this Mac. Games with the EAC switch on do not have this yet.
-  - **Graphics engines:** Mullion `c886b625`, with fixes for Phantom Blade Zero's upscaling that have not been tried in the game; MetalVulkan 12.0 with later frame pacing work; WineMetalGL 4.8.0; and KosmicKrisp and Zink from newer Mesa. DXVK compiles pipelines in the background, and games on it rebuild their shader cache once, so expect some stutter the first time. `DXVK_ASYNC=0` in a game's environment waits for pipelines as before.
+  - **Graphics engines:** Mullion `a0a4ddfc`, with Phantom Blade Zero's upscaling fixed, faster Unreal shadows, and converted shaders that are still there after the Mac restarts; MetalVulkan 12.0 with later frame pacing work; WineMetalGL 4.8.0 and two later speedups for games like Minecraft; and KosmicKrisp and Zink from newer Mesa. DXVK compiles pipelines in the background, and games on it rebuild their shader cache once, so expect some stutter the first time. `DXVK_ASYNC=0` in a game's environment waits for pipelines as before.
   - **x86_64 runtime:** it now has Zink and KosmicKrisp, so Game Settings' **OpenGL renderer** and **Vulkan renderer** work there too.
   - **FEX runtime:** 89 FEX changes for speed and correctness, among them AVX for 32-bit programs.
 - **MetalVR 0.2.5 → 0.3.0** — a headset's Setup downloads and installs [MetalVR 0.3.0](https://github.com/metalsharp/MetalVR/releases/tag/v0.3.0), checked against its SHA-256. SteamVR games on a Quest stutter less and no longer flash an old view, clicking a VR game's window no longer slows the headset, and the HTC Vive Pro and its wands are recognised (its position tracking does not work yet). With MetalSharp Wine 15.0 it also plays VR games that draw with OpenGL, on WineMetalGL. With an older MetalVR installed, **Reinstall** in the **Headset** tab updates it.
+- **One order for the graphics menu** — D3DMetal, Mullion, VKD3D / DXVK, OpenGL, MetalVR, on both runtimes. Which lane a game runs on does not change.
+- **Mullion's switches are in Game Settings > Graphics** — Memory saver, Keep memory ready while idle and Detailed log were under Advanced.
+- **Shader caches stay with the game** — a game on an external drive keeps its shader caches on that drive, in its own folder, instead of filling the Mac's. Caches it already has are moved the next time it starts, and **Settings > Storage > Cache** still measures and clears them. Apple's D3DMetal engine and Metal's own cache stay on the Mac.
 - **Less work in the background** (#879, #880, #881, #882, #883, #884, by @Darkroom4364) — an idle backend no longer wakes about 100 times a second, the library reads its built-in rules once instead of once per installed game, the running-game and Steam checks share one process listing, and the window is drawn again only when something changed. Disk scans no longer run on the app's drawing thread.
 
 ### Fixed
 
+- **Diablo II: Resurrected starts and plays on FEX again** — part of its loader is so large once translated that FEX gave up on it, and the game hung at a black window or ended as it started, on every graphics lane. FEX translates it now.
+- **64-bit games on FEX get divide errors** — a game whose own code divides by zero was stopped. It now gets the error Windows gives it, and carries on if it handles it.
 - **Setup recovers from a damaged MetalSharp Wine** (#887) — when the copy of MetalSharp Wine in MetalSharp.app has a missing or changed file, setup stopped at "MetalSharp Wine's signature did not verify" however often it was tried. It now downloads the same MetalSharp Wine release (about 1.5 GB) and installs that. A copy that goes wrong is made a second time another way. When it still can't be installed, the message and `logs/setup-metalsharp-wine.log` name the file and say what to do.
 - **A failed MetalSharp Wine download says so** — it was reported as "the download is not a Wine runtime".
 

@@ -125,7 +125,7 @@ pub(super) struct LiveState {
     pub deck_games: Vec<LibGame>,
     /// The runtime (FEX or not) the lists were built for: the Steam library's and launchers' lanes, the deck pages'
     /// engine lists and the Sharp Library's entries. None until the first `/status`.
-    pub lists_fex: Option<bool>,
+    pub lists_runtime: Option<(bool, bool)>,
     pub deck_running: HashSet<u64>,
     /// What Discord shows, and when each running game started (epoch seconds).
     discord: crate::discord::Presence,
@@ -174,6 +174,8 @@ pub(super) struct LiveState {
     /// MetalVR's headset (`/metalvr/headset`), chosen in a MetalVR game's settings
     pub vr_headset: VrHeadset,
     pub tuning: GameTuning,
+    /// Game Settings > Storage, for the game they were measured for
+    pub game_caches: GameCaches,
     /// The featured game's standalone app (`/pack-app/status`): its kind and id, and the app's path
     /// in Applications when it has one.
     pub packed_app: Option<((&'static str, String), Option<String>)>,
@@ -261,6 +263,26 @@ impl GameTuning {
             eac: value.get("eac").and_then(Value::as_bool) == Some(true),
             busy: false,
         }
+    }
+}
+
+/// What one game's shader caches take per graphics route (`/cache/game-size`), shown in Game Settings > Storage.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct GameCaches {
+    /// The game measured.
+    pub key: Option<(LibraryPage, u64)>,
+    /// Bytes per lane; None until the backend has answered.
+    pub sizes: Option<HashMap<String, u64>>,
+    /// The lane whose caches are being removed.
+    pub removing: Option<&'static str>,
+}
+
+impl GameCaches {
+    /// The bytes of a lane of the game's, when they are known.
+    pub(super) fn bytes(&self, game: &LibGame, lane: &str) -> Option<u64> {
+        (self.key == Some(game.key()))
+            .then_some(self.sizes.as_ref()?)
+            .and_then(|sizes| sizes.get(lane).copied())
     }
 }
 
@@ -401,7 +423,7 @@ impl Default for LiveState {
             running: HashMap::new(),
             launching: None,
             deck_games: Vec::new(),
-            lists_fex: None,
+            lists_runtime: None,
             deck_running: HashSet::new(),
             discord: crate::discord::Presence::default(),
             discord_started: HashMap::new(),
@@ -436,6 +458,7 @@ impl Default for LiveState {
             vr_server_busy: false,
             vr_headset: VrHeadset::default(),
             tuning: GameTuning::default(),
+            game_caches: GameCaches::default(),
             packed_app: None,
             pack_app_busy: false,
             collection_saving: HashSet::new(),
@@ -797,7 +820,9 @@ impl MetalSharpApp {
     fn apply_backend_variant(&mut self, status: &Value, cx: &mut Context<Self>) {
         crate::variant::set_from_reply(status);
         self.retire_global_linuxhost(cx);
-        if !runtime_lists_stale(&mut self.live.lists_fex, crate::variant::is_fex()) {
+        // which runtime, and whether FEX has its D3DMetal lane (a MetalSharp Wine update can bring it)
+        let runtime = (crate::variant::is_fex(), crate::variant::fex_has_d3dmetal());
+        if !runtime_lists_stale(&mut self.live.lists_runtime, runtime) {
             return;
         }
         if let Some(sharp) = self.sharp_preview.clone() {
@@ -2460,6 +2485,119 @@ impl MetalSharpApp {
                         toast::error(cx, t!("Could not save {0}'s settings: {1}", name, detail));
                     }
                 }
+                cx.notify();
+            },
+        );
+    }
+
+    /// Measures the selected game's shader caches for Game Settings > Storage.
+    pub(super) fn load_game_caches(&mut self, cx: &mut Context<Self>) {
+        let Some(game) = self.games.get(self.selected_game) else {
+            return;
+        };
+        let key = game.key();
+        let body = game.cache_request();
+        if self.live.game_caches.key != Some(key) {
+            let removing = self.live.game_caches.removing;
+            self.live.game_caches = GameCaches {
+                key: Some(key),
+                sizes: None,
+                removing,
+            };
+        }
+        if !self.live.enabled {
+            return;
+        }
+        live::call(
+            cx,
+            "POST",
+            "/cache/game-size",
+            Some(body),
+            live::DEFAULT_TIMEOUT,
+            move |this, result, cx| {
+                if this.live.game_caches.key != Some(key) {
+                    return;
+                }
+                if let Some(lanes) = result
+                    .filter(is_ok)
+                    .as_ref()
+                    .and_then(|result| result.get("lanes"))
+                    .and_then(Value::as_object)
+                {
+                    this.live.game_caches.sizes = Some(
+                        lanes
+                            .iter()
+                            .filter_map(|(lane, sizes)| {
+                                Some((lane.clone(), sizes.get("bytes")?.as_u64()?))
+                            })
+                            .collect(),
+                    );
+                    cx.notify();
+                }
+            },
+        );
+    }
+
+    /// Game Settings > Storage > Remove Shader Cache: one route's caches of the selected game.
+    pub(super) fn remove_game_cache(
+        &mut self,
+        lane: &'static str,
+        name: &'static str,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.live.enabled || self.live.game_caches.removing.is_some() {
+            return;
+        }
+        let Some(game) = self.games.get(self.selected_game) else {
+            return;
+        };
+        let title = game.name.clone();
+        let mut body = game.cache_request();
+        body["lane"] = json!(lane);
+        self.live.game_caches.removing = Some(lane);
+        cx.notify();
+        live::call(
+            cx,
+            "POST",
+            "/cache/game-clear",
+            Some(body),
+            live::STEAM_LAUNCH_TIMEOUT,
+            move |this, result, cx| {
+                this.live.game_caches.removing = None;
+                match result {
+                    Some(result) if is_ok(&result) => {
+                        let freed = crate::settings_preview::format_bytes(
+                            result
+                                .get("bytes_freed")
+                                .and_then(Value::as_u64)
+                                .unwrap_or(0),
+                        );
+                        toast::success(
+                            cx,
+                            t!(
+                                "{0}: {1} shader cache removed, {2} freed",
+                                title,
+                                name,
+                                freed
+                            ),
+                        );
+                    }
+                    Some(result) if result.get("in_use").and_then(Value::as_bool) == Some(true) => {
+                        toast::error(
+                            cx,
+                            t!("{0} is using its shader cache. Quit it first.", title),
+                        )
+                    }
+                    other => {
+                        let detail = error_text(other.as_ref())
+                            .unwrap_or_else(|| t!("the backend did not answer").to_owned());
+                        toast::error(
+                            cx,
+                            t!("Could not remove {0}'s shader cache: {1}", title, detail),
+                        );
+                    }
+                }
+                this.load_game_caches(cx);
                 cx.notify();
             },
         );
@@ -5146,10 +5284,10 @@ fn ensure_metalsharp_dirs(home: &std::path::Path) {
 /// The build that set this home up (setup.json `runtime_variant`; without one, the FEX build when
 /// the Steam prefix is MetalSharp Wine's, else the regular build, 0.80.x and earlier) is not the build
 /// running: its prefixes must move to this build's Wine.
-/// Whether lists built for the runtime in `built_for` (None: none built yet) are stale now the backend runs `fex`; it
-/// then records `fex`. The first reply only records it: the lists load after it.
-fn runtime_lists_stale(built_for: &mut Option<bool>, fex: bool) -> bool {
-    built_for.replace(fex).is_some_and(|was| was != fex)
+/// Whether lists built for the runtime in `built_for` (None: none built yet) are stale now the backend runs `now`; it
+/// then records `now`. The first reply only records it: the lists load after it.
+fn runtime_lists_stale<T: Copy + PartialEq>(built_for: &mut Option<T>, now: T) -> bool {
+    built_for.replace(now).is_some_and(|was| was != now)
 }
 
 fn variant_switch_pending(setup: &Value, steam_prefix_arm64: bool, running_variant: &str) -> bool {

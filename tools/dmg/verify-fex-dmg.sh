@@ -6,7 +6,8 @@
 # - Resources/MetalSharp-Wine.app is present, passes codesign --deep --strict,
 #   keeps its cross-architecture entitlement and provisioning profile, has
 #   Contents/MacOS/wine, and is signed by the outer app's team;
-# - none of the x86_64 build's runtime bundles, x87sidecar or D3DMetal ship.
+# - none of the x86_64 build's runtime bundles, x87sidecar or D3DMetal ship
+#   (Apple's arm64 D3DMetal is inside MetalSharp-Wine.app).
 # An optional source MetalSharp-Wine.app must have the same CDHash.
 # METALSHARP_FEX_VERIFY_ALLOW_ADHOC=1 accepts an ad-hoc outer app (local and
 # unsigned builds) and then skips the team check.

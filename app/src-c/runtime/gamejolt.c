@@ -4,6 +4,7 @@
 #endif
 #endif
 #include "metalsharp_backend/gamejolt.h"
+#include "metalsharp_backend/cache.h"
 #include "metalsharp_backend/json.h"
 #include "metalsharp_backend/json_writer.h"
 #include "metalsharp_backend/process.h"
@@ -929,9 +930,12 @@ static void write_pipeline_options(ms_json_writer* writer) {
     static const char* const options[][2] = {
         {"d3dmetal", "D3DMetal"}, {"vkd3d", "VKD3D / DXVK"}, {"dxmt", "Mullion (DXMT)"}, {"wine_bare", "OpenGL"}};
     static const char* const fex_options[][2] = {
-        {"dxmt", "Mullion (DXMT)"}, {"vkd3d", "VKD3D / DXVK"}, {"wine_bare", "OpenGL"}};
+        {"dxmt", "Mullion (DXMT)"}, {"vkd3d", "VKD3D / DXVK"}, {"wine_bare", "OpenGL"}, {"d3dmetal", "D3DMetal"}};
     const char* const(*list)[2] = ms_wine_is_fex() ? fex_options : options;
     size_t count = ms_wine_is_fex() ? sizeof(fex_options) / sizeof(fex_options[0]) : sizeof(options) / sizeof(options[0]);
+    /* D3DMetal where MetalSharp Wine carries it */
+    if (ms_wine_is_fex() && strcmp(ms_wine_route_pipeline("d3dmetal"), "d3dmetal"))
+        count--;
     ms_json_writer_array_begin(writer);
     for (size_t i = 0; i < count; ++i) {
         ms_json_writer_object_begin(writer);
@@ -1273,7 +1277,7 @@ static void gamejolt_stage_route(const char* home, const char* id, const char* e
         if (!native && executable[0] && install_dir[0]) {
             (void)ms_steam_stage_route_for_executable(home, engine, install_dir, executable);
             /* The fex build: the game takes its route from launch.env however it starts. */
-            (void)ms_steam_write_game_launch_env(home, (unsigned)path_hash(executable) | 0x80000000u, engine,
+            (void)ms_steam_write_game_launch_env(home, ms_cache_gamejolt_id(executable, true), engine,
                                                  install_dir, executable);
         }
         free(executable);
@@ -1597,14 +1601,14 @@ char* ms_gamejolt_launch_json(const char* home, const unsigned char* body, size_
     if (!native) {
         /* The top bit marks a synthetic (non-Steam) id; without it the fex build's direct launch would
          * give the game a SteamAppId. */
-        unsigned synthetic_id = (unsigned)path_hash(executable) | (ms_wine_is_fex() ? 0x80000000u : 0);
+        unsigned synthetic_id = ms_cache_gamejolt_id(executable, ms_wine_is_fex());
         ms_json_writer request_writer;
         char* launch_body;
         char* result;
         ms_json_writer_init(&request_writer);
         ms_json_writer_object_begin(&request_writer);
         ms_json_writer_key(&request_writer, "appid");
-        ms_json_writer_u64(&request_writer, synthetic_id ? synthetic_id : 1);
+        ms_json_writer_u64(&request_writer, synthetic_id);
         ms_json_writer_key(&request_writer, "exePath");
         ms_json_writer_string(&request_writer, executable);
         ms_json_writer_key(&request_writer, "pipeline");

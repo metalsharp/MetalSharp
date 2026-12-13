@@ -10,6 +10,7 @@ pub(super) enum GameSettingsTab {
     Runtime,
     Advanced,
     Presentation,
+    Storage,
     Headset,
     Uninstall,
 }
@@ -21,6 +22,7 @@ impl GameSettingsTab {
             Self::Runtime => t!("Runtime"),
             Self::Advanced => t!("Advanced"),
             Self::Presentation => t!("Presentation"),
+            Self::Storage => t!("Storage"),
             Self::Headset => t!("Headset"),
             Self::Uninstall => t!("Uninstall"),
         }
@@ -32,7 +34,9 @@ impl GameSettingsTab {
                 t!("What the game keeps on MetalVR: synchronization, MetalFX and the Metal HUD.")
             }
             Self::Graphics => {
-                t!("Synchronization, upscaling and the drivers the game's graphics run on.")
+                t!(
+                    "Synchronization, upscaling, the drivers the game's graphics run on, and Mullion's switches."
+                )
             }
             Self::Runtime => {
                 t!(
@@ -46,6 +50,9 @@ impl GameSettingsTab {
             }
             Self::Presentation => {
                 t!("How the game is shown: its name, window, resolution, frame rate and Retina.")
+            }
+            Self::Storage => {
+                t!("The shader caches this game has made on this Mac, one for each graphics route.")
             }
             Self::Headset => t!("The headset MetalVR streams this game to, and its setup."),
             Self::Uninstall => {
@@ -77,6 +84,31 @@ const HUD_METRICS: [(&str, &str); 20] = [
     ("rosetta", "Rosetta"),
     ("layersize", tn!("Layer size")),
     ("layerscale", tn!("Layer scale")),
+];
+
+/// The graphics routes whose shader caches Game Settings > Storage removes, in the graphics menu's order: the lane
+/// (`/cache/game-size`), its name and what it keeps for a game.
+pub(super) const GAME_CACHE_LANES: [(&str, &str, &str); 4] = [
+    (
+        "d3dmetal",
+        "D3DMetal",
+        tn!("Shaders Apple's D3DMetal has converted for this game."),
+    ),
+    (
+        "dxmt",
+        "Mullion",
+        tn!("Shaders and pipelines Mullion has built for this game."),
+    ),
+    (
+        "vkd3d",
+        "VKD3D / DXVK",
+        tn!("What VKD3D-Proton, DXVK and MoltenVK keep for this game."),
+    ),
+    (
+        "wine_bare",
+        "OpenGL",
+        tn!("Pipelines WineMetalGL has compiled for this game."),
+    ),
 ];
 
 /// The macOS major version (26 for macOS 26), or 0 when it can't be read.
@@ -115,10 +147,15 @@ impl MetalSharpApp {
             .get(self.selected_game)
             .is_some_and(|game| self.can_uninstall(game));
         match (self.live.selected_pipeline == "metalvr", uninstall) {
-            (true, false) => &[GameSettingsTab::Headset, GameSettingsTab::Graphics],
+            (true, false) => &[
+                GameSettingsTab::Headset,
+                GameSettingsTab::Graphics,
+                GameSettingsTab::Storage,
+            ],
             (true, true) => &[
                 GameSettingsTab::Headset,
                 GameSettingsTab::Graphics,
+                GameSettingsTab::Storage,
                 GameSettingsTab::Uninstall,
             ],
             (false, false) => &[
@@ -126,12 +163,14 @@ impl MetalSharpApp {
                 GameSettingsTab::Runtime,
                 GameSettingsTab::Advanced,
                 GameSettingsTab::Presentation,
+                GameSettingsTab::Storage,
             ],
             (false, true) => &[
                 GameSettingsTab::Graphics,
                 GameSettingsTab::Runtime,
                 GameSettingsTab::Advanced,
                 GameSettingsTab::Presentation,
+                GameSettingsTab::Storage,
                 GameSettingsTab::Uninstall,
             ],
         }
@@ -165,6 +204,7 @@ impl MetalSharpApp {
             GameSettingsTab::Runtime => self.runtime_rows(&game, narrow, cx),
             GameSettingsTab::Advanced => self.advanced_rows(&game, narrow, cx),
             GameSettingsTab::Presentation => self.presentation_rows(&game, narrow, cx),
+            GameSettingsTab::Storage => self.storage_rows(&game, narrow, cx),
             GameSettingsTab::Headset => self.headset_rows(narrow, cx),
             GameSettingsTab::Uninstall => self.uninstall_rows(&game, narrow, cx),
         };
@@ -184,6 +224,9 @@ impl MetalSharpApp {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.game_settings_tab = item;
                         this.hud_metrics_open = false;
+                        if item == GameSettingsTab::Storage {
+                            this.load_game_caches(cx);
+                        }
                         this.game_settings_scroll
                             .set_offset(gpui::point(px(0.0), px(0.0)));
                         cx.notify();
@@ -216,14 +259,18 @@ impl MetalSharpApp {
                     ),
             )
             .children(rows)
-            // the Uninstall tab changes nothing about how the game starts
-            .children((tab != GameSettingsTab::Uninstall).then(|| {
-                div()
-                    .pt(px(14.0))
-                    .text_size(px(12.0))
-                    .text_color(rgba((p.control_text << 8) | 0x80))
-                    .child(t!("Changes apply when the game next starts."))
-            }));
+            // the Storage and Uninstall tabs change nothing about how the game starts
+            .children(
+                (!matches!(tab, GameSettingsTab::Storage | GameSettingsTab::Uninstall)).then(
+                    || {
+                        div()
+                            .pt(px(14.0))
+                            .text_size(px(12.0))
+                            .text_color(rgba((p.control_text << 8) | 0x80))
+                            .child(t!("Changes apply when the game next starts."))
+                    },
+                ),
+            );
         let scroller = div()
             .relative()
             .flex_1()
@@ -552,6 +599,39 @@ impl MetalSharpApp {
             ),
             narrow,
         ));
+        if tunable {
+            rows.push(p.setting_row(
+            "Mullion",
+            t!("For Direct3D 10, 11 and 12 on the Mullion route. Each switch is a variable in Advanced's environment \
+             variables. This game only."),
+            div(),
+            narrow,
+        ));
+            for (index, switch) in crate::mullion_switches::SWITCHES.iter().enumerate() {
+                let on = switch.is_on(&tuning.env);
+                rows.push(
+                    p.setting_row(
+                        crate::i18n::text(switch.title),
+                        crate::i18n::text(switch.hint),
+                        p.switch(switch.id, on)
+                            .debug_selector(|| switch.id.into())
+                            .opacity(if enabled { 1.0 } else { 0.5 })
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                let switch = &crate::mullion_switches::SWITCHES[index];
+                                let env = switch.turned(&this.live.tuning.env, !on);
+                                this.save_game_tuning(
+                                    json!({"env": env}),
+                                    Some(t!(
+                                        "Mullion setting saved (it applies at its next start)"
+                                    )),
+                                    cx,
+                                )
+                            })),
+                        narrow,
+                    ),
+                );
+            }
+        }
         rows
     }
 
@@ -948,35 +1028,6 @@ impl MetalSharpApp {
                 narrow,
             ),
         );
-        rows.push(p.setting_row(
-            "Mullion",
-            t!("For Direct3D 10, 11 and 12 on the Mullion route. Each switch is a variable in the environment variables \
-             above, and applies at the game's next start."),
-            div(),
-            narrow,
-        ));
-        for (index, switch) in crate::mullion_switches::SWITCHES.iter().enumerate() {
-            let on = switch.is_on(&tuning.env);
-            rows.push(
-                p.setting_row(
-                    crate::i18n::text(switch.title),
-                    crate::i18n::text(switch.hint),
-                    p.switch(switch.id, on)
-                        .debug_selector(|| switch.id.into())
-                        .opacity(if enabled { 1.0 } else { 0.5 })
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            let switch = &crate::mullion_switches::SWITCHES[index];
-                            let env = switch.turned(&this.live.tuning.env, !on);
-                            this.save_game_tuning(
-                                json!({"env": env}),
-                                Some(t!("Mullion setting saved (it applies at its next start)")),
-                                cx,
-                            )
-                        })),
-                    narrow,
-                ),
-            );
-        }
         rows
     }
 
@@ -1092,6 +1143,71 @@ impl MetalSharpApp {
 
     /// The Uninstall tab: what uninstalling the game removes and keeps, and the button that asks to (the same
     /// prompt as its art menu's Uninstall…).
+    /// Game Settings > Storage: what the game's shaders take on each graphics route, each with a button that
+    /// removes them.
+    fn storage_rows(&self, game: &LibGame, narrow: bool, cx: &mut Context<Self>) -> Vec<gpui::Div> {
+        let p = self.theme.page_palette();
+        let caches = &self.live.game_caches;
+        let installed = self.tunable(game);
+        let running = self.is_running(game.appid);
+        let mut rows = Vec::new();
+        for (index, (lane, name, hint)) in GAME_CACHE_LANES.into_iter().enumerate() {
+            let size = caches.bytes(game, lane);
+            let removing = caches.removing == Some(lane);
+            let enabled = installed && !running && caches.removing.is_none() && size != Some(0);
+            let kept = match size {
+                Some(0) => t!("Empty").to_owned(),
+                Some(bytes) => crate::settings_preview::format_bytes(bytes),
+                None => String::new(),
+            };
+            let hint = crate::i18n::text(hint);
+            rows.push(
+                p.setting_row(
+                    name,
+                    if kept.is_empty() {
+                        hint.to_owned()
+                    } else {
+                        format!("{hint} {kept}")
+                    },
+                    p.button(
+                        ("game-cache-remove", index),
+                        if removing {
+                            t!("Removing…")
+                        } else {
+                            t!("Remove Shader Cache")
+                        },
+                        false,
+                    )
+                    .debug_selector(move || format!("game-cache-{lane}"))
+                    .opacity(if enabled { 1.0 } else { 0.5 })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if enabled {
+                            this.remove_game_cache(lane, name, cx);
+                        }
+                    })),
+                    narrow,
+                ),
+            );
+        }
+        rows.push(
+            div()
+                .pt(px(14.0))
+                .text_size(px(12.0))
+                .line_height(px(18.0))
+                .text_color(rgba((p.control_text << 8) | 0x80))
+                .child(if running {
+                    t!("The game is running. Quit it to remove its shader caches.")
+                } else if !installed {
+                    t!("Install the game first.")
+                } else {
+                    t!(
+                        "The game makes its shaders again as it runs, so it can stutter or load slower the first time. Saves and settings stay."
+                    )
+                }),
+        );
+        rows
+    }
+
     fn uninstall_rows(
         &self,
         game: &LibGame,
