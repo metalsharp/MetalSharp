@@ -135,7 +135,8 @@ Play clicked
 - The folder name comes from `ms_cache_lane_folder` (`cache.c`). The launch sets `MULLION_SHADER_CACHE_PATH`, `VKD3D_SHADER_CACHE_PATH`, `DXVK_STATE_CACHE_PATH` and `MTL_SHADER_CACHE_DIR`.
 - A game on another drive than `~/.metalsharp` keeps its caches in its own folder, `<game>/.metalsharp/<shader-cache or pipeline-cache>/<lane folder>/<appid>/`, and the folder in the table is a link to it (`ms_cache_game_folder`). Caches made before move at the next launch, and follow a game that moves to another drive. D3DMetal's lane, network shares, read-only volumes and FAT drives keep them in `~/.metalsharp`.
 - Metal's own pipeline cache for Mullion games stays on the Mac's drive: Metal cannot write the working files of a pipeline archive when its cache is on an external one. It is in the user's cache folder (`mullion/<exe>/com.apple.metal`) and is shared by every Mullion game.
-- Endpoints: `GET /cache/size`, `POST /cache/clear`.
+- **Game Settings > Storage** shows and removes one game's caches per lane, of both runtimes (`ms_cache_game_size_json`, `ms_cache_game_clear_json`). They are the `<appid>` folders above and what the graphics libraries keep under the names of the game's programs (the `.exe` files in its folder): `d3dm/<exe>` and `mullion/<exe>` in the user's cache folder, `MoltenVK/<exe>*` and `WineMetalGL/pipelines/<exe>*` in `~/Library/Caches`, and VKD3D-Proton's and DXVK's files beside a program. Nothing is removed while a program has the caches open.
+- Endpoints: `GET /cache/size`, `POST /cache/clear`, `POST /cache/game-size`, `POST /cache/game-clear`.
 
 ## Logs
 

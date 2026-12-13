@@ -174,6 +174,8 @@ pub(super) struct LiveState {
     /// MetalVR's headset (`/metalvr/headset`), chosen in a MetalVR game's settings
     pub vr_headset: VrHeadset,
     pub tuning: GameTuning,
+    /// Game Settings > Storage, for the game they were measured for
+    pub game_caches: GameCaches,
     /// The featured game's standalone app (`/pack-app/status`): its kind and id, and the app's path
     /// in Applications when it has one.
     pub packed_app: Option<((&'static str, String), Option<String>)>,
@@ -261,6 +263,26 @@ impl GameTuning {
             eac: value.get("eac").and_then(Value::as_bool) == Some(true),
             busy: false,
         }
+    }
+}
+
+/// What one game's shader caches take per graphics route (`/cache/game-size`), shown in Game Settings > Storage.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct GameCaches {
+    /// The game measured.
+    pub key: Option<(LibraryPage, u64)>,
+    /// Bytes per lane; None until the backend has answered.
+    pub sizes: Option<HashMap<String, u64>>,
+    /// The lane whose caches are being removed.
+    pub removing: Option<&'static str>,
+}
+
+impl GameCaches {
+    /// The bytes of a lane of the game's, when they are known.
+    pub(super) fn bytes(&self, game: &LibGame, lane: &str) -> Option<u64> {
+        (self.key == Some(game.key()))
+            .then_some(self.sizes.as_ref()?)
+            .and_then(|sizes| sizes.get(lane).copied())
     }
 }
 
@@ -436,6 +458,7 @@ impl Default for LiveState {
             vr_server_busy: false,
             vr_headset: VrHeadset::default(),
             tuning: GameTuning::default(),
+            game_caches: GameCaches::default(),
             packed_app: None,
             pack_app_busy: false,
             collection_saving: HashSet::new(),
@@ -2462,6 +2485,119 @@ impl MetalSharpApp {
                         toast::error(cx, t!("Could not save {0}'s settings: {1}", name, detail));
                     }
                 }
+                cx.notify();
+            },
+        );
+    }
+
+    /// Measures the selected game's shader caches for Game Settings > Storage.
+    pub(super) fn load_game_caches(&mut self, cx: &mut Context<Self>) {
+        let Some(game) = self.games.get(self.selected_game) else {
+            return;
+        };
+        let key = game.key();
+        let body = game.cache_request();
+        if self.live.game_caches.key != Some(key) {
+            let removing = self.live.game_caches.removing;
+            self.live.game_caches = GameCaches {
+                key: Some(key),
+                sizes: None,
+                removing,
+            };
+        }
+        if !self.live.enabled {
+            return;
+        }
+        live::call(
+            cx,
+            "POST",
+            "/cache/game-size",
+            Some(body),
+            live::DEFAULT_TIMEOUT,
+            move |this, result, cx| {
+                if this.live.game_caches.key != Some(key) {
+                    return;
+                }
+                if let Some(lanes) = result
+                    .filter(is_ok)
+                    .as_ref()
+                    .and_then(|result| result.get("lanes"))
+                    .and_then(Value::as_object)
+                {
+                    this.live.game_caches.sizes = Some(
+                        lanes
+                            .iter()
+                            .filter_map(|(lane, sizes)| {
+                                Some((lane.clone(), sizes.get("bytes")?.as_u64()?))
+                            })
+                            .collect(),
+                    );
+                    cx.notify();
+                }
+            },
+        );
+    }
+
+    /// Game Settings > Storage > Remove Shader Cache: one route's caches of the selected game.
+    pub(super) fn remove_game_cache(
+        &mut self,
+        lane: &'static str,
+        name: &'static str,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.live.enabled || self.live.game_caches.removing.is_some() {
+            return;
+        }
+        let Some(game) = self.games.get(self.selected_game) else {
+            return;
+        };
+        let title = game.name.clone();
+        let mut body = game.cache_request();
+        body["lane"] = json!(lane);
+        self.live.game_caches.removing = Some(lane);
+        cx.notify();
+        live::call(
+            cx,
+            "POST",
+            "/cache/game-clear",
+            Some(body),
+            live::STEAM_LAUNCH_TIMEOUT,
+            move |this, result, cx| {
+                this.live.game_caches.removing = None;
+                match result {
+                    Some(result) if is_ok(&result) => {
+                        let freed = crate::settings_preview::format_bytes(
+                            result
+                                .get("bytes_freed")
+                                .and_then(Value::as_u64)
+                                .unwrap_or(0),
+                        );
+                        toast::success(
+                            cx,
+                            t!(
+                                "{0}: {1} shader cache removed, {2} freed",
+                                title,
+                                name,
+                                freed
+                            ),
+                        );
+                    }
+                    Some(result) if result.get("in_use").and_then(Value::as_bool) == Some(true) => {
+                        toast::error(
+                            cx,
+                            t!("{0} is using its shader cache. Quit it first.", title),
+                        )
+                    }
+                    other => {
+                        let detail = error_text(other.as_ref())
+                            .unwrap_or_else(|| t!("the backend did not answer").to_owned());
+                        toast::error(
+                            cx,
+                            t!("Could not remove {0}'s shader cache: {1}", title, detail),
+                        );
+                    }
+                }
+                this.load_game_caches(cx);
                 cx.notify();
             },
         );

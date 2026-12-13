@@ -3040,7 +3040,7 @@ impl Render for SettingsPreview {
     }
 }
 
-fn format_bytes(bytes: u64) -> String {
+pub(crate) fn format_bytes(bytes: u64) -> String {
     if bytes < 1024 {
         t!("{0} B", bytes)
     } else if bytes < 1024 * 1024 {

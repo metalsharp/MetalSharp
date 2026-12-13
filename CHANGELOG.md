@@ -8,6 +8,7 @@ MetalSharp 1.12.0 runs on [MetalSharp Wine 15.0](https://github.com/metalsharp/M
 
 - **D3DMetal on the FEX runtime** — Apple's Game Porting Toolkit 4.0 beta 4 has an Arm64 D3DMetal, and MetalSharp Wine now runs it. On macOS 27 and later, 64-bit games have a **D3DMetal** lane in the menu next to Play. No game is moved to it: it is there to pick.
 - **The game you are playing, on Discord** — **Settings > Integrations > Discord > Show the game I'm playing** puts the game's name, artwork and play time on your Discord profile, for games from every store page. It is off until you turn it on, and needs only the normal Discord app running on this Mac. A game you hid is not shown.
+- **Remove one game's shader caches** — Game Settings has a **Storage** tab that shows what the game's caches take on D3DMetal, Mullion, VKD3D / DXVK and OpenGL, each with a **Remove Shader Cache** button. Other games' caches, saves and settings stay.
 
 ### Changed
 
@@ -22,6 +23,8 @@ MetalSharp 1.12.0 runs on [MetalSharp Wine 15.0](https://github.com/metalsharp/M
   - **x86_64 runtime:** it now has Zink and KosmicKrisp, so Game Settings' **OpenGL renderer** and **Vulkan renderer** work there too.
   - **FEX runtime:** 89 FEX changes for speed and correctness, among them AVX for 32-bit programs.
 - **MetalVR 0.2.5 → 0.3.0** — a headset's Setup downloads and installs [MetalVR 0.3.0](https://github.com/metalsharp/MetalVR/releases/tag/v0.3.0), checked against its SHA-256. SteamVR games on a Quest stutter less and no longer flash an old view, clicking a VR game's window no longer slows the headset, and the HTC Vive Pro and its wands are recognised (its position tracking does not work yet). With MetalSharp Wine 15.0 it also plays VR games that draw with OpenGL, on WineMetalGL. With an older MetalVR installed, **Reinstall** in the **Headset** tab updates it.
+- **One order for the graphics menu** — D3DMetal, Mullion, VKD3D / DXVK, OpenGL, MetalVR, on both runtimes. Which lane a game runs on does not change.
+- **Mullion's switches are in Game Settings > Graphics** — Memory saver, Keep memory ready while idle and Detailed log were under Advanced.
 - **Shader caches stay with the game** — a game on an external drive keeps its shader caches on that drive, in its own folder, instead of filling the Mac's. Caches it already has are moved the next time it starts, and **Settings > Storage > Cache** still measures and clears them. Apple's D3DMetal engine and Metal's own cache stay on the Mac.
 - **Less work in the background** (#879, #880, #881, #882, #883, #884, by @Darkroom4364) — an idle backend no longer wakes about 100 times a second, the library reads its built-in rules once instead of once per installed game, the running-game and Steam checks share one process listing, and the window is drawn again only when something changed. Disk scans no longer run on the app's drawing thread.
 

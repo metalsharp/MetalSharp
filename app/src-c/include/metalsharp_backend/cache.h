@@ -26,4 +26,17 @@ bool ms_cache_game_folder(const char* metalsharp_home, const char* kind, const c
 bool ms_cache_remove_tree(const char* path);
 char* ms_cache_clear_json(const char* metalsharp_home, const unsigned char* body, size_t body_length);
 
+/* Game Settings > Storage. The caches one game has made, per graphics route ("d3dmetal", "dxmt" for Mullion, "vkd3d"
+ * for VKD3D / DXVK, "wine_bare" for OpenGL), of both runtimes and whichever launcher started it. The body names the
+ * game: {"appid": a Steam game's, "gamejolt": true for a Game Jolt game, "gameDir": its folder, "executable": the
+ * program it starts}.
+ * POST /cache/game-size: {"lanes": {<lane>: {"bytes", "files"}}}.
+ * POST /cache/game-clear, with "lane": removes that route's; {"ok": false, "in_use": true} while the game has them
+ * open. */
+char* ms_cache_game_size_json(const char* metalsharp_home, const unsigned char* body, size_t body_length);
+char* ms_cache_game_clear_json(const char* metalsharp_home, const unsigned char* body, size_t body_length);
+/* The app id a Game Jolt game launches and keeps its caches under, from its executable's path: the FEX runtime's has
+ * the top bit, which marks an id that is not Steam's. */
+unsigned ms_cache_gamejolt_id(const char* executable, bool fex);
+
 #endif

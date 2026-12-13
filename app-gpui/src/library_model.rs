@@ -1,7 +1,7 @@
 //! Library data model and its pure rules: merging the launchers' lists into one library, ordering it, and the
 //! lane (pipeline) helpers.
 use serde::{Deserialize, Deserializer};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::HashMap;
 
 fn lenient_string<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
@@ -254,6 +254,25 @@ impl LibGame {
             LibraryPage::Logs => return None,
         };
         id.filter(|id| !id.is_empty()).map(|id| (provider, id))
+    }
+    /// The game as the backend finds its shader caches by (`/cache/game-size` and `/cache/game-clear`): a Steam
+    /// game's app id, and any game's folder and program.
+    pub fn cache_request(&self) -> Value {
+        let on_mac = |paths: [&Option<String>; 2]| {
+            paths
+                .into_iter()
+                .flatten()
+                .find(|path| path.starts_with('/'))
+                .cloned()
+                .unwrap_or_default()
+        };
+        let page = self.page();
+        json!({
+            "appid": if page == LibraryPage::Steam { self.appid } else { 0 },
+            "gamejolt": page == LibraryPage::GameJolt,
+            "gameDir": on_mac([&self.game_dir, &self.wine_game_path]),
+            "executable": on_mac([&self.launched_executable, &self.executable_path]),
+        })
     }
     /// The backend's name for this game as a standalone app (`/pack-app/*`): its kind and id.
     /// None for a game that is not installed or a native macOS build.
@@ -607,9 +626,9 @@ pub fn normalize_pipeline(id: &str) -> String {
 }
 
 /// `gamePipelineOptions`: Ubisoft, Rockstar and Battle.net games take the backend's list, which is the
-/// active runtime's lanes, as Steam games are offered them: on FEX Mullion (DXMT), VKD3D / DXVK and OpenGL
-/// (`variant::fex_pipeline_options`), on x86_64 D3DMetal, VKD3D / DXVK, Mullion (DXMT) and OpenGL. GOG, Epic and Windows programs use
-/// the runtime's list directly.
+/// active runtime's lanes, as Steam games are offered them: D3DMetal (on FEX where MetalSharp Wine
+/// carries it, `variant::fex_pipeline_options`), Mullion (DXMT), VKD3D / DXVK and OpenGL, in that order. GOG, Epic and
+/// Windows programs use the runtime's list directly.
 pub fn game_pipeline_options(game: &LibGame) -> Vec<(String, String)> {
     game_pipeline_options_for(game, crate::variant::is_fex())
 }
@@ -652,12 +671,13 @@ fn runtime_pipeline_options_for(game: &LibGame, fex: bool) -> Vec<(String, Strin
             .map(|(id, label)| ((*id).to_owned(), (*label).to_owned()))
             .collect();
     }
-    game.available_pipelines
-        .clone()
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|option| Some((option.id?, option.name.unwrap_or_default())))
-        .collect()
+    crate::variant::x86_64_options(
+        game.available_pipelines
+            .clone()
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|option| Some((option.id?, option.name.unwrap_or_default()))),
+    )
 }
 
 /// `collectionPipelineValue` / featured watcher selection.
@@ -686,11 +706,17 @@ fn effective_pipeline_for(game: &LibGame, fex: bool) -> String {
             crate::variant::x86_64_pipeline(&id).to_owned()
         }
     };
-    [fex_id(effective.to_owned()), fex_id(recommended)]
-        .into_iter()
-        .find(|id| options.iter().any(|(option, _)| option == id))
-        .or_else(|| options.first().map(|(id, _)| id.clone()))
-        .unwrap_or_else(|| if fex { "dxmt" } else { "d3dmetal" }.into())
+    // With neither, the lane the backend runs an unset game on, which on FEX is not the menu's first.
+    let unset = if fex { "dxmt" } else { "d3dmetal" };
+    [
+        fex_id(effective.to_owned()),
+        fex_id(recommended),
+        unset.to_owned(),
+    ]
+    .into_iter()
+    .find(|id| options.iter().any(|(option, _)| option == id))
+    .or_else(|| options.first().map(|(id, _)| id.clone()))
+    .unwrap_or_else(|| unset.into())
 }
 
 pub fn is_wine_steam_route(launch_method: &str) -> bool {
@@ -777,7 +803,6 @@ pub fn pipeline_save_request(game: &LibGame, pipeline: &str) -> (String, Value, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     fn game(value: Value) -> LibGame {
         serde_json::from_value(value).unwrap()
@@ -1207,6 +1232,35 @@ mod tests {
         );
     }
 
+    // Game Settings > Storage names a game to the backend by its Steam id, or by its folder and program alone
+    #[test]
+    fn a_game_names_its_shader_caches_to_the_backend() {
+        let steam = game(
+            json!({"appid":620,"name":"Portal 2","wine_game_path":"/Games/common/Portal 2",
+            "executable_path":"/Games/common/Portal 2/portal2.exe"}),
+        );
+        assert_eq!(
+            steam.cache_request(),
+            json!({"appid":620,"gamejolt":false,"gameDir":"/Games/common/Portal 2",
+                "executable":"/Games/common/Portal 2/portal2.exe"})
+        );
+        // another launcher's number is no Steam id, and a Windows path is no folder of the Mac's
+        let ubisoft = game(
+            json!({"appid":620,"name":"u","source":"ubisoft","ubisoft_id":"7","game_dir":"/Games/U",
+            "executable_path":"C:\\U\\u.exe"}),
+        );
+        assert_eq!(
+            ubisoft.cache_request(),
+            json!({"appid":0,"gamejolt":false,"gameDir":"/Games/U","executable":""})
+        );
+        let mut jolt = game(json!({"appid":9,"name":"j","source":"gamejolt"}));
+        jolt.launched_executable = Some("/Games/J/j.exe".into());
+        assert_eq!(
+            jolt.cache_request(),
+            json!({"appid":0,"gamejolt":true,"gameDir":"","executable":"/Games/J/j.exe"})
+        );
+    }
+
     #[test]
     fn fex_lists_mullion_one_vkd3d_dxvk_lane_opengl_and_maps_saved_pipelines() {
         let g = game(json!({"appid":1,"name":"a","preferred_pipeline":"d3dmetal"}));
@@ -1214,7 +1268,7 @@ mod tests {
             .into_iter()
             .map(|(id, _)| id)
             .collect();
-        assert_eq!(ids, ["dxmt", "metalvr", "vkd3d", "wine_bare"]);
+        assert_eq!(ids, ["dxmt", "vkd3d", "wine_bare", "metalvr"]);
         assert_eq!(effective_pipeline_for(&g, true), "vkd3d");
         assert_eq!(effective_pipeline_for(&g, false), "d3dmetal");
         for (saved, lane) in [
@@ -1236,10 +1290,27 @@ mod tests {
         assert_eq!(
             game_pipeline_options_for(&ubisoft, true),
             [
-                ("vkd3d".to_owned(), "VKD3D / DXVK".to_owned()),
-                ("dxmt".to_owned(), "Mullion (DXMT)".to_owned())
+                ("dxmt".to_owned(), "Mullion (DXMT)".to_owned()),
+                ("vkd3d".to_owned(), "VKD3D / DXVK".to_owned())
             ]
         );
+        // x86_64 shows the same list in the same order, D3DMetal first and D3D9 on VKD3D / DXVK
+        let ids: Vec<String> = game_pipeline_options_for(&ubisoft, false)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        assert_eq!(ids, ["d3dmetal", "dxmt", "vkd3d"]);
+        // a game with nothing saved reads as the lane the backend runs it on, not as the menu's first
+        let unset = game(json!({"appid":1,"name":"a","source":"gog"}));
+        let mut unset = unset;
+        unset.deck_engine_options = Some(
+            PIPELINE_OPTIONS
+                .iter()
+                .map(|(id, label)| ((*id).to_owned(), (*label).to_owned()))
+                .collect(),
+        );
+        assert_eq!(effective_pipeline_for(&unset, true), "dxmt");
+        assert_eq!(effective_pipeline_for(&unset, false), "d3dmetal");
         assert_eq!(
             game_pipeline_options_for(&g, false).len(),
             PIPELINE_OPTIONS.len()

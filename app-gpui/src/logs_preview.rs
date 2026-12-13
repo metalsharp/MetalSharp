@@ -772,10 +772,10 @@ mod tests {
             crash_groups(false),
             [
                 "D3DMetal",
-                "VKD3D / DXVK",
                 "Mullion (DXMT)",
-                "MetalVR",
+                "VKD3D / DXVK",
                 "OpenGL",
+                "MetalVR",
                 "System",
                 "Other"
             ]
@@ -784,9 +784,9 @@ mod tests {
             crash_groups(true),
             [
                 "Mullion (DXMT)",
-                "MetalVR",
                 "VKD3D / DXVK",
                 "OpenGL",
+                "MetalVR",
                 "System",
                 "Other"
             ]

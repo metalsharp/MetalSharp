@@ -96,14 +96,15 @@ fn reply_is(reply: &Value, key: &str) -> bool {
 }
 
 /// The x86_64 runtime's lanes: MetalSharp Wine's (Mullion, VKD3D / DXVK, OpenGL on WineMetalGL) and D3DMetal. VKD3D / DXVK is one lane: VKD3D-Proton's D3D12 with the full DXVK (D3D11 to D3D8).
+/// The graphics menus show both runtimes' lanes in one order: D3DMetal, Mullion, VKD3D / DXVK, OpenGL, MetalVR.
 pub const X86_64_PIPELINE_OPTIONS: [(&str, &str); 5] = [
     ("d3dmetal", "D3DMetal"),
-    ("vkd3d", "VKD3D / DXVK"),
     ("dxmt", "Mullion (DXMT)"),
-    // Mullion with MetalVR: the VR server starts before the game, and SteamVR and OpenXR find the headset
-    ("metalvr", "MetalVR"),
+    ("vkd3d", "VKD3D / DXVK"),
     // Wine's own Direct3D on OpenGL, which WineMetalGL runs on Metal
     ("wine_bare", "OpenGL"),
+    // Mullion with MetalVR: the VR server starts before the game, and SteamVR and OpenXR find the headset
+    ("metalvr", "MetalVR"),
 ];
 
 /// On the x86_64 runtime GPTK reads as D3DMetal, DXVK and the D3D9 route as VKD3D / DXVK, 32-bit
@@ -125,14 +126,15 @@ pub fn x86_64_pipeline(id: &str) -> &str {
 /// lane, as on x86_64:
 /// MetalSharp Wine (since 9.0) runs VKD3D-Proton's D3D12 with the full DXVK (D3D11 to D3D3, 64- and 32-bit) in it.
 const FEX_PIPELINE_OPTIONS: [(&str, &str); 5] = [
+    // Apple's D3DMetal (Game Porting Toolkit 4.0 beta 4 and later), run by MetalSharp Wine itself. First, so that a
+    // runtime without it has the rest (`fex_lanes`)
+    ("d3dmetal", "D3DMetal"),
     ("dxmt", "Mullion (DXMT)"),
-    // Mullion with MetalVR: the VR server starts before the game, and SteamVR and OpenXR find the headset
-    ("metalvr", "MetalVR"),
     ("vkd3d", "VKD3D / DXVK"),
     // Wine's own Direct3D on OpenGL (WineMetalGL), with the game asked for its OpenGL renderer.
     ("wine_bare", "OpenGL"),
-    // Apple's D3DMetal (Game Porting Toolkit 4.0 beta 4 and later), run by MetalSharp Wine itself
-    ("d3dmetal", "D3DMetal"),
+    // Mullion with MetalVR: the VR server starts before the game, and SteamVR and OpenXR find the headset
+    ("metalvr", "MetalVR"),
 ];
 
 /// The lanes a game can pick on FEX now.
@@ -141,8 +143,21 @@ pub fn fex_pipeline_options() -> &'static [(&'static str, &'static str)] {
 }
 
 fn fex_lanes(d3dmetal: bool) -> &'static [(&'static str, &'static str)] {
-    let without = FEX_PIPELINE_OPTIONS.len() - 1;
-    &FEX_PIPELINE_OPTIONS[..if d3dmetal { without + 1 } else { without }]
+    &FEX_PIPELINE_OPTIONS[if d3dmetal { 0 } else { 1 }..]
+}
+
+/// A lane list in the order the graphics menus show (`lanes`'); an id that is no lane goes last, where it was.
+fn in_menu_order(
+    mut options: Vec<(String, String)>,
+    lanes: &[(&str, &str)],
+) -> Vec<(String, String)> {
+    options.sort_by_key(|(id, _)| {
+        lanes
+            .iter()
+            .position(|(lane, _)| lane == id)
+            .unwrap_or(lanes.len())
+    });
+    options
 }
 
 /// On FEX the backend runs DXVK and the D3D9 route on the VKD3D / DXVK lane, as it does D3DMetal and GPTK where
@@ -173,27 +188,28 @@ pub fn fex_pipeline_label(id: &str) -> Option<&'static str> {
 }
 
 /// A backend-provided pipeline list as FEX shows it: GPTK, D3D9 and a D3DMetal it doesn't have fold into their FEX
-/// lanes (each shown once), and every known id gets its FEX label.
+/// lanes (each shown once), every known id gets its FEX label, and the lanes are in the menus' order.
 pub fn fex_options(options: impl IntoIterator<Item = (String, String)>) -> Vec<(String, String)> {
     let mut seen = std::collections::HashSet::new();
-    options
+    let options = options
         .into_iter()
         .map(|(id, label)| match fex_pipeline_label(&id) {
             Some(fex_label) => (fex_pipeline(&id).to_owned(), fex_label.to_owned()),
             None => (id, label),
         })
         .filter(|(id, _)| seen.insert(id.clone()))
-        .collect()
+        .collect();
+    in_menu_order(options, &FEX_PIPELINE_OPTIONS)
 }
 
 /// A backend-provided pipeline list as the x86_64 runtime shows it: DXVK and D3D9 fold into VKD3D / DXVK and 32-bit
-/// DXMT into Mullion (each shown once, `x86_64_pipeline`), and every lane gets its label. An older backend's Game Jolt
-/// list (VKD3D, DXMT, DXMT(32), D3D9) reads as today's lanes.
+/// DXMT into Mullion (each shown once, `x86_64_pipeline`), every lane gets its label, and the lanes are in the menus'
+/// order. An older backend's Game Jolt list (VKD3D, DXMT, DXMT(32), D3D9) reads as today's lanes.
 pub fn x86_64_options(
     options: impl IntoIterator<Item = (String, String)>,
 ) -> Vec<(String, String)> {
     let mut seen = std::collections::HashSet::new();
-    options
+    let options = options
         .into_iter()
         .map(|(id, label)| {
             let lane = x86_64_pipeline(&id);
@@ -203,7 +219,8 @@ pub fn x86_64_options(
             }
         })
         .filter(|(id, _)| seen.insert(id.clone()))
-        .collect()
+        .collect();
+    in_menu_order(options, &X86_64_PIPELINE_OPTIONS)
 }
 
 /// Where MetalSharp Wine carries no D3DMetal, FEX keeps the Sharp tools' D3DMetal flow: Apple's Game Porting Toolkit
@@ -266,11 +283,13 @@ mod tests {
     fn d3dmetal_is_a_fex_lane_where_wine_carries_it() {
         let ids =
             |d3dmetal| -> Vec<&str> { fex_lanes(d3dmetal).iter().map(|(id, _)| *id).collect() };
-        assert_eq!(ids(false), ["dxmt", "metalvr", "vkd3d", "wine_bare"]);
+        assert_eq!(ids(false), ["dxmt", "vkd3d", "wine_bare", "metalvr"]);
         assert_eq!(
             ids(true),
-            ["dxmt", "metalvr", "vkd3d", "wine_bare", "d3dmetal"]
+            ["d3dmetal", "dxmt", "vkd3d", "wine_bare", "metalvr"]
         );
+        // the x86_64 runtime's menu is the same, in the same order
+        assert_eq!(fex_lanes(true), X86_64_PIPELINE_OPTIONS);
         for id in ["d3dmetal", "m13", "gptk"] {
             assert_eq!(fex_lane(id, true), "d3dmetal", "{id}");
             assert_eq!(fex_lane(id, false), "vkd3d", "{id}");
@@ -299,8 +318,8 @@ mod tests {
             x86,
             old(&[
                 ("d3dmetal", "D3DMetal"),
-                ("vkd3d", "VKD3D / DXVK"),
                 ("dxmt", "Mullion (DXMT)"),
+                ("vkd3d", "VKD3D / DXVK"),
             ])
         );
         let fex = fex_options(old(&[

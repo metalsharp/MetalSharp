@@ -652,6 +652,21 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
         set_json_response(response, 200, body);
         return true;
     }
+    /* Game Settings > Storage: one game's caches per graphics route, and their removal. */
+    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/cache/game-size") == 0) {
+        body = ms_cache_game_size_json(context->metalsharp_home, request->body, request->body_length);
+        if (body == NULL)
+            return false;
+        set_json_response(response, 200, body);
+        return true;
+    }
+    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/cache/game-clear") == 0) {
+        body = ms_cache_game_clear_json(context->metalsharp_home, request->body, request->body_length);
+        if (body == NULL)
+            return false;
+        set_json_response(response, 200, body);
+        return true;
+    }
     if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/cache/size") == 0) {
         body = ms_cache_size_json(context->metalsharp_home);
         if (body == NULL)

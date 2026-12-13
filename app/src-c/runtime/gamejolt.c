@@ -4,6 +4,7 @@
 #endif
 #endif
 #include "metalsharp_backend/gamejolt.h"
+#include "metalsharp_backend/cache.h"
 #include "metalsharp_backend/json.h"
 #include "metalsharp_backend/json_writer.h"
 #include "metalsharp_backend/process.h"
@@ -1276,7 +1277,7 @@ static void gamejolt_stage_route(const char* home, const char* id, const char* e
         if (!native && executable[0] && install_dir[0]) {
             (void)ms_steam_stage_route_for_executable(home, engine, install_dir, executable);
             /* The fex build: the game takes its route from launch.env however it starts. */
-            (void)ms_steam_write_game_launch_env(home, (unsigned)path_hash(executable) | 0x80000000u, engine,
+            (void)ms_steam_write_game_launch_env(home, ms_cache_gamejolt_id(executable, true), engine,
                                                  install_dir, executable);
         }
         free(executable);
@@ -1600,14 +1601,14 @@ char* ms_gamejolt_launch_json(const char* home, const unsigned char* body, size_
     if (!native) {
         /* The top bit marks a synthetic (non-Steam) id; without it the fex build's direct launch would
          * give the game a SteamAppId. */
-        unsigned synthetic_id = (unsigned)path_hash(executable) | (ms_wine_is_fex() ? 0x80000000u : 0);
+        unsigned synthetic_id = ms_cache_gamejolt_id(executable, ms_wine_is_fex());
         ms_json_writer request_writer;
         char* launch_body;
         char* result;
         ms_json_writer_init(&request_writer);
         ms_json_writer_object_begin(&request_writer);
         ms_json_writer_key(&request_writer, "appid");
-        ms_json_writer_u64(&request_writer, synthetic_id ? synthetic_id : 1);
+        ms_json_writer_u64(&request_writer, synthetic_id);
         ms_json_writer_key(&request_writer, "exePath");
         ms_json_writer_string(&request_writer, executable);
         ms_json_writer_key(&request_writer, "pipeline");

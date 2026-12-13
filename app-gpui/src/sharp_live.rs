@@ -9,9 +9,8 @@ use std::time::Duration;
 
 const MS: fn(u64) -> Duration = Duration::from_millis;
 
-/// The engine choices: the active runtime's lanes, as Steam games are offered them. On FEX
-/// Mullion (DXMT), VKD3D / DXVK, OpenGL and, where MetalSharp Wine carries it, D3DMetal; on x86_64 D3DMetal, VKD3D / DXVK, Mullion
-/// (DXMT) and OpenGL.
+/// The engine choices: the active runtime's lanes, as Steam games are offered them. D3DMetal
+/// (on FEX where MetalSharp Wine carries it), Mullion (DXMT), VKD3D / DXVK and OpenGL.
 pub(super) fn engine_options() -> Vec<(String, String)> {
     let lanes: &[(&str, &str)] = if crate::variant::is_fex() {
         crate::variant::fex_pipeline_options()
@@ -1649,7 +1648,7 @@ mod engine_lane_tests {
     #[test]
     fn x86_64_pages_offer_the_runtime_lanes_and_map_saved_routes_onto_them() {
         let ids: Vec<String> = engine_options().into_iter().map(|(id, _)| id).collect();
-        assert_eq!(ids, ["d3dmetal", "vkd3d", "dxmt", "wine_bare"]);
+        assert_eq!(ids, ["d3dmetal", "dxmt", "vkd3d", "wine_bare"]);
         assert_eq!(engine_lane("auto", STORE_AUTO_LANE), "dxmt");
         assert_eq!(engine_lane("", "wine_bare"), "wine_bare");
         for (saved, lane) in [

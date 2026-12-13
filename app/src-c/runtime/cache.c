@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/mount.h>
 #include <sys/param.h>
 #include <sys/stat.h>
@@ -653,4 +654,416 @@ char* ms_cache_clear_json(const char* metalsharp_home, const unsigned char* body
     free(type);
     free(path);
     return result;
+}
+
+/* --- One game's caches ------------------------------------------------------------------------------------------
+ * Game Settings > Storage: what a game's shaders take on each graphics route, and their removal. A route's caches of
+ * a game are in two kinds of place:
+ * - the folders of its app id, <kind>/<lane folder>/<appid>, both runtimes' (a Steam or Game Jolt game's);
+ * - where the graphics libraries keep them by the program's name, whichever launcher started it: Mullion's and
+ *   D3DMetal's folders in the user's cache folder, MoltenVK's and WineMetalGL's files in ~/Library/Caches, and
+ *   VKD3D-Proton's and DXVK's files beside the program.
+ * The programs are the .exe files in the game's folder. Only those known names are ever measured or removed, and
+ * nothing else in the game's folder. Caches that all games share (WineMetalGL's translated shaders, Zink's and
+ * KosmicKrisp's) stay. */
+
+#define GAME_SCAN_DEPTH   10
+#define GAME_SCAN_ENTRIES 60000
+#define GAME_IN_USE_FILES 64
+
+typedef struct {
+    char** items;
+    size_t count;
+} text_list;
+
+typedef struct {
+    unsigned ids[2];    /* app ids its folders are named by, 0 for none */
+    text_list programs; /* names of its .exe files */
+    text_list folders;  /* the folders they are in */
+} cached_game;
+
+typedef struct {
+    const char* lane;
+    const char* folders[12];
+} game_lane;
+
+/* Every folder a lane has had on either runtime. */
+static const game_lane game_lanes[] = {
+    {"d3dmetal", {"d3dmetal", "fex-d3dmetal"}},
+    {"dxmt", {"mullion", "mullion_32", "dxmt", "dxmt_32", "fex-dxmt", "fex-dxmt_32"}},
+    {"vkd3d", {"vkd3d", "dxvk", "dxvk_32", "d3d9", "fex-vkd3d", "fex-dxvk", "fex-dxvk_32", "fex-d3d9"}},
+    {"wine_bare", {"wine_bare", "fex-wine_bare"}},
+};
+#define GAME_LANE_COUNT (sizeof(game_lanes) / sizeof(game_lanes[0]))
+
+static bool list_add(text_list* list, const char* text, bool ignore_case) {
+    char** items;
+    for (size_t i = 0; i < list->count; i++)
+        if (!(ignore_case ? strcasecmp(list->items[i], text) : strcmp(list->items[i], text)))
+            return true;
+    if (!(items = realloc(list->items, (list->count + 1) * sizeof(*items))))
+        return false;
+    list->items = items;
+    if (!(items[list->count] = strdup(text)))
+        return false;
+    list->count++;
+    return true;
+}
+
+static void list_free(text_list* list) {
+    for (size_t i = 0; i < list->count; i++)
+        free(list->items[i]);
+    free(list->items);
+    list->items = NULL;
+    list->count = 0;
+}
+
+unsigned ms_cache_gamejolt_id(const char* executable, bool fex) {
+    unsigned long long hash = 1469598103934665603ULL;
+    unsigned id;
+    for (const unsigned char* p = (const unsigned char*)executable; *p; ++p) {
+        hash ^= *p;
+        hash *= 1099511628211ULL;
+    }
+    id = (unsigned)hash | (fex ? 0x80000000u : 0);
+    return id ? id : 1;
+}
+
+static bool exe_name(const char* name) {
+    size_t length = strlen(name);
+    return length > 4 && length <= NAME_MAX && !strcasecmp(name + length - 4, ".exe");
+}
+
+/* The Steam client's own programs, which a game's folder may hold a copy of, are not the game's. */
+static void add_program(cached_game* game, const char* name) {
+    static const char* const steam[] = {"steam.exe", "steamwebhelper.exe", "steamservice.exe"};
+    for (size_t i = 0; i < sizeof(steam) / sizeof(steam[0]); i++)
+        if (!strcasecmp(name, steam[i]))
+            return;
+    if (exe_name(name))
+        (void)list_add(&game->programs, name, true);
+}
+
+static void scan_game_folder(cached_game* game, const char* path, unsigned depth, size_t* budget) {
+    DIR* dir = opendir(path);
+    struct dirent* entry;
+    bool has_program = false;
+    if (!dir)
+        return;
+    while (*budget > 0 && (entry = readdir(dir)) != NULL) {
+        (*budget)--;
+        if (entry->d_name[0] == '.')
+            continue;
+        if (entry->d_type == DT_DIR && depth < GAME_SCAN_DEPTH) {
+            char* child = join_path(path, entry->d_name);
+            if (child)
+                scan_game_folder(game, child, depth + 1, budget);
+            free(child);
+        } else if (entry->d_type == DT_REG && exe_name(entry->d_name)) {
+            add_program(game, entry->d_name);
+            has_program = true;
+        }
+    }
+    closedir(dir);
+    if (has_program)
+        (void)list_add(&game->folders, path, false);
+}
+
+/* Whether a folder is one game's: not a place that holds other programs too (a drive, the home folder, Downloads),
+ * where a program of the user's may lie by itself, nor one MetalSharp's home is in. */
+static bool one_games_folder(const char* home, const char* dir) {
+    static const char* const shared[] = {"",       "/Desktop", "/Documents",    "/Downloads",
+                                         "/Games", "/Library", "/Applications", "/Public"};
+    const char* user = getenv("HOME");
+    char path[PATH_MAX], other[PATH_MAX];
+    size_t length, parts = 0;
+    if (!dir || dir[0] != '/' || !realpath(dir, path))
+        return false;
+    length = strlen(path);
+    for (const char* p = path; *p; p++)
+        parts += *p == '/' && p[1] && p[1] != '/';
+    if (parts < 2 || (parts == 2 && (!strncmp(path, "/Volumes/", 9) || !strncmp(path, "/Users/", 7))))
+        return false;
+    if (realpath(home, other) && !strncmp(other, path, length) && (other[length] == '/' || !other[length]))
+        return false;
+    for (size_t i = 0; user && user[0] && i < sizeof(shared) / sizeof(shared[0]); i++) {
+        char folder[PATH_MAX];
+        if (snprintf(folder, sizeof(folder), "%s%s", user, shared[i]) < (int)sizeof(folder) &&
+            realpath(folder, other) && !strcmp(other, path))
+            return false;
+    }
+    return true;
+}
+
+/* The game a request names: {"appid": a Steam game's, "gamejolt": true for a Game Jolt game (its app ids come from its
+ * executable's path), "gameDir": its folder, "executable": the program it starts}. */
+static bool read_game(const char* home, const ms_json* request, cached_game* game) {
+    long long appid = 0;
+    bool gamejolt = false;
+    char *dir = NULL, *executable = NULL, *parent = NULL, *slash;
+    size_t budget = GAME_SCAN_ENTRIES;
+    memset(game, 0, sizeof(*game));
+    (void)ms_json_as_i64(ms_json_object_get(request, "appid"), &appid);
+    (void)ms_json_as_bool(ms_json_object_get(request, "gamejolt"), &gamejolt);
+    (void)ms_json_as_string(ms_json_object_get(request, "gameDir"), &dir);
+    (void)ms_json_as_string(ms_json_object_get(request, "executable"), &executable);
+    if (appid > 0 && appid <= UINT_MAX)
+        game->ids[0] = (unsigned)appid;
+    if (executable && executable[0] == '/') {
+        if (gamejolt) {
+            game->ids[0] = ms_cache_gamejolt_id(executable, false);
+            game->ids[1] = ms_cache_gamejolt_id(executable, true);
+        }
+        parent = strdup(executable);
+        if (parent && (slash = strrchr(parent, '/')) && slash != parent) {
+            add_program(game, slash + 1);
+            *slash = '\0';
+            if (game->programs.count)
+                (void)list_add(&game->folders, parent, false);
+        }
+    }
+    if (one_games_folder(home, dir))
+        scan_game_folder(game, dir, 0, &budget);
+    else if (!(dir && dir[0]) && one_games_folder(home, parent))
+        scan_game_folder(game, parent, 0, &budget);
+    free(dir);
+    free(executable);
+    free(parent);
+    return game->ids[0] || game->programs.count;
+}
+
+static void free_game(cached_game* game) {
+    list_free(&game->programs);
+    list_free(&game->folders);
+}
+
+/* The user's own cache folders, where the graphics libraries keep theirs: the per-user folder of Darwin's, and
+ * ~/Library/Caches. $METALSHARP_USER_CACHES_ROOT stands in for both in the tests. */
+static bool user_cache_path(bool darwin, const char* name, char out[PATH_MAX]) {
+    const char* test_root = getenv("METALSHARP_USER_CACHES_ROOT");
+    const char* user = getenv("HOME");
+    char root[PATH_MAX];
+    size_t length;
+    if (test_root && test_root[0])
+        return snprintf(out, PATH_MAX, "%s/%s/%s", test_root, darwin ? "darwin" : "library", name) < PATH_MAX;
+    if (!darwin)
+        return user && user[0] == '/' && snprintf(out, PATH_MAX, "%s/Library/Caches/%s", user, name) < PATH_MAX;
+    length = confstr(_CS_DARWIN_USER_CACHE_DIR, root, sizeof(root));
+    return length > 1 && length <= sizeof(root) &&
+           snprintf(out, PATH_MAX, "%s%s%s", root, root[strlen(root) - 1] == '/' ? "" : "/", name) < PATH_MAX;
+}
+
+/* Whether a cache's name is a program's: the name itself, or (prefix) the name and then '-' or '.' and more, as
+ * MoltenVK and WineMetalGL add a build. They write '_' for characters a file name is better without. */
+static bool named_for_program(const char* entry, const char* program, bool prefix) {
+    for (; *program; entry++, program++) {
+        unsigned char have = (unsigned char)*entry, want = (unsigned char)*program;
+        if (tolower(have) != tolower(want) && !(have == '_' && !isalnum(want) && want != '-' && want != '.'))
+            return false;
+    }
+    return prefix ? *entry == '-' || *entry == '.' : !*entry;
+}
+
+static void add_program_caches(const cached_game* game, bool darwin, const char* name, bool prefix, text_list* paths) {
+    char root[PATH_MAX];
+    DIR* dir;
+    struct dirent* entry;
+    if (!user_cache_path(darwin, name, root) || !(dir = opendir(root)))
+        return;
+    while ((entry = readdir(dir)) != NULL)
+        for (size_t i = 0; entry->d_name[0] != '.' && i < game->programs.count; i++)
+            if (named_for_program(entry->d_name, game->programs.items[i], prefix)) {
+                char* path = join_path(root, entry->d_name);
+                if (path)
+                    (void)list_add(paths, path, false);
+                free(path);
+                break;
+            }
+    closedir(dir);
+}
+
+static void add_file(const char* dir, const char* name, text_list* paths) {
+    struct stat st;
+    char* path = join_path(dir, name);
+    if (path && lstat(path, &st) == 0 && S_ISREG(st.st_mode))
+        (void)list_add(paths, path, false);
+    free(path);
+}
+
+/* Everything a game keeps on a lane. */
+static void game_lane_caches(const char* home, const cached_game* game, const game_lane* lane, text_list* paths) {
+    static const char* const kinds[] = {"shader-cache", "pipeline-cache"};
+    char path[PATH_MAX], linked[PATH_MAX];
+    struct stat st;
+    for (size_t k = 0; k < 2; k++)
+        for (size_t f = 0; f < sizeof(lane->folders) / sizeof(lane->folders[0]) && lane->folders[f]; f++)
+            for (size_t i = 0; i < 2; i++)
+                /* a link someone else made is theirs */
+                if (game->ids[i] &&
+                    snprintf(path, sizeof(path), "%s/%s/%s/%u", home, kinds[k], lane->folders[f], game->ids[i]) <
+                        (int)sizeof(path) &&
+                    lstat(path, &st) == 0 &&
+                    (S_ISDIR(st.st_mode) || (S_ISLNK(st.st_mode) && cache_link_target(path, linked))))
+                    (void)list_add(paths, path, false);
+    if (!strcmp(lane->lane, "d3dmetal")) {
+        add_program_caches(game, true, "d3dm", false, paths);
+    } else if (!strcmp(lane->lane, "dxmt")) {
+        add_program_caches(game, true, "mullion", false, paths);
+    } else if (!strcmp(lane->lane, "wine_bare")) {
+        add_program_caches(game, false, "WineMetalGL/pipelines", true, paths);
+    } else {
+        char* fallback = join_path(home, "dxvk-cache");
+        add_program_caches(game, false, "MoltenVK", true, paths);
+        for (size_t d = 0; d < game->folders.count; d++) {
+            add_file(game->folders.items[d], "vkd3d-proton.cache", paths);
+            add_file(game->folders.items[d], "vkd3d-proton.cache.write", paths);
+        }
+        /* DXVK names its state cache after the program, without .exe */
+        for (size_t i = 0; i < game->programs.count; i++) {
+            char name[NAME_MAX + 16];
+            snprintf(name, sizeof(name), "%.*s.dxvk-cache", (int)strlen(game->programs.items[i]) - 4,
+                     game->programs.items[i]);
+            for (size_t d = 0; d < game->folders.count; d++)
+                add_file(game->folders.items[d], name, paths);
+            if (fallback)
+                add_file(fallback, name, paths);
+        }
+        free(fallback);
+    }
+}
+
+/* Whether a program has one of a cache's files open; the first of them, as a game opens them all at its start. */
+static bool cache_open(const char* path, unsigned* budget) {
+    char linked[PATH_MAX];
+    struct stat st;
+    DIR* dir;
+    struct dirent* entry;
+    pid_t pids[8];
+    bool used = false;
+    if (!*budget || lstat(path, &st) != 0)
+        return false;
+    if (S_ISLNK(st.st_mode))
+        return cache_link_target(path, linked) && cache_open(linked, budget);
+    if (S_ISREG(st.st_mode)) {
+        (*budget)--;
+        return proc_listpidspath(PROC_ALL_PIDS, 0, path, 0, pids, sizeof(pids)) > 0;
+    }
+    if (!S_ISDIR(st.st_mode) || !(dir = opendir(path)))
+        return false;
+    while (!used && *budget && (entry = readdir(dir)) != NULL) {
+        char* child;
+        if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
+            continue;
+        child = join_path(path, entry->d_name);
+        used = child && cache_open(child, budget);
+        free(child);
+    }
+    closedir(dir);
+    return used;
+}
+
+static void measure(const text_list* paths, struct cache_stats* stats) {
+    for (size_t i = 0; i < paths->count; i++)
+        collect_stats(paths->items[i], 1, stats);
+}
+
+static char* game_cache_error(const char* message, bool in_use) {
+    ms_json_writer writer;
+    ms_json_writer_init(&writer);
+    ms_json_writer_object_begin(&writer);
+    ms_json_writer_key(&writer, "ok");
+    ms_json_writer_bool(&writer, false);
+    ms_json_writer_key(&writer, "in_use");
+    ms_json_writer_bool(&writer, in_use);
+    ms_json_writer_key(&writer, "error");
+    ms_json_writer_string(&writer, message);
+    ms_json_writer_object_end(&writer);
+    return ms_json_writer_take(&writer);
+}
+
+char* ms_cache_game_size_json(const char* home, const unsigned char* body, size_t body_length) {
+    char error[128];
+    ms_json* request = body && body_length ? ms_json_parse((const char*)body, body_length, error, sizeof(error)) : NULL;
+    cached_game game;
+    ms_json_writer writer;
+    if (!request || !read_game(home, request, &game)) {
+        ms_json_free(request);
+        return game_cache_error("unknown game", false);
+    }
+    ms_json_free(request);
+    ms_json_writer_init(&writer);
+    ms_json_writer_object_begin(&writer);
+    ms_json_writer_key(&writer, "ok");
+    ms_json_writer_bool(&writer, true);
+    ms_json_writer_key(&writer, "lanes");
+    ms_json_writer_object_begin(&writer);
+    for (size_t l = 0; l < GAME_LANE_COUNT; l++) {
+        text_list paths = {0};
+        struct cache_stats stats = {0};
+        game_lane_caches(home, &game, &game_lanes[l], &paths);
+        measure(&paths, &stats);
+        ms_json_writer_key(&writer, game_lanes[l].lane);
+        ms_json_writer_object_begin(&writer);
+        ms_json_writer_key(&writer, "bytes");
+        ms_json_writer_u64(&writer, stats.bytes);
+        ms_json_writer_key(&writer, "files");
+        ms_json_writer_u64(&writer, stats.files);
+        ms_json_writer_object_end(&writer);
+        list_free(&paths);
+    }
+    ms_json_writer_object_end(&writer);
+    ms_json_writer_object_end(&writer);
+    free_game(&game);
+    return ms_json_writer_take(&writer);
+}
+
+char* ms_cache_game_clear_json(const char* home, const unsigned char* body, size_t body_length) {
+    char error[128];
+    ms_json* request = body && body_length ? ms_json_parse((const char*)body, body_length, error, sizeof(error)) : NULL;
+    const game_lane* lane = NULL;
+    cached_game game;
+    text_list paths = {0};
+    struct cache_stats before = {0}, after = {0};
+    unsigned budget = GAME_IN_USE_FILES;
+    char* name = NULL;
+    bool used = false, removed = true;
+    ms_json_writer writer;
+    (void)ms_json_as_string(ms_json_object_get(request, "lane"), &name);
+    for (size_t l = 0; name && l < GAME_LANE_COUNT; l++)
+        if (!strcmp(name, game_lanes[l].lane))
+            lane = &game_lanes[l];
+    free(name);
+    if (!lane || !read_game(home, request, &game)) {
+        ms_json_free(request);
+        return game_cache_error(lane ? "unknown game" : "unknown cache lane", false);
+    }
+    ms_json_free(request);
+    game_lane_caches(home, &game, lane, &paths);
+    free_game(&game);
+    for (size_t i = 0; i < paths.count && !used; i++)
+        used = cache_open(paths.items[i], &budget);
+    if (used) {
+        list_free(&paths);
+        return game_cache_error("the game is using its shader cache", true);
+    }
+    measure(&paths, &before);
+    for (size_t i = 0; i < paths.count; i++)
+        removed = remove_tree(paths.items[i]) && removed;
+    if (!removed)
+        measure(&paths, &after);
+    list_free(&paths);
+    if (after.files)
+        return game_cache_error("some of its files could not be removed", false);
+    ms_json_writer_init(&writer);
+    ms_json_writer_object_begin(&writer);
+    ms_json_writer_key(&writer, "ok");
+    ms_json_writer_bool(&writer, true);
+    ms_json_writer_key(&writer, "lane");
+    ms_json_writer_string(&writer, lane->lane);
+    ms_json_writer_key(&writer, "files_removed");
+    ms_json_writer_u64(&writer, before.files);
+    ms_json_writer_key(&writer, "bytes_freed");
+    ms_json_writer_u64(&writer, before.bytes);
+    ms_json_writer_object_end(&writer);
+    return ms_json_writer_take(&writer);
 }
