@@ -920,7 +920,7 @@
  "Use the data on {0}": "Использовать данные на {0}",
  "Use x86_64 instead": "Использовать x86_64",
  "Use {0} ({1} free)": "Использовать {0} (свободно {1})",
- "VKD3D / DXVK: one lane for Direct3D 12 down to 3 on Vulkan, through MetalSharp's MoltenVK to Metal: VKD3D-Proton runs Direct3D 12, and DXVK Direct3D 11 to 3, for 64-bit and 32-bit games. Games that used D3DMetal or GPTK on the x86_64 build, DXVK or the D3D9 route move to this lane.": "VKD3D / DXVK: один маршрут для Direct3D от 12 до 3 на Vulkan, через MoltenVK из MetalSharp в Metal: VKD3D-Proton выполняет Direct3D 12, а DXVK — Direct3D с 11 по 3, для 64- и 32-битных игр. Игры, которые в сборке x86_64 использовали D3DMetal или GPTK, DXVK или маршрут D3D9, переходят на этот маршрут.",
+ "VKD3D / DXVK: one lane for Direct3D 12 down to 3 on Vulkan, through MetalSharp's MoltenVK to Metal: VKD3D-Proton runs Direct3D 12, and DXVK Direct3D 11 to 3, for 64-bit and 32-bit games.": "VKD3D / DXVK: один маршрут для Direct3D от 12 до 3 на Vulkan, через MoltenVK из MetalSharp в Metal: VKD3D-Proton выполняет Direct3D 12, а DXVK — Direct3D с 11 по 3, для 64- и 32-битных игр.",
  "VKD3D-Proton's pipeline cache and DXVK state caches for games on the VKD3D-Proton lane": "Кэш конвейеров VKD3D-Proton и кэши состояний DXVK для игр на маршруте VKD3D-Proton",
  "VR server started": "Сервер VR запущен",
  "VR server stopped": "Сервер VR остановлен",

@@ -213,6 +213,22 @@ static void test_store_lanes(const char* home) {
     if (ms_wine_is_fex()) {
         assert(!strcmp(lane_ids("d3dmetal", ids, sizeof(ids)), "dxmt vkd3d* dxvk wine_bare"));
         assert(!strcmp(lane_ids("dxmt", ids, sizeof(ids)), "dxmt* vkd3d dxvk wine_bare"));
+        /* where MetalSharp Wine carries Apple's arm64 D3DMetal, its lane is offered too, as a choice */
+        {
+            static const char dir[] = "runtime/MetalSharp-Wine.app/Contents/share/metalsharp/runtime/d3dmetal-gptk4-beta4";
+            char path[PATH_MAX], dll[PATH_MAX];
+            snprintf(path, sizeof(path), "%s/external/D3DMetal.framework/Versions/A/D3DMetal", dir);
+            fixture(home, path, "x");
+            snprintf(path, sizeof(path), "%s/wine/aarch64-windows/d3d12.dll", dir);
+            fixture(home, path, "x");
+            setenv("METALSHARP_HOME", home, 1);
+            setenv("METALSHARP_HOST_MACOS", "27", 1);
+            assert(!strcmp(lane_ids("d3dmetal", ids, sizeof(ids)), "dxmt vkd3d* dxvk wine_bare d3dmetal"));
+            unsetenv("METALSHARP_HOST_MACOS");
+            unsetenv("METALSHARP_HOME");
+            snprintf(dll, sizeof(dll), "%s/%s", home, path);
+            unlink(dll);
+        }
         return;
     }
     assert(!strcmp(lane_ids("d3dmetal", ids, sizeof(ids)), "d3dmetal* dxmt dxmt_32 vkd3d d3d9"));
@@ -317,7 +333,8 @@ static void test_rockstar(const char* home) {
     assert(ms_json_array_length(games) == 2);
     game = game_with(games, "rockstar_id", "grand-theft-auto-v");
     assert(game && string_is(game, "name", "Grand Theft Auto V") && string_is(game, "source", "rockstar") &&
-           string_is(game, "launch_method", "rockstar") && string_is(game, "preferred_pipeline", "d3dmetal") &&
+           string_is(game, "launch_method", "rockstar") &&
+           string_is(game, "preferred_pipeline", ms_wine_default_pipeline("d3dmetal")) &&
            string_ends_with(game, "executable_path", "/Grand Theft Auto V/PlayGTAV.exe") &&
            string_ends_with(game, "game_dir", "/drive_c/Program Files/Rockstar Games/Grand Theft Auto V"));
     appid = number(game, "appid");

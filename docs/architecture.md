@@ -61,9 +61,10 @@ Play clicked
 | VKD3D / DXVK | `vkd3d` | both | Direct3D 12 -> VKD3D-Proton, Direct3D 11 and older -> DXVK, both -> MoltenVK -> Metal |
 | OpenGL | `wine_bare` | both | Wine's own Direct3D and OpenGL -> WineMetalGL -> Metal |
 | MetalVR | `metalvr` | both | Mullion, with the MetalVR server started before the game |
-| D3DMetal | `d3dmetal` | x86_64 | Direct3D 11 / 12 -> Apple D3DMetal -> Metal |
+| D3DMetal | `d3dmetal` | both | Direct3D 11 / 12 -> Apple D3DMetal -> Metal |
 
-- The lane lists the app shows are `X86_64_PIPELINE_OPTIONS` and `FEX_PIPELINE_OPTIONS` in `app-gpui/src/variant.rs`.
+- The lane lists the app shows are `X86_64_PIPELINE_OPTIONS` and `fex_pipeline_options()` in `app-gpui/src/variant.rs`.
+- The FEX runtime has the D3DMetal lane where the installed MetalSharp Wine carries Apple's arm64 D3DMetal (Game Porting Toolkit 4.0 beta 4, `share/metalsharp/runtime/d3dmetal-gptk4-beta4`), on macOS 27 and later (`ms_wine_fex_d3dmetal_available`; `d3dmetal_available` in `GET /status`). It is for games the user puts on it: a game whose default is D3DMetal on x86_64 defaults to VKD3D / DXVK on FEX (`ms_wine_default_pipeline`).
 - These five are the only graphics lanes. The Homebrew Game Porting Toolkit lane (`m13`, `gptk`) is gone: a game saved on it runs on `d3dmetal`.
 - The native Mono/FNA route is gone: a game saved on it runs on Mullion. See [Mono](#mono).
 - The app shows a game's lane in the menu next to its Play button.
@@ -71,14 +72,14 @@ Play clicked
 
 | Saved ID | x86_64 runtime | FEX runtime |
 |---|---|---|
-| `m13`, `gptk`, `d3dmetal` | `d3dmetal` | `vkd3d` |
+| `m13`, `gptk`, `d3dmetal` | `d3dmetal` | `d3dmetal`, or `vkd3d` without it |
 | `d3d9`, `m9`, `dxvk`, `dxvk_32` | `vkd3d` | `vkd3d` |
 | `dxmt_32`, `m10`, `m11` | `dxmt` | `dxmt` |
 | `fna_arm64`, `fna_x86`, `fna_mono_xna`, `mono_fna_xna` | `dxmt` | `dxmt` |
 | `m32`, `wine` | `wine_bare` | `wine_bare` |
 
 - Wine Steam itself runs on Mullion. Ubisoft Connect, Battle.net, the Rockstar Games Launcher and the Epic Games Launcher run on D3DMetal on the x86_64 runtime and on Mullion on the FEX runtime.
-- D3DMetal's payload is in `~/.metalsharp/runtime/d3dmetal-gptk*/` (`d3dmetal.c`). `POST /d3dmetal/bottles/{status,save,repair-gptk-payload,seed-prefix,play}` are used by the Windows Programs tools. A D3DMetal bottle's state has two steps: `bundled_payload` (the payload is installed) and `game_local_dlls` (its DLLs are staged beside the program's executable).
+- The x86_64 runtime's D3DMetal payload is in `~/.metalsharp/runtime/d3dmetal-gptk*/` (`d3dmetal.c`). `POST /d3dmetal/bottles/{status,save,repair-gptk-payload,seed-prefix,play}` are used by the Windows Programs tools. A D3DMetal bottle's state has two steps: `bundled_payload` (the payload is installed) and `game_local_dlls` (its DLLs are staged beside the program's executable).
 - Executables in `later_gl_entry_point_apps` (`steam_actions.c`) get WineMetalGL's `LaterEntryPoints` registry value.
 
 ### Rule sets

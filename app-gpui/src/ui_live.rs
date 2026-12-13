@@ -125,7 +125,7 @@ pub(super) struct LiveState {
     pub deck_games: Vec<LibGame>,
     /// The runtime (FEX or not) the lists were built for: the Steam library's and launchers' lanes, the deck pages'
     /// engine lists and the Sharp Library's entries. None until the first `/status`.
-    pub lists_fex: Option<bool>,
+    pub lists_runtime: Option<(bool, bool)>,
     pub deck_running: HashSet<u64>,
     /// What Discord shows, and when each running game started (epoch seconds).
     discord: crate::discord::Presence,
@@ -401,7 +401,7 @@ impl Default for LiveState {
             running: HashMap::new(),
             launching: None,
             deck_games: Vec::new(),
-            lists_fex: None,
+            lists_runtime: None,
             deck_running: HashSet::new(),
             discord: crate::discord::Presence::default(),
             discord_started: HashMap::new(),
@@ -797,7 +797,9 @@ impl MetalSharpApp {
     fn apply_backend_variant(&mut self, status: &Value, cx: &mut Context<Self>) {
         crate::variant::set_from_reply(status);
         self.retire_global_linuxhost(cx);
-        if !runtime_lists_stale(&mut self.live.lists_fex, crate::variant::is_fex()) {
+        // which runtime, and whether FEX has its D3DMetal lane (a MetalSharp Wine update can bring it)
+        let runtime = (crate::variant::is_fex(), crate::variant::fex_has_d3dmetal());
+        if !runtime_lists_stale(&mut self.live.lists_runtime, runtime) {
             return;
         }
         if let Some(sharp) = self.sharp_preview.clone() {
@@ -5146,10 +5148,10 @@ fn ensure_metalsharp_dirs(home: &std::path::Path) {
 /// The build that set this home up (setup.json `runtime_variant`; without one, the FEX build when
 /// the Steam prefix is MetalSharp Wine's, else the regular build, 0.80.x and earlier) is not the build
 /// running: its prefixes must move to this build's Wine.
-/// Whether lists built for the runtime in `built_for` (None: none built yet) are stale now the backend runs `fex`; it
-/// then records `fex`. The first reply only records it: the lists load after it.
-fn runtime_lists_stale(built_for: &mut Option<bool>, fex: bool) -> bool {
-    built_for.replace(fex).is_some_and(|was| was != fex)
+/// Whether lists built for the runtime in `built_for` (None: none built yet) are stale now the backend runs `now`; it
+/// then records `now`. The first reply only records it: the lists load after it.
+fn runtime_lists_stale<T: Copy + PartialEq>(built_for: &mut Option<T>, now: T) -> bool {
+    built_for.replace(now).is_some_and(|was| was != now)
 }
 
 fn variant_switch_pending(setup: &Value, steam_prefix_arm64: bool, running_variant: &str) -> bool {

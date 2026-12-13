@@ -920,7 +920,7 @@
  "Use the data on {0}": "Şuradaki verileri kullan: {0}",
  "Use x86_64 instead": "Bunun yerine x86_64 kullan",
  "Use {0} ({1} free)": "{0} kullan ({1} boş)",
- "VKD3D / DXVK: one lane for Direct3D 12 down to 3 on Vulkan, through MetalSharp's MoltenVK to Metal: VKD3D-Proton runs Direct3D 12, and DXVK Direct3D 11 to 3, for 64-bit and 32-bit games. Games that used D3DMetal or GPTK on the x86_64 build, DXVK or the D3D9 route move to this lane.": "VKD3D / DXVK: Direct3D 12'den 3'e kadar tek hat; Vulkan üzerinde, MetalSharp'ın MoltenVK'si aracılığıyla Metal'e: 64 bit ve 32 bit oyunlar için VKD3D-Proton Direct3D 12'yi, DXVK ise Direct3D 11'den 3'e kadar olanları çalıştırır. x86_64 derlemesinde D3DMetal veya GPTK, DXVK ya da D3D9 rotasını kullanan oyunlar bu hatta geçer.",
+ "VKD3D / DXVK: one lane for Direct3D 12 down to 3 on Vulkan, through MetalSharp's MoltenVK to Metal: VKD3D-Proton runs Direct3D 12, and DXVK Direct3D 11 to 3, for 64-bit and 32-bit games.": "VKD3D / DXVK: Direct3D 12'den 3'e kadar tek hat; Vulkan üzerinde, MetalSharp'ın MoltenVK'si aracılığıyla Metal'e: 64 bit ve 32 bit oyunlar için VKD3D-Proton Direct3D 12'yi, DXVK ise Direct3D 11'den 3'e kadar olanları çalıştırır.",
  "VKD3D-Proton's pipeline cache and DXVK state caches for games on the VKD3D-Proton lane": "VKD3D-Proton hattındaki oyunlar için VKD3D-Proton'un işlem hattı önbelleği ve DXVK durum önbellekleri",
  "VR server started": "VR sunucusu başlatıldı",
  "VR server stopped": "VR sunucusu durduruldu",

@@ -6,6 +6,7 @@ MetalSharp 1.12.0 runs on [MetalSharp Wine 15.0](https://github.com/metalsharp/M
 
 ### Added
 
+- **D3DMetal on the FEX runtime** — Apple's Game Porting Toolkit 4.0 beta 4 has an Arm64 D3DMetal, and MetalSharp Wine now runs it. On macOS 27 and later, 64-bit games have a **D3DMetal** lane in the menu next to Play. No game is moved to it: it is there to pick.
 - **The game you are playing, on Discord** — **Settings > Integrations > Discord > Show the game I'm playing** puts the game's name, artwork and play time on your Discord profile, for games from every store page. It is off until you turn it on, and needs only the normal Discord app running on this Mac. A game you hid is not shown.
 
 ### Changed

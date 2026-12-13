@@ -144,6 +144,37 @@ static void test_damaged_app_source(const char* scratch) {
     unsetenv("METALSHARP_HOME");
 }
 
+/* The D3DMetal lane is there when the installed MetalSharp Wine carries Apple's arm64 D3DMetal, and then only for games
+ * the user puts on it: a default stays on VKD3D-Proton. */
+static void test_d3dmetal_lane(const char* scratch) {
+    static const char dir[] = "runtime/MetalSharp-Wine.app/Contents/share/metalsharp/runtime/d3dmetal-gptk4-beta4";
+    char home[PATH_MAX], command[PATH_MAX * 4];
+    snprintf(home, sizeof(home), "%s/d3dmetal-home", scratch);
+    setenv("METALSHARP_HOME", home, 1);
+    setenv("METALSHARP_HOST_MACOS", "27", 1);
+    EXPECT(!ms_wine_fex_d3dmetal_available(home) && !strcmp(ms_wine_route_pipeline("d3dmetal"), "vkd3d"));
+    snprintf(command, sizeof(command),
+             "mkdir -p '%s/%s/external/D3DMetal.framework/Versions/A' '%s/%s/wine/aarch64-windows' && "
+             "echo x > '%s/%s/external/D3DMetal.framework/Versions/A/D3DMetal'",
+             home, dir, home, dir, home, dir);
+    EXPECT(system(command) == 0);
+    /* an x86_64 one (no aarch64-windows DLLs) is not one it can run */
+    EXPECT(!ms_wine_fex_d3dmetal_available(home) && !strcmp(ms_wine_route_pipeline("m13"), "vkd3d"));
+    snprintf(command, sizeof(command), "echo x > '%s/%s/wine/aarch64-windows/d3d12.dll'", home, dir);
+    EXPECT(system(command) == 0);
+    EXPECT(ms_wine_fex_d3dmetal_available(home));
+    EXPECT(!strcmp(ms_wine_route_pipeline("d3dmetal"), "d3dmetal") &&
+           !strcmp(ms_wine_route_pipeline("m13"), "d3dmetal"));
+    EXPECT(!strcmp(ms_wine_fex_graphics_backend("d3dmetal"), "d3dmetal"));
+    EXPECT(!strcmp(ms_wine_default_pipeline("d3dmetal"), "vkd3d") && !strcmp(ms_wine_default_pipeline("dxmt"), "dxmt"));
+    EXPECT(!strcmp(ms_wine_route_pipeline("dxvk"), "vkd3d"));
+    /* macOS 27's, as on the x86_64 runtime */
+    setenv("METALSHARP_HOST_MACOS", "26", 1);
+    EXPECT(!ms_wine_fex_d3dmetal_available(home) && !strcmp(ms_wine_route_pipeline("d3dmetal"), "vkd3d"));
+    unsetenv("METALSHARP_HOST_MACOS");
+    unsetenv("METALSHARP_HOME");
+}
+
 int main(int argc, char** argv) {
     char path[PATH_MAX], other[PATH_MAX], command[PATH_MAX * 3], output[256] = "";
     const char* home = argc > 1 ? argv[1] : NULL;
@@ -173,6 +204,7 @@ int main(int argc, char** argv) {
         fprintf(stderr, "usage: %s <scratch home> [MetalSharp-Wine.app]\n", argv[0]);
         return 2;
     }
+    test_d3dmetal_lane(home);
 
     /* A data folder on another drive: ~/.metalsharp is a link to the folder, and the kernel reports its processes'
      * paths through the folder itself. Here <scratch>/drive/MetalSharp is the folder and <scratch>/data the link. */

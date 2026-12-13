@@ -1,3 +1,4 @@
+#include "metalsharp_backend/wine_runtime.h"
 #include "metalsharp_backend/steam.h"
 
 #include "metalsharp_backend/config.h"
@@ -1343,7 +1344,7 @@ static const char* default_pipeline_for_appid(unsigned appid, const char* game_d
         const char* detected = ms_steam_detect_graphics_pipeline(game_dir);
         snprintf(pipeline, sizeof(pipeline), "%s", detected ? detected : "vkd3d");
     }
-    return canonical_default_pipeline(pipeline);
+    return canonical_default_pipeline(ms_wine_default_pipeline(pipeline));
 }
 
 static const char* pipeline_display_name(const char* pipeline) {

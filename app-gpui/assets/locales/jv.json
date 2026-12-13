@@ -920,7 +920,7 @@
  "Use the data on {0}": "Enggo data ing {0}",
  "Use x86_64 instead": "Enggo x86_64 wae",
  "Use {0} ({1} free)": "Enggo {0} ({1} kosong)",
- "VKD3D / DXVK: one lane for Direct3D 12 down to 3 on Vulkan, through MetalSharp's MoltenVK to Metal: VKD3D-Proton runs Direct3D 12, and DXVK Direct3D 11 to 3, for 64-bit and 32-bit games. Games that used D3DMetal or GPTK on the x86_64 build, DXVK or the D3D9 route move to this lane.": "VKD3D / DXVK: siji jalur kanggo Direct3D 12 nganti 3 ing Vulkan, liwat MoltenVK duweke MetalSharp menyang Metal: VKD3D-Proton nglakokake Direct3D 12, lan DXVK Direct3D 11 nganti 3, kanggo game 64-bit lan 32-bit. Game sing biyen nganggo D3DMetal utawa GPTK ing build x86_64, DXVK utawa rute D3D9 pindhah menyang jalur iki.",
+ "VKD3D / DXVK: one lane for Direct3D 12 down to 3 on Vulkan, through MetalSharp's MoltenVK to Metal: VKD3D-Proton runs Direct3D 12, and DXVK Direct3D 11 to 3, for 64-bit and 32-bit games.": "VKD3D / DXVK: siji jalur kanggo Direct3D 12 nganti 3 ing Vulkan, liwat MoltenVK duweke MetalSharp menyang Metal: VKD3D-Proton nglakokake Direct3D 12, lan DXVK Direct3D 11 nganti 3, kanggo game 64-bit lan 32-bit.",
  "VKD3D-Proton's pipeline cache and DXVK state caches for games on the VKD3D-Proton lane": "Cache pipeline VKD3D-Proton lan cache state DXVK kanggo game ing jalur VKD3D-Proton",
  "VR server started": "Server VR diwiwiti",
  "VR server stopped": "Server VR dimandhegake",

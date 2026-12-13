@@ -24,7 +24,7 @@ struct PreviewCrash {
 /// The lanes of a runtime, as `variant.rs` names them.
 fn lanes(fex: bool) -> &'static [(&'static str, &'static str)] {
     if fex {
-        &crate::variant::FEX_PIPELINE_OPTIONS
+        crate::variant::fex_pipeline_options()
     } else {
         &crate::variant::X86_64_PIPELINE_OPTIONS
     }

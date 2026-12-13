@@ -608,7 +608,7 @@ pub fn normalize_pipeline(id: &str) -> String {
 
 /// `gamePipelineOptions`: Ubisoft, Rockstar and Battle.net games take the backend's list, which is the
 /// active runtime's lanes, as Steam games are offered them: on FEX Mullion (DXMT), VKD3D / DXVK and OpenGL
-/// (`variant::FEX_PIPELINE_OPTIONS`), on x86_64 D3DMetal, VKD3D / DXVK, Mullion (DXMT) and OpenGL. GOG, Epic and Windows programs use
+/// (`variant::fex_pipeline_options`), on x86_64 D3DMetal, VKD3D / DXVK, Mullion (DXMT) and OpenGL. GOG, Epic and Windows programs use
 /// the runtime's list directly.
 pub fn game_pipeline_options(game: &LibGame) -> Vec<(String, String)> {
     game_pipeline_options_for(game, crate::variant::is_fex())
@@ -637,12 +637,13 @@ fn runtime_pipeline_options_for(game: &LibGame, fex: bool) -> Vec<(String, Strin
                 .filter_map(|option| Some((option.id?, option.name.unwrap_or_default())))
                 .collect()
         } else {
-            crate::variant::FEX_PIPELINE_OPTIONS
+            crate::variant::fex_pipeline_options()
                 .iter()
                 .map(|(id, label)| ((*id).to_owned(), (*label).to_owned()))
                 .collect()
         };
-        // The backend runs D3DMetal, GPTK, DXVK and D3D9 on the VKD3D / DXVK lane here: show each lane once.
+        // The backend runs DXVK and D3D9 (and a D3DMetal this Wine lacks) on the VKD3D / DXVK lane here: show each
+        // lane once.
         return crate::variant::fex_options(options);
     }
     if !game.is_launcher_game() {
@@ -752,7 +753,8 @@ pub fn pipeline_save_request(game: &LibGame, pipeline: &str) -> (String, Value, 
             serde_json::json!({key: id, "pipeline": pipeline}),
             30_000,
         )
-    } else if pipeline == "d3dmetal" {
+    } else if pipeline == "d3dmetal" && !crate::variant::is_fex() {
+        // the x86_64 runtime's D3DMetal bottle; on FEX the lane is saved like any other
         (
             "/d3dmetal/bottles/save".into(),
             serde_json::json!({

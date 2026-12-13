@@ -40,7 +40,8 @@
 #include <unistd.h>
 
 #define UBISOFT_INSTALLER_URL    "https://ubi.li/4vxt9"
-#define UBISOFT_PIPELINE_DEFAULT "d3dmetal"
+/* D3DMetal on the x86_64 runtime, VKD3D-Proton on MetalSharp Wine */
+#define UBISOFT_PIPELINE_DEFAULT ms_wine_default_pipeline("d3dmetal")
 
 /* Ubisoft Connect is a CEF app. It runs much better under Wine with Chromium's
  * GPU process off, so Chromium composites in software inside Connect's own

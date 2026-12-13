@@ -26,12 +26,19 @@ bool ms_wine_app_contents(const char* home, char* out, size_t out_size);
 bool ms_wine_fex_write_facade(const char* home, char* error, size_t error_size);
 bool ms_wine_fex_facade_ready(const char* home);
 
+/* Whether MetalSharp Wine has the D3DMetal lane: the FEX runtime is active, its MetalSharp-Wine.app carries Apple's arm64
+ * D3DMetal (Game Porting Toolkit 4.0 beta 4), on macOS 27 or later and not on LinuxHost. */
+bool ms_wine_fex_d3dmetal_available(const char* home);
+/* A game's default pipeline (a rule's, or the API its files show) for the active runtime: D3DMetal is the user's
+ * choice on MetalSharp Wine, not a default, so there it is VKD3D-Proton. */
+const char* ms_wine_default_pipeline(const char* pipeline);
+
 /* The graphics pipeline a route runs on MetalSharp Wine. Its backends are Mullion (dxmt), DXVK and
- * VKD3D-Proton for x86_64 programs, and wined3d, so the D3DMetal and GPTK lanes run on VKD3D-Proton
- * and the D3D9 route on DXVK. Returns the pipeline itself on the regular build, and for the pipelines
+ * VKD3D-Proton for x86_64 programs, D3DMetal where it is available, and wined3d. Without D3DMetal, the
+ * D3DMetal and GPTK lanes run on VKD3D-Proton; the D3D9 route runs on DXVK. Returns the pipeline itself on the regular build, and for the pipelines
  * both builds have. */
 const char* ms_wine_route_pipeline(const char* pipeline);
-/* GRAPHICS_BACKEND for a canonical pipeline on MetalSharp Wine: dxmt, dxvk, vkd3d or wine. */
+/* GRAPHICS_BACKEND for a canonical pipeline on MetalSharp Wine: dxmt, dxvk, vkd3d, d3dmetal or wine. */
 const char* ms_wine_fex_graphics_backend(const char* pipeline);
 
 /* Whether a path the kernel reports for a process (its executable from proc_pidpath, its working directory) is root or

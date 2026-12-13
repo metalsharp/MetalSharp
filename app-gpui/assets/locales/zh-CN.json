@@ -920,7 +920,7 @@
  "Use the data on {0}": "使用 {0} 上的数据",
  "Use x86_64 instead": "改用 x86_64",
  "Use {0} ({1} free)": "使用 {0}（{1} 可用）",
- "VKD3D / DXVK: one lane for Direct3D 12 down to 3 on Vulkan, through MetalSharp's MoltenVK to Metal: VKD3D-Proton runs Direct3D 12, and DXVK Direct3D 11 to 3, for 64-bit and 32-bit games. Games that used D3DMetal or GPTK on the x86_64 build, DXVK or the D3D9 route move to this lane.": "VKD3D / DXVK：一条通道涵盖 Direct3D 12 到 3，运行在 Vulkan 上，经 MetalSharp 的 MoltenVK 转到 Metal：VKD3D-Proton 运行 Direct3D 12，DXVK 运行 Direct3D 11 到 3，适用于 64 位和 32 位游戏。在 x86_64 版本上使用 D3DMetal 或 GPTK、DXVK 或 D3D9 路径的游戏会移到此通道。",
+ "VKD3D / DXVK: one lane for Direct3D 12 down to 3 on Vulkan, through MetalSharp's MoltenVK to Metal: VKD3D-Proton runs Direct3D 12, and DXVK Direct3D 11 to 3, for 64-bit and 32-bit games.": "VKD3D / DXVK：一条通道涵盖 Direct3D 12 到 3，运行在 Vulkan 上，经 MetalSharp 的 MoltenVK 转到 Metal：VKD3D-Proton 运行 Direct3D 12，DXVK 运行 Direct3D 11 到 3，适用于 64 位和 32 位游戏。",
  "VKD3D-Proton's pipeline cache and DXVK state caches for games on the VKD3D-Proton lane": "VKD3D-Proton 通道上游戏的 VKD3D-Proton 管线缓存和 DXVK 状态缓存",
  "VR server started": "VR 服务器已启动",
  "VR server stopped": "VR 服务器已停止",

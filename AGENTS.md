@@ -57,7 +57,7 @@ The C backend is the only backend. Packaging builds it from `app/src-c` and inst
 
 - Steam games use `steam_<appid>` bottles in the shared Steam prefix. Wine Steam stays running as the background client.
 - The backend writes each game's route to `<game>/.metalsharp/launch.env`. MetalSharp Wine applies it however the game starts.
-- Lanes on both runtimes: Mullion (`dxmt`), VKD3D / DXVK (`vkd3d`), OpenGL (`wine_bare`), MetalVR (`metalvr`). The x86_64 runtime adds D3DMetal (`d3dmetal`). A saved `m13` or `gptk` lane means `d3dmetal`.
+- Lanes on both runtimes: Mullion (`dxmt`), VKD3D / DXVK (`vkd3d`), OpenGL (`wine_bare`), MetalVR (`metalvr`), D3DMetal (`d3dmetal`). On FEX, D3DMetal is there only where MetalSharp Wine carries Apple's arm64 one, on macOS 27 and later, and only as the user's choice: D3DMetal defaults are `vkd3d` there. A saved `m13` or `gptk` lane means `d3dmetal`.
 - These five are the only lanes. The native Mono/FNA route is gone: XNA/FNA games run as Windows programs on Mullion. A saved `fna_arm64`, `fna_x86`, `fna_mono_xna` or `mono_fna_xna` lane means `dxmt`; a saved `m32` means `wine_bare`.
 - The app shows each game's lane in the menu next to its Play button.
 - The host runtime (`~/.metalsharp/runtime/host`) comes from MetalSharp Wine's app (`share/metalsharp/runtime/host`). It is not built here.

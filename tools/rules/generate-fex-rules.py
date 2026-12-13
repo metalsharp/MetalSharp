@@ -41,7 +41,7 @@ REGULAR_ALIASES = {
 }
 
 # The FEX lane each regular pipeline ran on (app/src-c/runtime/wine_runtime.c ms_wine_route_pipeline):
-# D3DMetal and GPTK are Apple's x86_64 runtimes, so their D3D12 games take VKD3D-Proton; DXVK takes the
+# D3DMetal is a lane the user picks on FEX, not a default, so its D3D12 games take VKD3D-Proton; DXVK takes the
 # D3D9 route.
 FEX_LANES = {
     "dxmt": "dxmt",

@@ -920,7 +920,7 @@
  "Use the data on {0}": "Dùng dữ liệu trên {0}",
  "Use x86_64 instead": "Dùng x86_64 thay thế",
  "Use {0} ({1} free)": "Dùng {0} (còn trống {1})",
- "VKD3D / DXVK: one lane for Direct3D 12 down to 3 on Vulkan, through MetalSharp's MoltenVK to Metal: VKD3D-Proton runs Direct3D 12, and DXVK Direct3D 11 to 3, for 64-bit and 32-bit games. Games that used D3DMetal or GPTK on the x86_64 build, DXVK or the D3D9 route move to this lane.": "VKD3D / DXVK: một tuyến cho Direct3D 12 xuống đến 3 trên Vulkan, qua MoltenVK của MetalSharp tới Metal: VKD3D-Proton chạy Direct3D 12, còn DXVK chạy Direct3D 11 đến 3, cho trò chơi 64-bit và 32-bit. Các trò chơi từng dùng D3DMetal hoặc GPTK trên bản dựng x86_64, DXVK hoặc tuyến D3D9 sẽ chuyển sang tuyến này.",
+ "VKD3D / DXVK: one lane for Direct3D 12 down to 3 on Vulkan, through MetalSharp's MoltenVK to Metal: VKD3D-Proton runs Direct3D 12, and DXVK Direct3D 11 to 3, for 64-bit and 32-bit games.": "VKD3D / DXVK: một tuyến cho Direct3D 12 xuống đến 3 trên Vulkan, qua MoltenVK của MetalSharp tới Metal: VKD3D-Proton chạy Direct3D 12, còn DXVK chạy Direct3D 11 đến 3, cho trò chơi 64-bit và 32-bit.",
  "VKD3D-Proton's pipeline cache and DXVK state caches for games on the VKD3D-Proton lane": "Bộ nhớ đệm pipeline của VKD3D-Proton và bộ nhớ đệm trạng thái của DXVK cho các trò chơi trên tuyến VKD3D-Proton",
  "VR server started": "Đã khởi động máy chủ VR",
  "VR server stopped": "Đã dừng máy chủ VR",

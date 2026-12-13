@@ -287,9 +287,9 @@ static void write_summary(ms_json_writer* writer, const char* path) {
  * another one (ms_cache_game_folder), where the FEX runtime's lanes are
  * fex-<lane>. Mullion is "dxmt" (and "dxmt_32"); Metal's own pipeline cache for its games is in the user's
  * cache folder, mullion/<exe>/com.apple.metal, beside Mullion's shader databases for games started without
- * MetalSharp's environment. The x86_64 runtime also has D3DMetal's lane, whose Metal shader cache the launch
+ * MetalSharp's environment. D3DMetal's lane keeps Metal's shader cache, which the launch
  * points at its folder (MTL_SHADER_CACHE_DIR). */
-static const char* const fex_cache_lanes[] = {"dxmt", "vkd3d", "dxvk"};
+static const char* const fex_cache_lanes[] = {"dxmt", "vkd3d", "dxvk", "d3dmetal"};
 static const char* const x86_64_cache_lanes[] = {"dxmt", "vkd3d", "dxvk", "d3dmetal"};
 
 static const char* const* cache_lanes(size_t* count) {
@@ -609,7 +609,7 @@ char* ms_cache_clear_json(const char* metalsharp_home, const unsigned char* body
             type = requested;
         }
     }
-    /* One lane's caches: {"type":"lane","lane":"dxmt"|"vkd3d"|"dxvk", or "d3dmetal" on the x86_64 runtime}, and
+    /* One lane's caches: {"type":"lane","lane":"dxmt"|"vkd3d"|"dxvk"|"d3dmetal"}, and
      * with "shared":true Mullion's shared Metal cache too. */
     if (type && !strcmp(type, "lane")) {
         char* lane = NULL;

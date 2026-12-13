@@ -920,7 +920,7 @@
  "Use the data on {0}": "{0} پر موجود ڈیٹا استعمال کریں",
  "Use x86_64 instead": "اس کے بجائے x86_64 استعمال کریں",
  "Use {0} ({1} free)": "{0} استعمال کریں ({1} خالی)",
- "VKD3D / DXVK: one lane for Direct3D 12 down to 3 on Vulkan, through MetalSharp's MoltenVK to Metal: VKD3D-Proton runs Direct3D 12, and DXVK Direct3D 11 to 3, for 64-bit and 32-bit games. Games that used D3DMetal or GPTK on the x86_64 build, DXVK or the D3D9 route move to this lane.": "VKD3D / DXVK: Vulkan پر Direct3D 12 سے 3 تک کے لیے ایک لین، MetalSharp کے MoltenVK کے ذریعے Metal تک: VKD3D-Proton Direct3D 12 چلاتا ہے، اور DXVK Direct3D 11 سے 3 تک، 64-بٹ اور 32-بٹ گیمز کے لیے۔ جو گیمز x86_64 بلڈ پر D3DMetal یا GPTK، DXVK یا D3D9 روٹ استعمال کرتے تھے وہ اس لین پر آ جاتے ہیں۔",
+ "VKD3D / DXVK: one lane for Direct3D 12 down to 3 on Vulkan, through MetalSharp's MoltenVK to Metal: VKD3D-Proton runs Direct3D 12, and DXVK Direct3D 11 to 3, for 64-bit and 32-bit games.": "VKD3D / DXVK: Vulkan پر Direct3D 12 سے 3 تک کے لیے ایک لین، MetalSharp کے MoltenVK کے ذریعے Metal تک: VKD3D-Proton Direct3D 12 چلاتا ہے، اور DXVK Direct3D 11 سے 3 تک، 64-بٹ اور 32-بٹ گیمز کے لیے۔",
  "VKD3D-Proton's pipeline cache and DXVK state caches for games on the VKD3D-Proton lane": "VKD3D-Proton لین کے گیمز کے لیے VKD3D-Proton کا پائپ لائن کیشے اور DXVK اسٹیٹ کیشے",
  "VR server started": "VR سرور شروع ہو گیا",
  "VR server stopped": "VR سرور رک گیا",

@@ -502,7 +502,7 @@ static const char* canonical_pipeline_any(const char* requested) {
     return NULL;
 }
 
-/* On MetalSharp Wine (the fex build) the D3DMetal lane runs on VKD3D-Proton, the D3D9
+/* On MetalSharp Wine (the fex build) the D3DMetal lane runs on VKD3D-Proton where its app carries no D3DMetal, the D3D9
  * route on DXVK, and DXVK is a lane of its own (x86_64 and 32-bit programs) instead of a name for D3D9. */
 static const char* canonical_pipeline(const char* requested) {
     /* DXVK is a lane of its own (x86_64 and 32-bit programs) on MetalSharp Wine; on the x86_64 app runtime it is
@@ -1642,6 +1642,7 @@ static void remove_stale_route_dlls(const char* home, const char* pipeline, cons
                                      "runtime/wine/lib/mullion/i386-windows",
                                      "runtime/wine/lib/dxvk/x86_64-windows",
                                      "runtime/wine/lib/vkd3d-proton/x86_64-windows",
+                                     "runtime/wine/share/metalsharp/runtime/d3dmetal-gptk4-beta4/wine/aarch64-windows",
                                      "runtime/wine-x86_64/lib/dxmt/x86_64-windows",
                                      "runtime/wine-x86_64/lib/dxmt/i386-windows",
                                      "runtime/wine-x86_64/lib/metalsharp/x86_64-windows",
@@ -1862,7 +1863,7 @@ static const char* default_pipeline_for_appid(const char* home, unsigned appid) 
         snprintf(pipeline, sizeof(pipeline), "%s", detected ? detected : "vkd3d");
         free(game_dir);
     }
-    return pipeline;
+    return ms_wine_default_pipeline(pipeline);
 }
 
 static bool bottle_pipeline_value(const char* home, unsigned appid, char* out, size_t out_size) {
@@ -2187,7 +2188,7 @@ bool ms_steam_migrate_baldurs_gate_3_route_default(const char* home) {
     char* serialized = NULL;
     bool ok = false;
 
-    /* MetalSharp Wine has no D3DMetal lane, and BG3 runs on Mullion there. */
+    /* BG3 runs on Mullion on MetalSharp Wine, whose D3DMetal lane is the user's choice. */
     if (ms_wine_is_fex())
         ok = true;
     if (ok || !path || !marker || !temporary)
@@ -7429,7 +7430,7 @@ void ms_steam_prepare_rockstar_on_discovery(const char* home, unsigned id) {
     static pthread_mutex_t attempted_lock = PTHREAD_MUTEX_INITIALIZER;
     static unsigned attempted[16];
     static size_t attempted_count = 0;
-    char marker[PATH_MAX], pipeline[32] = "d3dmetal";
+    char marker[PATH_MAX], pipeline[32];
     const rockstar_launcher_game* game;
     rockstar_discovery_job* job;
     pthread_t thread;
@@ -7438,6 +7439,7 @@ void ms_steam_prepare_rockstar_on_discovery(const char* home, unsigned id) {
         return;
     /* The bottle manifest is materialized just before this on discovery; an unreadable one keeps
      * the D3DMetal default. */
+    snprintf(pipeline, sizeof(pipeline), "%s", ms_wine_default_pipeline("d3dmetal"));
     (void)bottle_pipeline_value(home, id, pipeline, sizeof(pipeline));
     if (!(game = rockstar_launcher_game_for(id, canonical_pipeline(pipeline))))
         return;

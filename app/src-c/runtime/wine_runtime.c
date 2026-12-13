@@ -1,6 +1,7 @@
 #if defined(__APPLE__) && !defined(_DARWIN_C_SOURCE)
 #define _DARWIN_C_SOURCE
 #endif
+#include "metalsharp_backend/host_os.h"
 #include "metalsharp_backend/wine_runtime.h"
 
 #include "metalsharp_backend/cache.h"
@@ -34,7 +35,7 @@
 #define FACADE_MARKER  ".metalsharp-fex-facade"
 /* The regular build's x86_64 runtime as one signed app (MetalSharp Wine's x86_64 release) */
 #define WINE_X86_64_APP "MetalSharp-Wine-x86_64.app"
-#define FACADE_VERSION "5"
+#define FACADE_VERSION "6"
 
 const char* ms_wine_variant(void) {
     return ms_wine_is_fex() ? "fex" : "regular";
@@ -98,6 +99,37 @@ static bool x86_64_app_runtime(void) {
     return metalsharp_home(home, sizeof(home)) &&
            snprintf(marker, sizeof(marker), "%s/runtime/wine/.metalsharp-x86_64-app", home) < (int)sizeof(marker) &&
            access(marker, F_OK) == 0;
+}
+
+/* D3DMetal's folder in MetalSharp-Wine.app: Apple's, from Game Porting Toolkit 4.0 beta 4, the first with arm64 code */
+#define FEX_D3DMETAL_DIR "runtime/MetalSharp-Wine.app/Contents/share/metalsharp/runtime/d3dmetal-gptk4-beta4"
+
+bool ms_wine_fex_d3dmetal_available(const char* home) {
+    char path[PATH_MAX];
+    /* as on the x86_64 runtime, its D3DMetal is macOS 27's; LinuxHost's engine runs no Mac libraries */
+    return home && ms_wine_is_fex() && !ms_host_before_macos27() && !ms_wine_linuxhost_on(home) &&
+           snprintf(path, sizeof(path), "%s/%s/external/D3DMetal.framework/Versions/A/D3DMetal", home,
+                    FEX_D3DMETAL_DIR) < (int)sizeof(path) &&
+           access(path, R_OK) == 0 &&
+           snprintf(path, sizeof(path), "%s/%s/wine/aarch64-windows/d3d12.dll", home, FEX_D3DMETAL_DIR) <
+               (int)sizeof(path) &&
+           access(path, R_OK) == 0;
+}
+
+static bool fex_d3dmetal_runtime(void) {
+    char home[PATH_MAX];
+    /* the backend's home, or one named explicitly, as for x86_64_app_runtime */
+    if (!active_runtime_setting && !(getenv("METALSHARP_HOME") && getenv("METALSHARP_HOME")[0]))
+        return false;
+    return metalsharp_home(home, sizeof(home)) && ms_wine_fex_d3dmetal_available(home);
+}
+
+const char* ms_wine_default_pipeline(const char* pipeline) {
+    /* The rules and the API a game's files show name D3DMetal for D3D12 games, as the x86_64 runtime runs them.
+     * MetalSharp Wine's default for those is VKD3D-Proton; its D3DMetal lane is for games the user puts on it. */
+    if (pipeline && ms_wine_is_fex() && (!strcmp(pipeline, "d3dmetal") || !strcmp(pipeline, "m13")))
+        return "vkd3d";
+    return pipeline;
 }
 
 bool ms_wine_routes_lane(const char* pipeline) {
@@ -263,10 +295,13 @@ const char* ms_wine_route_pipeline(const char* pipeline) {
         return pipeline;
     }
     /* One VKD3D / DXVK lane, as on x86_64: MetalSharp Wine's VKD3D lane (since 9.0) runs VKD3D-Proton's D3D12 with the full
-     * DXVK (D3D11 to D3D3, and i386 for 32-bit programs, with d7vk's ddraw.dll). D3DMetal is Apple's and x86_64-only:
-     * its D3D12 games take it too, as do games saved on DXVK or the D3D9 route. */
-    if (!strcmp(pipeline, "d3dmetal") || !strcmp(pipeline, "m13") || !strcmp(pipeline, "d3d9") ||
-        !strcmp(pipeline, "m9") || !strcmp(pipeline, "dxvk") || !strcmp(pipeline, "dxvk_32"))
+     * DXVK (D3D11 to D3D3, and i386 for 32-bit programs, with d7vk's ddraw.dll); games saved on DXVK or the D3D9 route
+     * take it. D3DMetal is a lane where the installed MetalSharp Wine carries Apple's arm64 one; without it, its games
+     * take VKD3D-Proton. */
+    if (!strcmp(pipeline, "d3dmetal") || !strcmp(pipeline, "m13"))
+        return fex_d3dmetal_runtime() ? "d3dmetal" : "vkd3d";
+    if (!strcmp(pipeline, "d3d9") || !strcmp(pipeline, "m9") || !strcmp(pipeline, "dxvk") ||
+        !strcmp(pipeline, "dxvk_32"))
         return "vkd3d";
     return pipeline;
 }
@@ -274,8 +309,7 @@ const char* ms_wine_route_pipeline(const char* pipeline) {
 const char* ms_wine_fex_graphics_backend(const char* pipeline) {
     if (pipeline && !strcmp(pipeline, "wine_bare"))
         return "wine";
-    /* the x86_64 runtime's D3DMetal lane (MetalSharp Wine runs D3DMetal's games on VKD3D-Proton) */
-    if (pipeline && !ms_wine_is_fex() && !strcmp(pipeline, "d3dmetal"))
+    if (pipeline && !strcmp(pipeline, "d3dmetal") && (!ms_wine_is_fex() || fex_d3dmetal_runtime()))
         return "d3dmetal";
     if (pipeline && !strcmp(pipeline, "dxvk"))
         return "dxvk";
@@ -380,9 +414,9 @@ static const char facade_prologue[] =
     "export WINEDEBUG=\"${WINEDEBUG:--all}\"\n"
     "export DXVK_STATE_CACHE_PATH=\"${DXVK_STATE_CACHE_PATH:-$MS_HOME/dxvk-cache}\"\n"
     "export DXVK_LOG_PATH=\"${DXVK_LOG_PATH:-$MS_HOME/dxvk-logs}\"\n"
-    "# GRAPHICS_BACKEND is dxmt (Mullion), dxvk, vkd3d or wine here; d3dmetal would mean wined3d.\n"
+    "# GRAPHICS_BACKEND is dxmt (Mullion), dxvk, vkd3d, d3dmetal or wine here.\n"
     "case \"${GRAPHICS_BACKEND:-}\" in\n"
-    "  dxmt|dxvk|vkd3d|wine) ;;\n"
+    "  dxmt|dxvk|vkd3d|d3dmetal|wine) ;;\n"
     "  '') unset GRAPHICS_BACKEND ;;\n"
     "  *) export GRAPHICS_BACKEND=dxmt ;;\n"
     "esac\n"
@@ -1872,6 +1906,8 @@ char* ms_wine_runtimes_json(const char* home) {
     ms_json_writer_bool(&writer, ms_wine_linuxhost_on(home));
     ms_json_writer_key(&writer, "linuxhost_available");
     ms_json_writer_bool(&writer, ms_wine_linuxhost_available(home));
+    ms_json_writer_key(&writer, "d3dmetal_available");
+    ms_json_writer_bool(&writer, ms_wine_fex_d3dmetal_available(home));
     ms_json_writer_object_end(&writer);
     return ms_json_writer_take(&writer);
 }
@@ -2058,6 +2094,7 @@ char* ms_wine_switch_runtime_json(const char* home, const char* body, size_t bod
 bool ms_wine_uninstall_runtime(const char* home, const char* variant, bool* switched, char* error, size_t error_size) {
     static const char* const fex_caches[] = {"shader-cache/fex-dxmt", "shader-cache/fex-dxmt_32",
                                              "shader-cache/fex-vkd3d", "shader-cache/fex-dxvk",
+                                             "shader-cache/fex-d3dmetal", "pipeline-cache/fex-d3dmetal",
                                              "pipeline-cache/fex-dxmt", "pipeline-cache/fex-dxmt_32",
                                              "pipeline-cache/fex-vkd3d", "pipeline-cache/fex-dxvk"};
     static const char* const x86_64_caches[] = {

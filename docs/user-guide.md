@@ -114,13 +114,13 @@ A lane is the graphics engine a game runs on. Each runtime offers its own list.
 
 | Lane | What it runs | x86_64 runtime | FEX runtime |
 | --- | --- | --- | --- |
-| D3DMetal | Direct3D 10, 11 and 12 through Apple's D3DMetal | Yes | No |
+| D3DMetal | Direct3D 10, 11 and 12 through Apple's D3DMetal | Yes | macOS 27 and later |
 | VKD3D / DXVK | Direct3D 12 down to Direct3D 3, through Vulkan | Yes | Yes |
 | Mullion (DXMT) | Direct3D 10, 11 and 12 on Metal | Yes | Yes |
 | MetalVR | Mullion with a VR headset | Yes | Yes |
 | OpenGL | Wine's own Direct3D over OpenGL, on Metal through WineMetalGL | Yes | Yes |
 
-A game saved on D3DMetal runs on VKD3D / DXVK when you switch to the FEX runtime.
+On the FEX runtime D3DMetal is for 64-bit games, and no game starts on it unless you pick it. Below macOS 27, a game saved on D3DMetal runs on VKD3D / DXVK there.
 
 The [README](../README.md#graphics-routes) has more detail on each lane.
 
