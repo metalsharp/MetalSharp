@@ -1288,9 +1288,11 @@ static void test_launch_logs(const char* home) {
         fclose(file);
     }
     ms_launch_log_end(home, path, 4115450, "dxmt", true, 1 << 8, false, 75000);
-    for (int i = 0; i < 200; i++) {
-        text = slurp(path);
-        bool done = text && strstr(text, "Launch ended");
+    /* the launch's record is written last, after its log and the day's: once it is there, all three are */
+    snprintf(record, sizeof(record), "%s/logs/launches/last/4115450", home);
+    for (int i = 0; i < 1000; i++) {
+        text = slurp(record);
+        bool done = text && strstr(text, "route=dxmt\nended=");
         free(text);
         if (done)
             break;
@@ -1304,7 +1306,6 @@ static void test_launch_logs(const char* home) {
     /* exit code 1, and Wine's unhandled exception: a crash */
     assert(strstr(text, "Launch ended: exit code 1 after 1m 15s; it looks like a crash"));
     free(text);
-    snprintf(record, sizeof(record), "%s/logs/launches/last/4115450", home);
     text = slurp(record);
     assert(text && !strcmp(text, "route=dxmt\nended=exit code 1 after 1m 15s; it looks like a crash\n"));
     free(text);
