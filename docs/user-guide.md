@@ -1,5 +1,5 @@
 # User Guide
-**Updated:** 2026-12-12
+**Updated:** 2026-12-13
 
 MetalSharp runs Windows games and programs on an Apple Silicon Mac. This guide covers installing it, playing games from each store, and the settings you are most likely to need.
 
@@ -284,7 +284,7 @@ Some rows only show for certain games, stores or runtimes.
 | Standalone app | **Pack as .app** puts the game in Applications as its own app. **Remove .app** takes it away. |
 | Report a problem | **Make report** puts a zip of logs on the Desktop (see [Logs and problem reports](#logs-and-problem-reports)). |
 | Launch arguments | Arguments passed to a Windows program at each start. |
-| Environment variables | `NAME=value`, separated by spaces. `-NAME` removes one. |
+| Environment variables | The game's variables, each with **Edit** and **Remove**. To add some, type `NAME=value`, separated by spaces, and click **Add**. `-NAME` removes one at launch. **Copy all** copies the list as text. |
 | DLL overrides | For the game's executable: `name=n`, `b`, `n,b`, `b,n` or `d`. |
 | Windows version | The Windows version Wine reports to the game. |
 | CPU cores | How many processor cores the game sees, where MetalSharp starts the game itself. |

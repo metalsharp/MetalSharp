@@ -719,8 +719,10 @@ pub struct MetalSharpApp {
     collection_view: CollectionView,
     steamcmd_modal: Option<SteamcmdModal>,
     steamcmd_inputs: Option<[gpui::Entity<crate::search_input::SearchInput>; 3]>,
-    /// Game Settings > Advanced: the environment variables and DLL overrides fields.
+    /// Game Settings > Advanced: the field that adds environment variables, and the DLL overrides one.
     tuning_inputs: Option<[gpui::Entity<crate::search_input::SearchInput>; 2]>,
+    /// The environment variable being edited in its row, by name, and the field it is edited in
+    env_edit: Option<(String, gpui::Entity<crate::search_input::SearchInput>)>,
     /// Whether Game Settings shows its Advanced Settings (collapsed whenever the popup opens or the
     /// game changes)
     game_settings_tab: GameSettingsTab,
@@ -820,6 +822,7 @@ impl MetalSharpApp {
             steamcmd_modal: None,
             steamcmd_inputs: None,
             tuning_inputs: None,
+            env_edit: None,
             game_settings_tab: GameSettingsTab::Graphics,
             hud_metrics_open: false,
             headset_menu_open: false,
@@ -7467,6 +7470,60 @@ mod tests {
                 assert_eq!(app.live.game_caches.removing, None);
             });
         }
+    }
+
+    // Each environment variable has a row with Edit and Remove; Edit turns that row into a field holding the variable
+    // as it was written, and Cancel turns it back. Without a backend nothing is saved, and what was typed stays.
+    #[gpui::test]
+    fn environment_variables_are_listed_one_by_one(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = game_settings_window(cx, super::GameSettingsTab::Advanced);
+        let env = r#"MULLION_ASYNC_PSO=1 DXVK_CONFIG="dxvk.maxFrameRate = 60" -WINEDEBUG"#;
+        view.update(cx, |app, cx| {
+            app.live.tuning.env = env.into();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let click = |cx: &mut gpui::VisualTestContext, selector: &'static str| {
+            let center = cx.debug_bounds(selector).expect(selector).center();
+            cx.simulate_click(center, gpui::Modifiers::none());
+            cx.run_until_parked();
+        };
+        assert!(cx.debug_bounds("game-env-edit-2").is_some());
+        assert!(cx.debug_bounds("game-env-remove-3").is_none());
+        click(cx, "game-env-edit-1");
+        view.update(cx, |app, cx| {
+            let (name, input) = app.env_edit.as_ref().expect("the row is a field");
+            assert_eq!(name, "DXVK_CONFIG");
+            assert_eq!(
+                input.read(cx).content.as_ref(),
+                r#"DXVK_CONFIG="dxvk.maxFrameRate = 60""#
+            );
+        });
+        assert!(cx.debug_bounds("game-env-remove-2").is_some());
+        click(cx, "game-env-edit-cancel");
+        view.update(cx, |app, cx| {
+            assert!(app.env_edit.is_none());
+            let [add, _] = app.tuning_inputs.clone().expect("the fields are made");
+            add.update(cx, |input, _| input.content = "A=1".into());
+        });
+        click(cx, "game-env-add");
+        click(cx, "game-env-remove-0");
+        view.update(cx, |app, cx| {
+            assert_eq!(app.live.tuning.env, env);
+            let [add, _] = app.tuning_inputs.clone().expect("the fields are made");
+            assert_eq!(add.read(cx).content.as_ref(), "A=1");
+        });
+        // a long value leaves the buttons in the narrowest window
+        view.update(cx, |app, cx| {
+            app.live.tuning.env = format!("LONG={} A=1", "x".repeat(600));
+            cx.notify();
+        });
+        cx.simulate_resize(gpui::size(gpui::px(720.0), gpui::px(2400.0)));
+        cx.run_until_parked();
+        let long = cx.debug_bounds("game-env-remove-0").expect("drawn");
+        let short = cx.debug_bounds("game-env-remove-1").expect("drawn");
+        assert!(f32::from(long.right()) < 720.0 && long.right() == short.right());
+        assert!(long.bottom() <= short.top());
     }
 
     // #833: a GOG, Windows Programs or Game Jolt Collection card's gear selects that game and opens its settings,

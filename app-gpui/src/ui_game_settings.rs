@@ -453,7 +453,7 @@ impl MetalSharpApp {
         &self,
         id: &'static str,
         input: &gpui::Entity<crate::search_input::SearchInput>,
-        button: gpui::Stateful<gpui::Div>,
+        button: impl IntoElement,
         cx: &mut Context<Self>,
     ) -> gpui::Div {
         let p = self.theme.page_palette();
@@ -921,32 +921,24 @@ impl MetalSharpApp {
         };
         let tuning = &self.live.tuning;
         let enabled = tuning.loaded && !tuning.busy;
-        for (field, (title, hint)) in [
-            (
-                t!("Environment variables"),
-                t!("NAME=value, separated by spaces; quotes keep spaces in a value, -NAME removes one."),
-            ),
-            (
-                t!("DLL overrides"),
-                t!("For this game's executable: name=n (native), b (builtin), n,b, b,n or d (disabled)."),
-            ),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            rows.push(p.setting_row(title, hint, div(), narrow));
-            rows.push(
-                div().w_full().pb(px(12.0)).child(
-                    self.field_with_button(
-                        if field == 0 { "game-tuning-env" } else { "game-tuning-dlls" },
-                        &inputs[field],
-                        p.button(("game-tuning-save", field), t!("Save"), false)
-                            .on_click(cx.listener(move |this, _, _, cx| this.save_tuning_text(field, cx))),
-                        cx,
-                    ),
+        rows.extend(self.env_rows(&inputs[0], enabled, narrow, cx));
+        rows.push(p.setting_row(
+            t!("DLL overrides"),
+            t!("For this game's executable: name=n (native), b (builtin), n,b, b,n or d (disabled)."),
+            div(),
+            narrow,
+        ));
+        rows.push(
+            div().w_full().pb(px(12.0)).child(
+                self.field_with_button(
+                    "game-tuning-dlls",
+                    &inputs[1],
+                    p.button("game-tuning-save-dlls", t!("Save"), false)
+                        .on_click(cx.listener(|this, _, _, cx| this.save_dll_overrides(cx))),
+                    cx,
                 ),
-            );
-        }
+            ),
+        );
         rows.push(p.setting_row(
             t!("Windows version"),
             t!("The version Wine reports to this game's executable."),
@@ -1026,6 +1018,150 @@ impl MetalSharpApp {
                         )
                     })),
                 narrow,
+            ),
+        );
+        rows
+    }
+
+    /// Game Settings > Advanced > Environment variables: the game's variables, each with Edit and Remove, and a field
+    /// that adds more.
+    fn env_rows(
+        &self,
+        add: &gpui::Entity<crate::search_input::SearchInput>,
+        enabled: bool,
+        narrow: bool,
+        cx: &mut Context<Self>,
+    ) -> Vec<gpui::Div> {
+        let p = self.theme.page_palette();
+        let entries = crate::env_text::entries(&self.live.tuning.env).unwrap_or_default();
+        let opacity = if enabled { 1.0 } else { 0.5 };
+        let mut rows = vec![p.setting_row(
+            t!("Environment variables"),
+            t!(
+                "NAME=value, separated by spaces; quotes keep spaces in a value, -NAME removes one."
+            ),
+            div().when(!entries.is_empty(), |d| {
+                d.child(
+                    p.button("game-env-copy", t!("Copy all"), false)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+                                this.live.tuning.env.clone(),
+                            ));
+                            crate::toast::success(cx, t!("Environment variables copied"));
+                        })),
+                )
+            }),
+            narrow,
+        )];
+        let mut list = div()
+            .w_full()
+            .pt(px(10.0))
+            .pb(px(12.0))
+            .flex()
+            .flex_col()
+            .gap(px(8.0));
+        for (index, entry) in entries.into_iter().enumerate() {
+            if let Some((_, input)) = self
+                .env_edit
+                .as_ref()
+                .filter(|(name, _)| *name == entry.name)
+            {
+                let buttons = div()
+                    .flex()
+                    .gap(px(6.0))
+                    .child(
+                        p.button("game-env-edit-save", t!("Save"), false)
+                            .opacity(opacity)
+                            .on_click(cx.listener(|this, _, _, cx| this.save_env_edit(cx))),
+                    )
+                    .child(
+                        p.button("game-env-edit-cancel", t!("Cancel"), false)
+                            .debug_selector(|| "game-env-edit-cancel".into())
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.env_edit = None;
+                                cx.notify();
+                            })),
+                    );
+                list = list.child(
+                    self.field_with_button("game-env-edit", input, buttons, cx)
+                        .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
+                            match event.keystroke.key.as_str() {
+                                "enter" => this.save_env_edit(cx),
+                                "escape" => this.env_edit = None,
+                                _ => return,
+                            }
+                            cx.stop_propagation();
+                            cx.notify();
+                        })),
+                );
+                continue;
+            }
+            let name = entry.name.clone();
+            let value = entry
+                .value
+                .clone()
+                .unwrap_or_else(|| t!("Removed at launch").to_owned());
+            list = list.child(
+                div()
+                    .w_full()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .text_color(rgb(p.control_text))
+                                    .text_size(px(13.0))
+                                    .child(entry.name.clone()),
+                            )
+                            .child(
+                                div()
+                                    .text_color(rgba((p.control_text << 8) | 0xad))
+                                    .text_size(px(12.0))
+                                    .when(entry.value.is_none(), |d| d.italic())
+                                    .child(value),
+                            ),
+                    )
+                    .child(
+                        p.button(("game-env-edit", index), t!("Edit"), false)
+                            .debug_selector(move || format!("game-env-edit-{index}"))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.edit_env(&entry, window, cx)
+                            })),
+                    )
+                    .child(
+                        p.button(("game-env-remove", index), t!("Remove"), false)
+                            .debug_selector(move || format!("game-env-remove-{index}"))
+                            .opacity(opacity)
+                            .on_click(
+                                cx.listener(move |this, _, _, cx| this.remove_env(&name, cx)),
+                            ),
+                    ),
+            );
+        }
+        rows.push(
+            list.child(
+                self.field_with_button(
+                    "game-tuning-env",
+                    add,
+                    p.button("game-env-add", t!("Add"), false)
+                        .debug_selector(|| "game-env-add".into())
+                        .opacity(opacity)
+                        .on_click(cx.listener(|this, _, _, cx| this.add_env(cx))),
+                    cx,
+                )
+                .on_key_down(cx.listener(
+                    |this, event: &gpui::KeyDownEvent, _, cx| {
+                        if event.keystroke.key == "enter" {
+                            this.add_env(cx);
+                            cx.stop_propagation();
+                        }
+                    },
+                )),
             ),
         );
         rows
