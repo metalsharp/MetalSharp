@@ -6,6 +6,7 @@
 | Doc | What it covers |
 | --- | --- |
 | [User Guide](user-guide.md) | Install, runtimes, playing games from each store, Windows programs, game settings, streaming, logs, updates, uninstall |
+| [Environment Variables](environment-variables.md) | The variables a game can be given, for each graphics lane, FEX and Wine |
 | [Ubisoft Connect](ubisoft-connect.md) | Install Ubisoft Connect, install its games, play them |
 | [Supported Games](games-supported.md) | Games confirmed to run, by graphics lane |
 
