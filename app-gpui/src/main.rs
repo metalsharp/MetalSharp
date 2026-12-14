@@ -9,6 +9,7 @@ mod compat;
 mod data_location;
 mod diagnostics;
 mod discord;
+mod env_text;
 mod host_actions;
 mod hotkeys;
 mod intro_video;

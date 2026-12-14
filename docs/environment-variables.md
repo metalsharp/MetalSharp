@@ -3,7 +3,7 @@
 
 Environment variables change how one game runs: its graphics lane, the FEX emulator, Wine, and what goes in the logs. Every variable here is optional. Most games need none.
 
-This page covers MetalSharp 1.12.0 with MetalSharp Wine 15.0. Variables can change between releases.
+This page covers MetalSharp Wine 15.0. Variables can change between releases.
 
 - [Set a variable](#set-a-variable)
 - [Common fixes](#common-fixes)
@@ -23,7 +23,7 @@ This page covers MetalSharp 1.12.0 with MetalSharp Wine 15.0. Variables can chan
 ## Set a variable
 
 1. Open the game's settings and go to **Advanced**.
-2. Type the variable in **Environment variables**, as `NAME=value`.
+2. Under **Environment variables**, type the variable as `NAME=value` and click **Add**.
 3. Quit the game if it is running, then start it again.
 
 | To do this | Type |
@@ -32,7 +32,8 @@ This page covers MetalSharp 1.12.0 with MetalSharp Wine 15.0. Variables can chan
 | Set several, with a space between them | `MULLION_ASYNC_PSO=1 MULLION_TRACE_GPU=1` |
 | Use a value that has spaces in it | `DXVK_CONFIG="dxvk.maxFrameRate = 60"` |
 | Remove a variable MetalSharp sets | `-DXVK_LOG_LEVEL` |
-| Go back to the default | Delete the variable from the box |
+
+Saved variables are listed one per row. **Edit** changes one, and **Remove** takes it out, which goes back to the default. **Copy all** copies the list as text, which you can paste into another game's field.
 
 - Names are case-sensitive.
 - What you type applies to that game only, and replaces the value MetalSharp sets for the same variable.
@@ -287,7 +288,7 @@ If a log in this table is not in the report's zip, attach it as well.
 
 ## Variables you cannot set
 
-MetalSharp sets these for every launch, and the box refuses them. Use the setting instead.
+MetalSharp sets these for every launch, and the field refuses them. Use the setting instead.
 
 | Variable | Use instead |
 | --- | --- |

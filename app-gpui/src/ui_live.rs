@@ -2379,6 +2379,10 @@ impl MetalSharpApp {
                 key: key.clone(),
                 ..GameTuning::default()
             };
+            self.env_edit = None;
+            if let Some([add, _]) = &self.tuning_inputs {
+                add.update(cx, |input, cx| input.clear(cx));
+            }
             self.fill_tuning_inputs(cx);
         }
         let Some((provider, id)) = key else {
@@ -2412,23 +2416,18 @@ impl MetalSharpApp {
         );
     }
 
-    /// The variables and DLL override fields show the saved values.
+    /// The DLL overrides field shows the saved value. (The variables are a list, and their field only adds to it.)
     pub(super) fn fill_tuning_inputs(&mut self, cx: &mut Context<Self>) {
-        let Some(inputs) = self.tuning_inputs.clone() else {
+        let Some([_, dlls]) = self.tuning_inputs.clone() else {
             return;
         };
-        let values = [
-            self.live.tuning.env.clone(),
-            self.live.tuning.dll_overrides.clone(),
-        ];
-        for (input, value) in inputs.iter().zip(values) {
-            input.update(cx, |input, cx| {
-                if input.content.as_ref() != value {
-                    input.clear(cx);
-                    input.content = value.into();
-                }
-            });
-        }
+        let value = self.live.tuning.dll_overrides.clone();
+        dlls.update(cx, |input, cx| {
+            if input.content.as_ref() != value {
+                input.clear(cx);
+                input.content = value.into();
+            }
+        });
     }
 
     /// Saves part of the selected game's Game Settings > Advanced (the fields left out keep theirs).
@@ -2436,6 +2435,17 @@ impl MetalSharpApp {
         &mut self,
         changes: Value,
         success: Option<&'static str>,
+        cx: &mut Context<Self>,
+    ) {
+        self.save_game_tuning_then(changes, success, |_, _| {}, cx);
+    }
+
+    /// As save_game_tuning, with what to do once they are saved.
+    fn save_game_tuning_then(
+        &mut self,
+        changes: Value,
+        success: Option<&'static str>,
+        saved: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) {
         if !self.live.enabled || self.live.tuning.busy {
@@ -2471,6 +2481,7 @@ impl MetalSharpApp {
                     Some(result) if is_ok(&result) => {
                         this.live.tuning = GameTuning::from_response(key, &result);
                         this.fill_tuning_inputs(cx);
+                        saved(this, cx);
                         if let Some(success) = success {
                             toast::success(cx, t!("{0}: {1}", name, crate::i18n::text(success)));
                         }
@@ -2603,24 +2614,99 @@ impl MetalSharpApp {
         );
     }
 
-    /// Saves what the variables or DLL override field holds.
-    pub(super) fn save_tuning_text(&mut self, field: usize, cx: &mut Context<Self>) {
-        let Some(inputs) = self.tuning_inputs.clone() else {
+    /// Saves what the DLL overrides field holds.
+    pub(super) fn save_dll_overrides(&mut self, cx: &mut Context<Self>) {
+        let Some([_, dlls]) = &self.tuning_inputs else {
             return;
         };
-        let text = inputs[field].read(cx).content.trim().to_owned();
-        let (changes, message) = if field == 0 {
-            (
-                json!({"env": text}),
-                tn!("environment variables saved (they apply at its next start)"),
-            )
-        } else {
-            (
-                json!({"dllOverrides": text}),
-                tn!("DLL overrides saved (they apply at its next start)"),
-            )
+        let text = dlls.read(cx).content.trim().to_owned();
+        self.save_game_tuning(
+            json!({"dllOverrides": text}),
+            Some(tn!("DLL overrides saved (they apply at its next start)")),
+            cx,
+        );
+    }
+
+    /// Saves the game's environment variables. `field` is the one they were typed in: it is emptied (and an edited
+    /// row closed) once they are saved, and kept as it is when the backend refuses them.
+    fn save_env(
+        &mut self,
+        env: String,
+        field: Option<gpui::Entity<crate::search_input::SearchInput>>,
+        cx: &mut Context<Self>,
+    ) {
+        self.save_game_tuning_then(
+            json!({"env": env}),
+            Some(tn!(
+                "environment variables saved (they apply at its next start)"
+            )),
+            move |this, cx| {
+                let Some(field) = field else {
+                    return;
+                };
+                if this
+                    .env_edit
+                    .as_ref()
+                    .is_some_and(|(_, edit)| *edit == field)
+                {
+                    this.env_edit = None;
+                }
+                field.update(cx, |input, cx| input.clear(cx));
+            },
+            cx,
+        );
+    }
+
+    /// Game Settings > Advanced: adds the variables in the field to the game's.
+    pub(super) fn add_env(&mut self, cx: &mut Context<Self>) {
+        let Some([add, _]) = self.tuning_inputs.clone() else {
+            return;
         };
-        self.save_game_tuning(changes, Some(message), cx);
+        let typed = add.read(cx).content.trim().to_owned();
+        if !typed.is_empty() {
+            let env = crate::env_text::added(&self.live.tuning.env, &typed);
+            self.save_env(env, Some(add), cx);
+        }
+    }
+
+    pub(super) fn remove_env(&mut self, name: &str, cx: &mut Context<Self>) {
+        let env = crate::env_text::without(&self.live.tuning.env, name);
+        self.save_env(env, None, cx);
+    }
+
+    /// Turns a variable's row into a field that holds it.
+    pub(super) fn edit_env(
+        &mut self,
+        entry: &crate::env_text::Entry,
+        window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) {
+        let text = entry.text.clone();
+        let input = cx.new(|cx| {
+            let mut input = crate::search_input::SearchInput::new(cx);
+            input.placeholder = "NAME=value".into();
+            input.font_size = 12.0;
+            input.content = text.into();
+            input
+        });
+        window.focus(&input.read(cx).focus_handle(cx));
+        self.env_edit = Some((entry.name.clone(), input));
+        cx.notify();
+    }
+
+    /// Saves the edited variable; one left empty is not changed.
+    pub(super) fn save_env_edit(&mut self, cx: &mut Context<Self>) {
+        let Some((name, input)) = self.env_edit.clone() else {
+            return;
+        };
+        let typed = input.read(cx).content.trim().to_owned();
+        let env = crate::env_text::edited(&self.live.tuning.env, &name, &typed);
+        if typed.is_empty() || env == self.live.tuning.env {
+            self.env_edit = None;
+            cx.notify();
+            return;
+        }
+        self.save_env(env, Some(input), cx);
     }
 
     pub(super) fn set_metal_fx(&mut self, mode: &'static str, cx: &mut Context<Self>) {

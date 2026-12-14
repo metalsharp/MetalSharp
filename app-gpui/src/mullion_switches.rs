@@ -1,6 +1,6 @@
 //! Game Settings > Graphics > Mullion: switches for Mullion's features a player may want per game, kept as variables
-//! in the game's own environment variables (`/game-tuning`'s `env`), so Advanced's field shows what a switch did and a
-//! variable typed there turns its switch on. Mullion reads them where it starts (Direct3D 10 to 12 on the DXMT and
+//! in the game's own environment variables (`/game-tuning`'s `env`), so Advanced's list shows what a switch did and a
+//! variable added there turns its switch on. Mullion reads them where it starts (Direct3D 10 to 12 on the DXMT and
 //! Mullion routes); other routes ignore them. The display log (#834) is a switch of the same kind, for Wine, on any
 //! route, and is in Advanced.
 
@@ -72,55 +72,21 @@ const DETAILED_LOG_ALSO: &[&str] = &[
     "MULLION_TRACE_PRESENT",
 ];
 
-/// The text's variables, split as the backend splits them: on spaces, but not inside double quotes.
-fn tokens(text: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut current = String::new();
-    let mut quoted = false;
-    for c in text.chars() {
-        match c {
-            '"' => {
-                quoted = !quoted;
-                current.push(c);
-            }
-            c if c.is_whitespace() && !quoted => {
-                if !current.is_empty() {
-                    out.push(std::mem::take(&mut current));
-                }
-            }
-            c => current.push(c),
-        }
-    }
-    if !current.is_empty() {
-        out.push(current);
-    }
-    out
-}
-
-fn names(token: &str, name: &str) -> bool {
-    token == format!("-{name}") || token.split_once('=').is_some_and(|(key, _)| key == name)
-}
-
 /// The value the text gives a variable, if it gives one.
 pub fn value_of(text: &str, name: &str) -> Option<String> {
-    tokens(text).into_iter().rev().find_map(|token| {
-        token
-            .split_once('=')
-            .filter(|(key, _)| *key == name)
-            .map(|(_, v)| v.trim_matches('"').to_owned())
-    })
+    crate::env_text::entries(text)?
+        .into_iter()
+        .rev()
+        .filter(|entry| entry.name == name)
+        .find_map(|entry| entry.value)
 }
 
 /// The text with a variable set to a value, or taken out (None), keeping every other variable as it was written.
 pub fn with_variable(text: &str, name: &str, value: Option<&str>) -> String {
-    let mut kept: Vec<String> = tokens(text)
-        .into_iter()
-        .filter(|token| !names(token, name))
-        .collect();
-    if let Some(value) = value {
-        kept.push(format!("{name}={value}"));
+    match value {
+        Some(value) => crate::env_text::added(text, &format!("{name}={value}")),
+        None => crate::env_text::without(text, name),
     }
-    kept.join(" ")
 }
 
 impl Switch {
