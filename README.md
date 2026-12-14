@@ -47,7 +47,7 @@ You can also Install with Homebrew: [Homebrew-Installs](https://github.com/metal
 | **_Mullion (DXMT Fork)_** | D3D12 / D3D11 / D3D10 -> Metal |
 | **_OpenGL_** | WineMetalGL (OpenGL 1.0 through 4.6) -> Metal |
 | **_MetalVR_** | Play VR Games Through Many Headsets With D3D11 / 12. Beta Access |
-| **_D3DMetal_** | D3D12/11/10 Through Apple's D3DMetal. Only Available On The x86_64 Version |
+| **_D3DMetal_** | D3D12/11/10 Through Apple's D3DMetal |
 
 
 ## Features
