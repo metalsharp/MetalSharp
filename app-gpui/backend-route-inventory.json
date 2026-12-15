@@ -2,7 +2,7 @@
   "schema_version": 1,
   "generator": "app-gpui/inventory-backend-routes.py",
   "router": "app/src-c/runtime/backend.c",
-  "router_sha256": "59712b42815ff1eb2074bd490cd556b7dee6d0f4d6901c75e6f92f68ec04a87d",
+  "router_sha256": "20995d71026261d15fc72e3dfd85103bf10773ff0ade27f198f8b607e8543386",
   "limitations": [
     "This is a migration discovery inventory, not a full C/Rust parser or a parity report.",
     "Dynamic/prefix routes and unmatched comparisons require manual expansion.",
@@ -15,7 +15,7 @@
       "method": "POST",
       "path": "/battlenet/launch",
       "router_lines": [
-        1564
+        1566
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -26,7 +26,7 @@
       "method": "POST",
       "path": "/battlenet/launch-game",
       "router_lines": [
-        1580
+        1582
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -37,7 +37,7 @@
       "method": "GET",
       "path": "/battlenet/library",
       "router_lines": [
-        858
+        860
       ],
       "literal_references": [
         {
@@ -54,7 +54,7 @@
       "method": "POST",
       "path": "/battlenet/save-executable",
       "router_lines": [
-        1589
+        1591
       ],
       "literal_references": [
         {
@@ -71,7 +71,7 @@
       "method": "POST",
       "path": "/battlenet/save-pipeline",
       "router_lines": [
-        1598
+        1600
       ],
       "literal_references": [
         {
@@ -88,7 +88,7 @@
       "method": "GET",
       "path": "/battlenet/status",
       "router_lines": [
-        851
+        853
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -99,7 +99,7 @@
       "method": "POST",
       "path": "/battlenet/stop",
       "router_lines": [
-        1572
+        1574
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -110,7 +110,7 @@
       "method": "GET",
       "path": "/bottles",
       "router_lines": [
-        1425
+        1427
       ],
       "literal_references": [
         {
@@ -127,7 +127,7 @@
       "method": "POST",
       "path": "/cache/clear",
       "router_lines": [
-        648
+        650
       ],
       "literal_references": [
         {
@@ -149,7 +149,7 @@
       "method": "POST",
       "path": "/cache/game-clear",
       "router_lines": [
-        663
+        665
       ],
       "literal_references": [
         {
@@ -171,7 +171,7 @@
       "method": "POST",
       "path": "/cache/game-size",
       "router_lines": [
-        656
+        658
       ],
       "literal_references": [
         {
@@ -203,7 +203,7 @@
       "method": "GET",
       "path": "/cache/size",
       "router_lines": [
-        670
+        672
       ],
       "literal_references": [
         {
@@ -225,7 +225,7 @@
       "method": "GET",
       "path": "/config",
       "router_lines": [
-        512
+        514
       ],
       "literal_references": [
         {
@@ -337,7 +337,7 @@
       "method": "POST",
       "path": "/config",
       "router_lines": [
-        519
+        521
       ],
       "literal_references": [
         {
@@ -449,7 +449,7 @@
       "method": "POST",
       "path": "/epiclauncher/launch",
       "router_lines": [
-        1607
+        1609
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -460,7 +460,7 @@
       "method": "POST",
       "path": "/epiclauncher/launch-game",
       "router_lines": [
-        1623
+        1625
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -471,7 +471,7 @@
       "method": "GET",
       "path": "/epiclauncher/library",
       "router_lines": [
-        872
+        874
       ],
       "literal_references": [
         {
@@ -488,7 +488,7 @@
       "method": "POST",
       "path": "/epiclauncher/save-executable",
       "router_lines": [
-        1632
+        1634
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -499,7 +499,7 @@
       "method": "POST",
       "path": "/epiclauncher/save-pipeline",
       "router_lines": [
-        1641
+        1643
       ],
       "literal_references": [
         {
@@ -516,7 +516,7 @@
       "method": "GET",
       "path": "/epiclauncher/status",
       "router_lines": [
-        865
+        867
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -527,7 +527,7 @@
       "method": "POST",
       "path": "/epiclauncher/stop",
       "router_lines": [
-        1615
+        1617
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -538,7 +538,7 @@
       "method": "GET",
       "path": "/framerate",
       "router_lines": [
-        542
+        544
       ],
       "literal_references": [
         {
@@ -560,7 +560,7 @@
       "method": "POST",
       "path": "/framerate",
       "router_lines": [
-        549
+        551
       ],
       "literal_references": [
         {
@@ -582,7 +582,7 @@
       "method": "GET",
       "path": "/game-tuning",
       "router_lines": [
-        913
+        915
       ],
       "literal_references": [
         {
@@ -602,7 +602,7 @@
         },
         {
           "file": "app-gpui/src/ui_game_settings.rs",
-          "line": 638,
+          "line": 662,
           "kind": "literal-candidate"
         },
         {
@@ -629,7 +629,7 @@
       "method": "POST",
       "path": "/game-tuning",
       "router_lines": [
-        921
+        923
       ],
       "literal_references": [
         {
@@ -649,7 +649,7 @@
         },
         {
           "file": "app-gpui/src/ui_game_settings.rs",
-          "line": 638,
+          "line": 662,
           "kind": "literal-candidate"
         },
         {
@@ -676,7 +676,7 @@
       "method": "POST",
       "path": "/game/launch-auto",
       "router_lines": [
-        1717
+        1719
       ],
       "literal_references": [
         {
@@ -703,7 +703,7 @@
       "method": "GET",
       "path": "/game/running",
       "router_lines": [
-        1782
+        1784
       ],
       "literal_references": [
         {
@@ -725,7 +725,7 @@
       "method": "GET",
       "path": "/gamejolt",
       "router_lines": [
-        1192
+        1194
       ],
       "literal_references": [
         {
@@ -742,7 +742,7 @@
       "method": "GET",
       "path": "/gamejolt/cover",
       "router_lines": [
-        1236
+        1238
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -753,7 +753,7 @@
       "method": "POST",
       "path": "/gamejolt/engine",
       "router_lines": [
-        1178
+        1180
       ],
       "literal_references": [
         {
@@ -770,7 +770,7 @@
       "method": "POST",
       "path": "/gamejolt/launch",
       "router_lines": [
-        1206
+        1208
       ],
       "literal_references": [
         {
@@ -787,7 +787,7 @@
       "method": "POST",
       "path": "/gamejolt/name",
       "router_lines": [
-        1164
+        1166
       ],
       "literal_references": [
         {
@@ -809,7 +809,7 @@
       "method": "GET",
       "path": "/gamejolt/running",
       "router_lines": [
-        1213
+        1215
       ],
       "literal_references": [
         {
@@ -826,7 +826,7 @@
       "method": "POST",
       "path": "/gamejolt/save-executable",
       "router_lines": [
-        1171
+        1173
       ],
       "literal_references": [
         {
@@ -848,7 +848,7 @@
       "method": "POST",
       "path": "/gamejolt/stop",
       "router_lines": [
-        1220
+        1222
       ],
       "literal_references": [
         {
@@ -865,7 +865,7 @@
       "method": "POST",
       "path": "/gamejolt/stop-all",
       "router_lines": [
-        1228
+        1230
       ],
       "literal_references": [
         {
@@ -882,7 +882,7 @@
       "method": "GET",
       "path": "/gamejolt/storage",
       "router_lines": [
-        1150
+        1152
       ],
       "literal_references": [
         {
@@ -904,7 +904,7 @@
       "method": "POST",
       "path": "/gamejolt/storage",
       "router_lines": [
-        1157
+        1159
       ],
       "literal_references": [
         {
@@ -926,7 +926,7 @@
       "method": "POST",
       "path": "/gamejolt/sync",
       "router_lines": [
-        1199
+        1201
       ],
       "literal_references": [
         {
@@ -948,7 +948,7 @@
       "method": "POST",
       "path": "/gamejolt/uninstall",
       "router_lines": [
-        1185
+        1187
       ],
       "literal_references": [
         {
@@ -965,7 +965,7 @@
       "method": "POST",
       "path": "/games/force-quit",
       "router_lines": [
-        1799
+        1801
       ],
       "literal_references": [
         {
@@ -982,7 +982,7 @@
       "method": "GET",
       "path": "/goldberg/status",
       "router_lines": [
-        967
+        969
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -993,7 +993,7 @@
       "method": "POST",
       "path": "/goldberg/toggle",
       "router_lines": [
-        975
+        977
       ],
       "literal_references": [
         {
@@ -1010,7 +1010,7 @@
       "method": "POST",
       "path": "/kill",
       "router_lines": [
-        1790
+        1792
       ],
       "literal_references": [
         {
@@ -1032,7 +1032,7 @@
       "method": "POST",
       "path": "/launchers/uninstall",
       "router_lines": [
-        813
+        815
       ],
       "literal_references": [
         {
@@ -1054,7 +1054,7 @@
       "method": "GET",
       "path": "/library-locations",
       "router_lines": [
-        797
+        799
       ],
       "literal_references": [
         {
@@ -1081,7 +1081,7 @@
       "method": "POST",
       "path": "/library-locations/set",
       "router_lines": [
-        804
+        806
       ],
       "literal_references": [
         {
@@ -1098,7 +1098,7 @@
       "method": "GET",
       "path": "/logs",
       "router_lines": [
-        677
+        679
       ],
       "literal_references": [
         {
@@ -1125,7 +1125,7 @@
       "method": "GET",
       "path": "/logs/crash-reports",
       "router_lines": [
-        691
+        693
       ],
       "literal_references": [
         {
@@ -1147,7 +1147,7 @@
       "method": "GET",
       "path": "/logs/stream",
       "router_lines": [
-        684
+        686
       ],
       "literal_references": [
         {
@@ -1164,7 +1164,7 @@
       "method": "GET",
       "path": "/metalfx/state",
       "router_lines": [
-        527
+        529
       ],
       "literal_references": [
         {
@@ -1186,7 +1186,7 @@
       "method": "POST",
       "path": "/metalfx/toggle",
       "router_lines": [
-        534
+        536
       ],
       "literal_references": [
         {
@@ -1208,7 +1208,7 @@
       "method": "GET",
       "path": "/metalvr/headset",
       "router_lines": [
-        947
+        949
       ],
       "literal_references": [
         {
@@ -1240,7 +1240,7 @@
       "method": "GET",
       "path": "/metalvr/status",
       "router_lines": [
-        930
+        932
       ],
       "literal_references": [
         {
@@ -1262,7 +1262,7 @@
       "method": "POST",
       "path": "/pack-app/create",
       "router_lines": [
-        1726
+        1728
       ],
       "literal_references": [
         {
@@ -1279,7 +1279,7 @@
       "method": "POST",
       "path": "/pack-app/launch",
       "router_lines": [
-        1754
+        1756
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -1290,7 +1290,7 @@
       "method": "POST",
       "path": "/pack-app/remove",
       "router_lines": [
-        1745
+        1747
       ],
       "literal_references": [
         {
@@ -1307,7 +1307,7 @@
       "method": "POST",
       "path": "/pack-app/stop",
       "router_lines": [
-        1773
+        1775
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -1318,7 +1318,7 @@
       "method": "POST",
       "path": "/processes/force-kill",
       "router_lines": [
-        1807
+        1809
       ],
       "literal_references": [
         {
@@ -1340,7 +1340,7 @@
       "method": "POST",
       "path": "/rockstar/launch",
       "router_lines": [
-        1521
+        1523
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -1351,7 +1351,7 @@
       "method": "POST",
       "path": "/rockstar/launch-game",
       "router_lines": [
-        1537
+        1539
       ],
       "literal_references": [
         {
@@ -1368,7 +1368,7 @@
       "method": "GET",
       "path": "/rockstar/library",
       "router_lines": [
-        844
+        846
       ],
       "literal_references": [
         {
@@ -1385,7 +1385,7 @@
       "method": "POST",
       "path": "/rockstar/save-executable",
       "router_lines": [
-        1546
+        1548
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -1396,7 +1396,7 @@
       "method": "POST",
       "path": "/rockstar/save-pipeline",
       "router_lines": [
-        1555
+        1557
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -1407,7 +1407,7 @@
       "method": "GET",
       "path": "/rockstar/status",
       "router_lines": [
-        837
+        839
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -1418,7 +1418,7 @@
       "method": "POST",
       "path": "/rockstar/stop",
       "router_lines": [
-        1529
+        1531
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -1429,7 +1429,7 @@
       "method": "POST",
       "path": "/runtime/download",
       "router_lines": [
-        463
+        465
       ],
       "literal_references": [
         {
@@ -1446,7 +1446,7 @@
       "method": "GET",
       "path": "/runtime/download/progress",
       "router_lines": [
-        470
+        472
       ],
       "literal_references": [
         {
@@ -1463,7 +1463,7 @@
       "method": "POST",
       "path": "/runtime/linuxhost",
       "router_lines": [
-        455
+        457
       ],
       "literal_references": [
         {
@@ -1473,7 +1473,7 @@
         },
         {
           "file": "app-gpui/src/variant.rs",
-          "line": 39,
+          "line": 46,
           "kind": "literal-candidate"
         }
       ],
@@ -1485,7 +1485,7 @@
       "method": "GET",
       "path": "/runtime/state",
       "router_lines": [
-        448
+        450
       ],
       "literal_references": [
         {
@@ -1500,12 +1500,12 @@
         },
         {
           "file": "app-gpui/src/variant.rs",
-          "line": 31,
+          "line": 38,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/variant.rs",
-          "line": 39,
+          "line": 46,
           "kind": "literal-candidate"
         }
       ],
@@ -1517,7 +1517,7 @@
       "method": "POST",
       "path": "/runtime/switch",
       "router_lines": [
-        477
+        479
       ],
       "literal_references": [
         {
@@ -1534,7 +1534,7 @@
       "method": "POST",
       "path": "/runtime/uninstall",
       "router_lines": [
-        503
+        505
       ],
       "literal_references": [
         {
@@ -1551,7 +1551,7 @@
       "method": "POST",
       "path": "/runtime/vcrun/repair",
       "router_lines": [
-        495
+        497
       ],
       "literal_references": [
         {
@@ -1568,7 +1568,7 @@
       "method": "GET",
       "path": "/scan",
       "router_lines": [
-        774
+        776
       ],
       "literal_references": [
         {
@@ -1585,7 +1585,7 @@
       "method": "GET",
       "path": "/setup/dependencies",
       "router_lines": [
-        586
+        588
       ],
       "literal_references": [
         {
@@ -1602,7 +1602,7 @@
       "method": "GET",
       "path": "/setup/device-name",
       "router_lines": [
-        572
+        574
       ],
       "literal_references": [
         {
@@ -1624,7 +1624,7 @@
       "method": "POST",
       "path": "/setup/install-all",
       "router_lines": [
-        593
+        595
       ],
       "literal_references": [
         {
@@ -1656,7 +1656,7 @@
       "method": "GET",
       "path": "/setup/install-progress",
       "router_lines": [
-        579
+        581
       ],
       "literal_references": [
         {
@@ -1678,7 +1678,7 @@
       "method": "POST",
       "path": "/setup/save",
       "router_lines": [
-        564
+        566
       ],
       "literal_references": [
         {
@@ -1700,7 +1700,7 @@
       "method": "GET",
       "path": "/setup/state",
       "router_lines": [
-        557
+        559
       ],
       "literal_references": [
         {
@@ -1732,7 +1732,7 @@
       "method": "GET",
       "path": "/sharp-library",
       "router_lines": [
-        1310
+        1312
       ],
       "literal_references": [
         {
@@ -1749,7 +1749,7 @@
       "method": "GET",
       "path": "/sharp-library/cover",
       "router_lines": [
-        1273
+        1275
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -1760,7 +1760,7 @@
       "method": "POST",
       "path": "/sharp-library/doctor",
       "router_lines": [
-        1368
+        1370
       ],
       "literal_references": [
         {
@@ -1777,7 +1777,7 @@
       "method": "POST",
       "path": "/sharp-library/gog/auth-code",
       "router_lines": [
-        1060
+        1062
       ],
       "literal_references": [
         {
@@ -1794,7 +1794,7 @@
       "method": "GET",
       "path": "/sharp-library/gog/games",
       "router_lines": [
-        1046
+        1048
       ],
       "literal_references": [
         {
@@ -1816,7 +1816,7 @@
       "method": "POST",
       "path": "/sharp-library/gog/initialize-prefix",
       "router_lines": [
-        1053
+        1055
       ],
       "literal_references": [
         {
@@ -1833,7 +1833,7 @@
       "method": "POST",
       "path": "/sharp-library/gog/install",
       "router_lines": [
-        1081
+        1083
       ],
       "literal_references": [
         {
@@ -1850,7 +1850,7 @@
       "method": "POST",
       "path": "/sharp-library/gog/logout",
       "router_lines": [
-        1067
+        1069
       ],
       "literal_references": [
         {
@@ -1867,7 +1867,7 @@
       "method": "POST",
       "path": "/sharp-library/gog/play",
       "router_lines": [
-        1122
+        1124
       ],
       "literal_references": [
         {
@@ -1884,7 +1884,7 @@
       "method": "POST",
       "path": "/sharp-library/gog/progress",
       "router_lines": [
-        1101
+        1103
       ],
       "literal_references": [
         {
@@ -1901,7 +1901,7 @@
       "method": "POST",
       "path": "/sharp-library/gog/save-executable",
       "router_lines": [
-        1115
+        1117
       ],
       "literal_references": [
         {
@@ -1918,7 +1918,7 @@
       "method": "POST",
       "path": "/sharp-library/gog/set-engine",
       "router_lines": [
-        1108
+        1110
       ],
       "literal_references": [
         {
@@ -1935,7 +1935,7 @@
       "method": "GET",
       "path": "/sharp-library/gog/status",
       "router_lines": [
-        1039
+        1041
       ],
       "literal_references": [
         {
@@ -1957,7 +1957,7 @@
       "method": "POST",
       "path": "/sharp-library/gog/stop",
       "router_lines": [
-        1129
+        1131
       ],
       "literal_references": [
         {
@@ -1974,7 +1974,7 @@
       "method": "POST",
       "path": "/sharp-library/gog/stop-all",
       "router_lines": [
-        1136
+        1138
       ],
       "literal_references": [
         {
@@ -1991,7 +1991,7 @@
       "method": "POST",
       "path": "/sharp-library/gog/sync",
       "router_lines": [
-        1074
+        1076
       ],
       "literal_references": [
         {
@@ -2008,7 +2008,7 @@
       "method": "POST",
       "path": "/sharp-library/gog/uninstall",
       "router_lines": [
-        1143
+        1145
       ],
       "literal_references": [
         {
@@ -2025,7 +2025,7 @@
       "method": "POST",
       "path": "/sharp-library/install",
       "router_lines": [
-        1317
+        1319
       ],
       "literal_references": [
         {
@@ -2042,7 +2042,7 @@
       "method": "POST",
       "path": "/sharp-library/launch",
       "router_lines": [
-        1361
+        1363
       ],
       "literal_references": [
         {
@@ -2059,7 +2059,7 @@
       "method": "POST",
       "path": "/sharp-library/rename",
       "router_lines": [
-        1375
+        1377
       ],
       "literal_references": [
         {
@@ -2081,7 +2081,7 @@
       "method": "GET",
       "path": "/sharp-library/running",
       "router_lines": [
-        1324
+        1326
       ],
       "literal_references": [
         {
@@ -2098,7 +2098,7 @@
       "method": "POST",
       "path": "/sharp-library/save-executable",
       "router_lines": [
-        1411
+        1413
       ],
       "literal_references": [
         {
@@ -2120,7 +2120,7 @@
       "method": "POST",
       "path": "/sharp-library/set-cover",
       "router_lines": [
-        1382
+        1384
       ],
       "literal_references": [
         {
@@ -2137,7 +2137,7 @@
       "method": "POST",
       "path": "/sharp-library/set-cover-position",
       "router_lines": [
-        1389
+        1391
       ],
       "literal_references": [
         {
@@ -2154,7 +2154,7 @@
       "method": "POST",
       "path": "/sharp-library/set-engine",
       "router_lines": [
-        1418
+        1420
       ],
       "literal_references": [
         {
@@ -2171,7 +2171,7 @@
       "method": "POST",
       "path": "/sharp-library/set-launch-args",
       "router_lines": [
-        1397
+        1399
       ],
       "literal_references": [
         {
@@ -2188,7 +2188,7 @@
       "method": "POST",
       "path": "/sharp-library/set-preferences",
       "router_lines": [
-        1404
+        1406
       ],
       "literal_references": [
         {
@@ -2205,7 +2205,7 @@
       "method": "POST",
       "path": "/sharp-library/stop",
       "router_lines": [
-        1338
+        1340
       ],
       "literal_references": [
         {
@@ -2222,7 +2222,7 @@
       "method": "POST",
       "path": "/sharp-library/stop-all",
       "router_lines": [
-        1346
+        1348
       ],
       "literal_references": [
         {
@@ -2244,7 +2244,7 @@
       "method": "POST",
       "path": "/sharp-library/track-running",
       "router_lines": [
-        1331
+        1333
       ],
       "literal_references": [
         {
@@ -2261,7 +2261,7 @@
       "method": "POST",
       "path": "/sharp-library/uninstall",
       "router_lines": [
-        1354
+        1356
       ],
       "literal_references": [
         {
@@ -2278,7 +2278,7 @@
       "method": "GET",
       "path": "/status",
       "router_lines": [
-        433
+        435
       ],
       "literal_references": [
         {
@@ -2348,17 +2348,17 @@
         },
         {
           "file": "app-gpui/src/variant.rs",
-          "line": 31,
+          "line": 38,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/variant.rs",
-          "line": 39,
+          "line": 46,
           "kind": "literal-candidate"
         },
         {
           "file": "app-gpui/src/variant.rs",
-          "line": 70,
+          "line": 77,
           "kind": "literal-candidate"
         }
       ],
@@ -2370,7 +2370,7 @@
       "method": "GET",
       "path": "/steam/api-key",
       "router_lines": [
-        898
+        900
       ],
       "literal_references": [
         {
@@ -2387,7 +2387,7 @@
       "method": "POST",
       "path": "/steam/ensure-launch-ready",
       "router_lines": [
-        782
+        784
       ],
       "literal_references": [
         {
@@ -2404,7 +2404,7 @@
       "method": "POST",
       "path": "/steam/install",
       "router_lines": [
-        1432
+        1434
       ],
       "literal_references": [
         {
@@ -2426,7 +2426,7 @@
       "method": "POST",
       "path": "/steam/install-game",
       "router_lines": [
-        1448
+        1450
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -2437,7 +2437,7 @@
       "method": "POST",
       "path": "/steam/launch",
       "router_lines": [
-        1457
+        1459
       ],
       "literal_references": [
         {
@@ -2474,7 +2474,7 @@
       "method": "POST",
       "path": "/steam/launch-game",
       "router_lines": [
-        1688
+        1690
       ],
       "literal_references": [
         {
@@ -2506,7 +2506,7 @@
       "method": "GET",
       "path": "/steam/library",
       "router_lines": [
-        879
+        881
       ],
       "literal_references": [
         {
@@ -2533,7 +2533,7 @@
       "method": "POST",
       "path": "/steam/mac-install",
       "router_lines": [
-        1661
+        1663
       ],
       "literal_references": [
         {
@@ -2550,7 +2550,7 @@
       "method": "POST",
       "path": "/steam/mac-launch",
       "router_lines": [
-        1650
+        1652
       ],
       "literal_references": [
         {
@@ -2567,7 +2567,7 @@
       "method": "POST",
       "path": "/steam/mac-launch-game",
       "router_lines": [
-        1697
+        1699
       ],
       "literal_references": [
         {
@@ -2589,7 +2589,7 @@
       "method": "POST",
       "path": "/steam/mac-stop",
       "router_lines": [
-        1670
+        1672
       ],
       "literal_references": [
         {
@@ -2606,7 +2606,7 @@
       "method": "POST",
       "path": "/steam/save-api-key",
       "router_lines": [
-        1706
+        1708
       ],
       "literal_references": [
         {
@@ -2643,7 +2643,7 @@
       "method": "POST",
       "path": "/steam/save-executable",
       "router_lines": [
-        1679
+        1681
       ],
       "literal_references": [
         {
@@ -2665,7 +2665,7 @@
       "method": "GET",
       "path": "/steam/status",
       "router_lines": [
-        790
+        792
       ],
       "literal_references": [
         {
@@ -2697,7 +2697,7 @@
       "method": "POST",
       "path": "/steam/stop",
       "router_lines": [
-        1469
+        1471
       ],
       "literal_references": [
         {
@@ -2749,7 +2749,7 @@
       "method": "GET",
       "path": "/steam/stop-targets",
       "router_lines": [
-        1440
+        1442
       ],
       "literal_references": [
         {
@@ -2766,7 +2766,7 @@
       "method": "GET",
       "path": "/steam/watch-steamapps",
       "router_lines": [
-        905
+        907
       ],
       "literal_references": [
         {
@@ -2783,7 +2783,7 @@
       "method": "POST",
       "path": "/steamcmd/cancel",
       "router_lines": [
-        1032
+        1034
       ],
       "literal_references": [
         {
@@ -2800,7 +2800,7 @@
       "method": "POST",
       "path": "/steamcmd/install",
       "router_lines": [
-        1018
+        1020
       ],
       "literal_references": [
         {
@@ -2817,7 +2817,7 @@
       "method": "GET",
       "path": "/steamcmd/installs",
       "router_lines": [
-        1025
+        1027
       ],
       "literal_references": [
         {
@@ -2839,7 +2839,7 @@
       "method": "GET",
       "path": "/steamcmd/libraries",
       "router_lines": [
-        990
+        992
       ],
       "literal_references": [
         {
@@ -2856,7 +2856,7 @@
       "method": "POST",
       "path": "/steamcmd/login",
       "router_lines": [
-        997
+        999
       ],
       "literal_references": [
         {
@@ -2873,7 +2873,7 @@
       "method": "POST",
       "path": "/steamcmd/login-cancel",
       "router_lines": [
-        1011
+        1013
       ],
       "literal_references": [
         {
@@ -2890,7 +2890,7 @@
       "method": "POST",
       "path": "/steamcmd/login-code",
       "router_lines": [
-        1004
+        1006
       ],
       "literal_references": [
         {
@@ -2907,7 +2907,7 @@
       "method": "GET",
       "path": "/steamcmd/status",
       "router_lines": [
-        983
+        985
       ],
       "literal_references": [
         {
@@ -2929,7 +2929,7 @@
       "method": "POST",
       "path": "/streaming/install",
       "router_lines": [
-        608
+        610
       ],
       "literal_references": [
         {
@@ -2946,7 +2946,7 @@
       "method": "POST",
       "path": "/streaming/launch",
       "router_lines": [
-        616
+        618
       ],
       "literal_references": [
         {
@@ -2963,7 +2963,7 @@
       "method": "POST",
       "path": "/streaming/pin",
       "router_lines": [
-        632
+        634
       ],
       "literal_references": [
         {
@@ -2980,7 +2980,7 @@
       "method": "GET",
       "path": "/streaming/status",
       "router_lines": [
-        601
+        603
       ],
       "literal_references": [
         {
@@ -3007,7 +3007,7 @@
       "method": "POST",
       "path": "/streaming/stop",
       "router_lines": [
-        624
+        626
       ],
       "literal_references": [
         {
@@ -3024,7 +3024,7 @@
       "method": "POST",
       "path": "/streaming/unpair-all",
       "router_lines": [
-        640
+        642
       ],
       "literal_references": [
         {
@@ -3041,7 +3041,7 @@
       "method": "POST",
       "path": "/ubisoft/launch",
       "router_lines": [
-        1478
+        1480
       ],
       "literal_references": [
         {
@@ -3058,7 +3058,7 @@
       "method": "POST",
       "path": "/ubisoft/launch-game",
       "router_lines": [
-        1494
+        1496
       ],
       "literal_references": [
         {
@@ -3075,7 +3075,7 @@
       "method": "GET",
       "path": "/ubisoft/library",
       "router_lines": [
-        830
+        832
       ],
       "literal_references": [
         {
@@ -3097,7 +3097,7 @@
       "method": "POST",
       "path": "/ubisoft/save-executable",
       "router_lines": [
-        1503
+        1505
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -3108,7 +3108,7 @@
       "method": "POST",
       "path": "/ubisoft/save-pipeline",
       "router_lines": [
-        1512
+        1514
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -3119,7 +3119,7 @@
       "method": "GET",
       "path": "/ubisoft/status",
       "router_lines": [
-        823
+        825
       ],
       "literal_references": [
         {
@@ -3141,7 +3141,7 @@
       "method": "POST",
       "path": "/ubisoft/stop",
       "router_lines": [
-        1486
+        1488
       ],
       "literal_references": [
         {
@@ -3158,7 +3158,7 @@
       "method": "GET",
       "path": "/update/check",
       "router_lines": [
-        698
+        700
       ],
       "literal_references": [
         {
@@ -3185,7 +3185,7 @@
       "method": "POST",
       "path": "/update/cleanup",
       "router_lines": [
-        767
+        769
       ],
       "literal_references": [
         {
@@ -3202,7 +3202,7 @@
       "method": "GET",
       "path": "/update/dmg-path",
       "router_lines": [
-        756
+        758
       ],
       "literal_references": [],
       "request_contract": "manual-review",
@@ -3213,7 +3213,7 @@
       "method": "GET",
       "path": "/update/migrate/check",
       "router_lines": [
-        719
+        721
       ],
       "literal_references": [
         {
@@ -3235,7 +3235,7 @@
       "method": "GET",
       "path": "/update/migrate/progress",
       "router_lines": [
-        726
+        728
       ],
       "literal_references": [
         {
@@ -3252,7 +3252,7 @@
       "method": "POST",
       "path": "/update/migrate/start",
       "router_lines": [
-        749
+        751
       ],
       "literal_references": [
         {
@@ -3269,7 +3269,7 @@
       "method": "GET",
       "path": "/update/progress",
       "router_lines": [
-        712
+        714
       ],
       "literal_references": [
         {
@@ -3286,7 +3286,7 @@
       "method": "POST",
       "path": "/update/start",
       "router_lines": [
-        705
+        707
       ],
       "literal_references": [
         {
@@ -3303,7 +3303,7 @@
       "method": "GET",
       "path": "/welcome/fex",
       "router_lines": [
-        734
+        736
       ],
       "literal_references": [
         {
@@ -3320,7 +3320,7 @@
       "method": "POST",
       "path": "/welcome/fex/dismiss",
       "router_lines": [
-        741
+        743
       ],
       "literal_references": [
         {
@@ -3338,25 +3338,13 @@
     {
       "path_or_prefix": "/art/grid/",
       "comparison": "strncmp",
-      "router_line": 440,
+      "router_line": 442,
       "status": "manual-review"
     },
     {
       "path_or_prefix": "/art/library/",
       "comparison": "strncmp",
-      "router_line": 443,
-      "status": "manual-review"
-    },
-    {
-      "path_or_prefix": "/metalvr/start",
-      "comparison": "strcmp",
-      "router_line": 938,
-      "status": "manual-review"
-    },
-    {
-      "path_or_prefix": "/metalvr/stop",
-      "comparison": "strcmp",
-      "router_line": 938,
+      "router_line": 445,
       "status": "manual-review"
     },
     {
@@ -3366,15 +3354,15 @@
       "status": "manual-review"
     },
     {
-      "path_or_prefix": "/metalvr/headset",
+      "path_or_prefix": "/metalvr/stop",
       "comparison": "strcmp",
-      "router_line": 955,
+      "router_line": 940,
       "status": "manual-review"
     },
     {
-      "path_or_prefix": "/metalvr/setup",
+      "path_or_prefix": "/metalvr/start",
       "comparison": "strcmp",
-      "router_line": 955,
+      "router_line": 942,
       "status": "manual-review"
     },
     {
@@ -3384,27 +3372,39 @@
       "status": "manual-review"
     },
     {
+      "path_or_prefix": "/metalvr/setup",
+      "comparison": "strcmp",
+      "router_line": 957,
+      "status": "manual-review"
+    },
+    {
+      "path_or_prefix": "/metalvr/headset",
+      "comparison": "strcmp",
+      "router_line": 959,
+      "status": "manual-review"
+    },
+    {
       "path_or_prefix": "/pack-app/status",
       "comparison": "strcmp",
-      "router_line": 1736,
+      "router_line": 1738,
       "status": "manual-review"
     },
     {
       "path_or_prefix": "/pack-app/running",
       "comparison": "strcmp",
-      "router_line": 1764,
+      "router_line": 1766,
       "status": "manual-review"
     },
     {
       "path_or_prefix": "/bottles/",
       "comparison": "strncmp",
-      "router_line": 1815,
+      "router_line": 1817,
       "status": "manual-review"
     },
     {
       "path_or_prefix": "/d3dmetal/bottles/",
       "comparison": "strncmp",
-      "router_line": 1825,
+      "router_line": 1827,
       "status": "manual-review"
     }
   ]

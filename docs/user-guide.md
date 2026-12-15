@@ -263,6 +263,7 @@ Some rows only show for certain games, stores or runtimes.
 | MetalFX | Renders below the display's resolution and upscales: **1.5×**, **1.75×**, **2×** or **Off**. Applies to every game. |
 | x87 acceleration | Speeds up old x87 floating point under Rosetta. x86_64 runtime only. |
 | MoltenVK ray tracing | Ray tracing on the VKD3D / DXVK lane. FEX runtime only. |
+| CrossArchitecture | Runs the game's x86 code in Apple's CrossArchitecture instead of FEX, for a game that crashes or runs badly on FEX. 64-bit games only. FEX runtime on macOS 27 or later. |
 | OpenGL renderer | **WineMetalGL** or **Zink**, for this game. |
 | Vulkan renderer | **MoltenVK** or **KosmicKrisp**, for this game. KosmicKrisp needs macOS 26 or newer. |
 | Mullion | Switches for the Mullion lane, for this game: **Memory saver**, **Keep memory ready while idle** and **Detailed log**. Each one is a variable in **Advanced > Environment variables**. |

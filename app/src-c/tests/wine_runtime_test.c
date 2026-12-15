@@ -190,6 +190,48 @@ static void test_d3dmetal_lane(const char* scratch) {
     unsetenv("METALSHARP_HOME");
 }
 
+/* A game can run in Apple's CrossArchitecture when the installed MetalSharp Wine carries it and loads it: macOS 27's
+ * FEX runtime, not LinuxHost. */
+static void test_crossarchitecture(const char* scratch) {
+    static const char dir[] = "runtime/MetalSharp-Wine.app/Contents/share/metalsharp/runtime/d3dmetal-gptk4-beta4";
+    char home[PATH_MAX], command[PATH_MAX * 4];
+    snprintf(home, sizeof(home), "%s/crossarchitecture-home", scratch);
+    setenv("METALSHARP_HOME", home, 1);
+    setenv("METALSHARP_HOST_MACOS", "27", 1);
+    EXPECT(!ms_wine_crossarchitecture_available(home));
+    snprintf(command, sizeof(command),
+             "d='%s/%s' && mkdir -p \"$d/external/CrossArchitecture.framework/Versions/A\" \"$d/wine/aarch64-windows\" "
+             "\"$d/wine/aarch64-unix\" && echo x > \"$d/external/CrossArchitecture.framework/Versions/A/CrossArchitecture\" "
+             "&& echo x > \"$d/wine/aarch64-windows/libcrossarchitecture.dll\" && echo x > "
+             "\"$d/wine/aarch64-unix/libcrossarchitecture.so\"",
+             home, dir);
+    EXPECT(system(command) == 0);
+    /* 15.0 carries it and has an ntdll that never loads it */
+    snprintf(command, sizeof(command),
+             "d='%s/runtime/MetalSharp-Wine.app/Contents/lib/wine/aarch64-unix' && mkdir -p \"$d\" && "
+             "echo METALSHARP_LINUXHOST_HANDOFF > \"$d/ntdll.so\"",
+             home);
+    EXPECT(system(command) == 0);
+    EXPECT(!ms_wine_crossarchitecture_available(home));
+    snprintf(command, sizeof(command),
+             "echo libcrossarchitecture.dll >> '%s/runtime/MetalSharp-Wine.app/Contents/lib/wine/aarch64-unix/ntdll.so'",
+             home);
+    EXPECT(system(command) == 0);
+    EXPECT(ms_wine_crossarchitecture_available(home));
+    setenv("METALSHARP_HOST_MACOS", "26", 1);
+    EXPECT(!ms_wine_crossarchitecture_available(home));
+    setenv("METALSHARP_HOST_MACOS", "27", 1);
+    snprintf(command, sizeof(command),
+             "app='%s/runtime/MetalSharp-Wine.app/Contents' && mkdir -p \"$app/MacOS\" \"$app/lib/linuxhost/bin\" "
+             "'%s/config' && echo x > \"$app/MacOS/wine-linuxhost\" && echo x > \"$app/lib/linuxhost/bin/linuxhost\" && "
+             "chmod +x \"$app/MacOS/wine-linuxhost\" \"$app/lib/linuxhost/bin/linuxhost\" && echo x > '%s/config/linuxhost'",
+             home, home, home);
+    EXPECT(system(command) == 0);
+    EXPECT(ms_wine_linuxhost_on(home) && !ms_wine_crossarchitecture_available(home));
+    unsetenv("METALSHARP_HOST_MACOS");
+    unsetenv("METALSHARP_HOME");
+}
+
 int main(int argc, char** argv) {
     char path[PATH_MAX], other[PATH_MAX], command[PATH_MAX * 3], output[256] = "";
     const char* home = argc > 1 ? argv[1] : NULL;
@@ -220,6 +262,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     test_d3dmetal_lane(home);
+    test_crossarchitecture(home);
 
     /* A data folder on another drive: ~/.metalsharp is a link to the folder, and the kernel reports its processes'
      * paths through the folder itself. Here <scratch>/drive/MetalSharp is the folder and <scratch>/data the link. */

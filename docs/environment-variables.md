@@ -52,6 +52,7 @@ Try one at a time, and remove it if it does not help.
 | Crash or freeze with ray tracing | VKD3D / DXVK | `VKD3D_CONFIG=nodxr` |
 | A Direct3D 12 game draws wrongly on macOS 26 or later | Mullion | `MULLION_D3D12_METAL4=0` |
 | An old OpenGL game runs too fast | OpenGL | `WINEMETALGL_MAX_FRAME_RATE=60` |
+| A 64-bit game crashes or runs badly on the FEX runtime | FEX runtime, macOS 27 or later | **Graphics > CrossArchitecture**, or `METALSHARP_CROSSARCHITECTURE=1` |
 | Wrong physics or graphics in an old 32-bit game | FEX runtime | `FEX_X87REDUCEDPRECISION=0`. Slower. |
 | The mouse is stuck in a fullscreen game's window | Any | `METALSHARP_CONFINE_CURSOR=0` |
 
@@ -250,6 +251,7 @@ MetalSharp Wine already sets the best-tested values. Change them only for a game
 
 - The three `TSO` variables after `FEX_TSOENABLED` do nothing when it is `0`.
 - `FEX_DISABLEL2CACHE` and `FEX_DYNAMICL1CACHE` are both set to `0` by MetalSharp Wine for speed. `1` saves memory and can add stutter.
+- `METALSHARP_CROSSARCHITECTURE=1` runs a 64-bit game in Apple's CrossArchitecture instead of FEX, on macOS 27 or later. The `FEX_` variables then do nothing for it. App setting: **CrossArchitecture**.
 - Every FEX option has a variable: `FEX_` and the option's name in capitals. They are listed in [FEX's options file](https://github.com/metalsharp/MetalSharp-Wine/blob/a30542b0cdf82bc47c055d8c62b29baa56d6a4d5/FEXCore/Source/Interface/Config/Config.json.in).
 
 ## Wine
