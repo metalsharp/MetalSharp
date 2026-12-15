@@ -10,6 +10,7 @@
 #include "metalsharp_backend/launch_log.h"
 #include "metalsharp_backend/logs.h"
 #include "metalsharp_backend/steam_actions.h"
+#include "metalsharp_backend/subprocess.h"
 #include "metalsharp_backend/wine_runtime.h"
 #include <ctype.h>
 #include <dirent.h>
@@ -383,7 +384,7 @@ static bool sharp_detached_process_matches(const sharp_running_app* entry, pid_t
 
 static bool sharp_signal_detached_processes(const sharp_running_app* entry, int signal_number, bool* found) {
 #ifdef __APPLE__
-    FILE* pipe = popen("/bin/ps axo pid=", "r");
+    FILE* pipe = ms_popen("/bin/ps axo pid=");
     char line[64];
     bool ok = true;
     *found = false;

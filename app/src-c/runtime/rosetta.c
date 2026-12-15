@@ -4,6 +4,7 @@
 #include "metalsharp_backend/rosetta.h"
 #include "metalsharp_backend/json.h"
 #include "metalsharp_backend/logs.h"
+#include "metalsharp_backend/subprocess.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -29,7 +30,7 @@ static int host_macos_major(void) {
     FILE* pipe;
     if (override && override[0])
         return atoi(override);
-    pipe = popen("/usr/bin/sw_vers -productVersion", "r");
+    pipe = ms_popen("/usr/bin/sw_vers -productVersion");
     if (!pipe)
         return 0;
     if (!fgets(version, sizeof(version), pipe))

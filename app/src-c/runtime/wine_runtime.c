@@ -8,6 +8,7 @@
 #include "metalsharp_backend/json.h"
 #include "metalsharp_backend/json_writer.h"
 #include "metalsharp_backend/logs.h"
+#include "metalsharp_backend/subprocess.h"
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
@@ -714,7 +715,7 @@ static bool app_version(const char* app, char* out, size_t out_size) {
             command, sizeof(command),
             "/usr/bin/plutil -extract CFBundleShortVersionString raw -o - '%s/Contents/Info.plist' 2>/dev/null",
             app) >= sizeof(command) ||
-        !(pipe = popen(command, "r")))
+        !(pipe = ms_popen(command)))
         return false;
     used = fread(out, 1, out_size - 1, pipe);
     out[used] = '\0';
@@ -797,7 +798,7 @@ static bool app_identity(const char* app, char* out, size_t out_size) {
     FILE* pipe;
     size_t used = 0;
     snprintf(command, sizeof(command), "/usr/bin/codesign -dvvv '%s' 2>&1 | /usr/bin/grep '^CDHash='", app);
-    pipe = popen(command, "r");
+    pipe = ms_popen(command);
     if (!pipe)
         return false;
     used = fread(out, 1, out_size - 1, pipe);
@@ -824,7 +825,7 @@ static void app_signature_damage(const char* app, const char* log, char* out, si
     real_length = strlen(real);
     if ((size_t)snprintf(command, sizeof(command), "/usr/bin/codesign --verify --deep --strict --verbose=1 '%s' 2>&1",
                          app) >= sizeof(command) ||
-        !(pipe = popen(command, "r")))
+        !(pipe = ms_popen(command)))
         return;
     file = fopen(log, "a");
     while (fgets(line, sizeof(line), pipe)) {
@@ -2291,7 +2292,7 @@ static void* runtime_download_worker(void* arg) {
         char command[PATH_MAX * 2];
         FILE* pipe;
         snprintf(command, sizeof(command), "/usr/bin/curl -sIL '%s' | /usr/bin/awk 'tolower($1)==\"content-length:\"{n=$2} END{print n+0}'", url);
-        if ((pipe = popen(command, "r"))) {
+        if ((pipe = ms_popen(command))) {
             long long total = 0;
             if (fscanf(pipe, "%lld", &total) == 1) {
                 pthread_mutex_lock(&runtime_download.lock);

@@ -3,6 +3,7 @@
 #include "metalsharp_backend/backend.h"
 #include "metalsharp_backend/json.h"
 #include "metalsharp_backend/json_writer.h"
+#include "metalsharp_backend/subprocess.h"
 #include "metalsharp_backend/wine_runtime.h"
 
 #include <ctype.h>
@@ -83,9 +84,8 @@ static char* curl_release_json(void) {
     if (fixture != NULL && fixture[0] != '\0')
         return read_file(fixture, 8 * 1024 * 1024);
     FILE* pipe =
-        popen("/usr/bin/curl --fail --silent --show-error --location --max-time 20 -A 'MetalSharp/" MS_BACKEND_VERSION
-              "' '" MS_RELEASE_API "'",
-              "r");
+        ms_popen("/usr/bin/curl --fail --silent --show-error --location --max-time 20 -A 'MetalSharp/" MS_BACKEND_VERSION
+                 "' '" MS_RELEASE_API "'");
     char* data;
     size_t length = 0, capacity = 16384;
     if (pipe == NULL)
@@ -238,7 +238,7 @@ static void host_macos_version(char* version, size_t size) {
         (void)snprintf(version, size, "%s", override);
         return;
     }
-    pipe = popen("/usr/bin/sw_vers -productVersion", "r");
+    pipe = ms_popen("/usr/bin/sw_vers -productVersion");
     if (pipe == NULL)
         return;
     if (fgets(version, (int)size, pipe) == NULL)

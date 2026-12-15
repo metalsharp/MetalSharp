@@ -13,6 +13,7 @@
 #include "metalsharp_backend/rockstar.h"
 #include "metalsharp_backend/steam_actions.h"
 #include "metalsharp_backend/ubisoft.h"
+#include "metalsharp_backend/subprocess.h"
 #include "metalsharp_backend/wine_runtime.h"
 #include <ctype.h>
 #include <dirent.h>
@@ -205,7 +206,7 @@ FILE* ms_process_table_open(const char* columns) {
     snprintf(command, sizeof(command), "/bin/ps axo %s", columns);
     g_process_table_status = -1;
     if (!g_process_table_snapshot)
-        return popen(command, "r");
+        return ms_popen(command);
     for (size_t i = 0; i < sizeof(g_process_table_runs) / sizeof(g_process_table_runs[0]); i++) {
         process_table_run* candidate = &g_process_table_runs[i];
         if (candidate->columns[0] && strcmp(candidate->columns, columns) != 0)
@@ -214,12 +215,12 @@ FILE* ms_process_table_open(const char* columns) {
         break;
     }
     if (!run)
-        return popen(command, "r");
+        return ms_popen(command);
     if (!run->columns[0]) {
         size_t capacity = 0;
         char buffer[16384];
         size_t read;
-        if (!(pipe = popen(command, "r")))
+        if (!(pipe = ms_popen(command)))
             return NULL;
         while ((read = fread(buffer, 1, sizeof(buffer), pipe)) > 0) {
             if (run->length + read > capacity) {

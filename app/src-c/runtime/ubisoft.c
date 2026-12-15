@@ -14,6 +14,7 @@
 #include "metalsharp_backend/steam.h"
 #include "metalsharp_backend/steam_actions.h"
 #include "metalsharp_backend/store_launcher.h"
+#include "metalsharp_backend/subprocess.h"
 #include "metalsharp_backend/wine_runtime.h"
 #include <ctype.h>
 #include <dirent.h>
@@ -295,7 +296,7 @@ static bool ubisoft_group_has_client(const char* home, pid_t group) {
     FILE* pipe;
     (void)ms_wine_process_root(home, runtime, sizeof(runtime));
     snprintf(prefix, sizeof(prefix), "%s/prefix-ubisoft", home);
-    pipe = popen("/bin/ps axo pid=,pgid=,command=", "r");
+    pipe = ms_popen("/bin/ps axo pid=,pgid=,command=");
     if (!pipe)
         return false;
     while (fgets(line, sizeof(line), pipe)) {
