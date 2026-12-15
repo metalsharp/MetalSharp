@@ -1060,6 +1060,57 @@ static void test_cs2_d3dmetal_cursor(const char* home) {
     assert(!getenv("METALSHARP_CONFINE_CURSOR"));
 }
 
+/* AION 2 and God of War Ragnarök run without Steam's overlay on every MetalSharp Wine lane, their other overrides kept;
+ * Steam starts them too, so it is in their launch.env. Other games keep the overlay. */
+static void test_steam_overlay_off(const char* root) {
+    static const unsigned without[] = {3393110, 2322010};
+    static const char* const lanes[] = {"dxmt", "d3dmetal", "vkd3d"};
+    char home[PATH_MAX], prefix[PATH_MAX], path[PATH_MAX];
+    char* text;
+    FILE* file;
+    pid_t child = fork(); /* what it sets stays out of the other tests */
+    int status = 0;
+    assert(child >= 0);
+    if (child > 0) {
+        assert(waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+        return;
+    }
+    snprintf(home, sizeof(home), "%s/bottle-steam-overlay", root);
+    snprintf(prefix, sizeof(prefix), "%s/prefix-steam", home);
+    snprintf(path, sizeof(path), "mkdir -p '%s/runtime/wine' '%s' '%s/game'", home, prefix, home);
+    assert(system(path) == 0);
+    snprintf(path, sizeof(path), "%s/runtime/wine/.metalsharp-x86_64-app", home);
+    assert((file = fopen(path, "w")));
+    fclose(file);
+    setenv("METALSHARP_HOME", home, 1);
+    for (size_t l = 0; l < sizeof(lanes) / sizeof(lanes[0]); l++) {
+        const char* overrides;
+        for (size_t i = 0; i < sizeof(without) / sizeof(without[0]); i++) {
+            set_direct_game_env(home, prefix, without[i], lanes[l], lanes[l], NULL, NULL);
+            overrides = getenv("WINEDLLOVERRIDES");
+            assert(overrides && strstr(overrides, "msvcp140") &&
+                   strstr(overrides, ";gameoverlayrenderer64,gameoverlayrenderer=d"));
+        }
+        set_direct_game_env(home, prefix, 570, lanes[l], lanes[l], NULL, NULL);
+        overrides = getenv("WINEDLLOVERRIDES");
+        assert(overrides && !strstr(overrides, "gameoverlayrenderer"));
+    }
+    /* the Steam Deck path is God of War's alone */
+    unsetenv("SteamDeck");
+    set_direct_game_env(home, prefix, 3393110, "dxmt", "dxmt", NULL, NULL);
+    assert(!getenv("SteamDeck"));
+    set_direct_game_env(home, prefix, 570, "dxmt", "dxmt", NULL, NULL);
+
+    snprintf(prefix, sizeof(prefix), "%s/game", home);
+    snprintf(path, sizeof(path), "%s/game/AION2.exe", home);
+    assert(ms_steam_write_game_launch_env(home, 3393110, "dxmt", prefix, path));
+    snprintf(path, sizeof(path), "%s/game/.metalsharp/launch.env", home);
+    text = read_bounded_file(path);
+    assert(text && strstr(text, ";gameoverlayrenderer64,gameoverlayrenderer=d\n"));
+    free(text);
+    _exit(0);
+}
+
 /* Age of Empires II: Definitive Edition runs without WineMetalGL's display mode emulation
  * (WINEMETALGL_EMULATE_MODES=0) on every lane and keeps WineMetalGL's opengl32; other games keep the emulation,
  * and AoE2's setting does not carry into the next game the backend sets up. */
@@ -1546,6 +1597,7 @@ int main(int argc, char** argv) {
     test_steam_shortcuts();
     test_d3dmetal_runtime_choice(home);
     test_cs2_d3dmetal_cursor(home);
+    test_steam_overlay_off(home);
     test_aoe2_no_mode_emulation(home);
     test_wine_steam_logon_log(home);
     ms_steam_apply_graphics_route(home, "d3dmetal");
