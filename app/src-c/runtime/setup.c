@@ -850,9 +850,12 @@ bool ms_setup_wine_wrapper_ensure(const char* metalsharp_home) {
         "else\n"
         "  export DYLD_FALLBACK_LIBRARY_PATH=\"$MS_LIB:$MS_LIB/wine/x86_64-unix:${DYLD_FALLBACK_LIBRARY_PATH}\"\n"
         "fi";
+    /* The bundles release's wrapper named Homebrew's MoltenVK, which a fresh Mac doesn't have; the runtime brings
+     * MetalVulkan's (the same ICD the vkd3d route sets). Wrappers routed before carry the Homebrew line too. */
     static const char old_vk[] = "export VK_ICD_FILENAMES=\"/opt/homebrew/etc/vulkan/icd.d/MoltenVK_icd.json\"";
+    static const char runtime_vk[] = "export VK_ICD_FILENAMES=\"$MS_LIB/moltenvk-vkmt/MoltenVK_icd.json\"";
     static const char new_vk[] = "if [ -z \"${METALSHARP_PIPELINE:-}\" ]; then\n"
-                                 "  export VK_ICD_FILENAMES=\"/opt/homebrew/etc/vulkan/icd.d/MoltenVK_icd.json\"\n"
+                                 "  export VK_ICD_FILENAMES=\"$MS_LIB/moltenvk-vkmt/MoltenVK_icd.json\"\n"
                                  "elif [ \"$METALSHARP_PIPELINE\" != \"vkd3d\" ]; then\n"
                                  "  unset VK_ICD_FILENAMES\n"
                                  "fi";
@@ -881,12 +884,12 @@ bool ms_setup_wine_wrapper_ensure(const char* metalsharp_home) {
     has_route_env =
         strstr(text, marker) || (strstr(text, "METALSHARP_PIPELINE") && strstr(text, "${WINEDLLPATH:-") &&
                                  strstr(text, "DYLD_FALLBACK_LIBRARY_PATH:+") && strstr(text, "VK_ICD_FILENAMES"));
-    if (has_route_env && strstr(text, "# METALSHARP_DYLD_PASSTHROUGH_V1")) {
+    if (has_route_env && strstr(text, "# METALSHARP_DYLD_PASSTHROUGH_V1") && !strstr(text, old_vk)) {
         ok = true;
         goto done;
     }
     if (has_route_env) {
-        routed = strdup(text);
+        routed = strstr(text, old_vk) ? replace_text(text, old_vk, runtime_vk) : strdup(text);
     } else {
         patched_dll = replace_text(text, old_dll, new_dll);
         patched_dyld = patched_dll ? replace_text(patched_dll, old_dyld, new_dyld) : NULL;
@@ -1667,7 +1670,8 @@ char* ms_setup_dependencies_json(const char* metalsharp_home) {
     if (ms_wine_is_fex())
         return dependencies_fex_json(metalsharp_home);
     const char* homebrew_paths[] = {"/opt/homebrew/bin/brew", "/usr/local/bin/brew"};
-    const char* moltenvk_paths[] = {"/opt/homebrew/etc/vulkan/icd.d/MoltenVK_icd.json"};
+    /* MetalVulkan's MoltenVK, which MetalSharp Wine's runtime brings (Homebrew's is no longer used) */
+    char* moltenvk_icd = join_path(metalsharp_home, "runtime/wine/lib/moltenvk-vkmt/MoltenVK_icd.json");
     char* wine = join_path(metalsharp_home, "runtime/wine/bin/wine");
     char* metalsharp_wine = join_path(metalsharp_home, "runtime/wine/bin/metalsharp-wine");
     char* runtime_json = runtime_status_json(metalsharp_home);
@@ -1679,7 +1683,7 @@ char* ms_setup_dependencies_json(const char* metalsharp_home) {
     /* /usr/bin/clang is always there: it is the stub that offers to install the tools */
     bool xcode = ms_setup_clang_usable();
     bool rosetta = ms_rosetta_available();
-    bool moltenvk = any_fixed_file(moltenvk_paths, sizeof(moltenvk_paths) / sizeof(moltenvk_paths[0]));
+    bool moltenvk = moltenvk_icd && file_nonempty(moltenvk_icd);
     bool wine_ready = file_nonempty(wine) || file_nonempty(metalsharp_wine);
     bool host_ready = host_runtime_installed(metalsharp_home);
     bool dxmt_ready = get_bool(runtime, "current", false);
@@ -1726,14 +1730,16 @@ char* ms_setup_dependencies_json(const char* metalsharp_home) {
         free(status);
     }
     ms_json_writer_object_end(&writer);
-    dependency_begin(&writer, "moltenvk", "MoltenVK", "Vulkan→Metal translation. Optional fallback graphics backend.",
-                     moltenvk, false, "brew install molten-vk");
+    dependency_begin(&writer, "moltenvk", "MoltenVK",
+                     "Vulkan→Metal translation (MetalVulkan's), part of MetalSharp Wine's runtime.", moltenvk, false,
+                     "metalsharp-setup-wine");
     ms_json_writer_object_end(&writer);
     ms_json_writer_array_end(&writer);
     ms_json_writer_object_end(&writer);
     result = ms_json_writer_take(&writer);
     free(wine);
     free(metalsharp_wine);
+    free(moltenvk_icd);
     free(runtime_json);
     ms_json_free(runtime);
     return result;

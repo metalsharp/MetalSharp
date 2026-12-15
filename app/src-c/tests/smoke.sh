@@ -267,7 +267,7 @@ assert dxmt["dll"] == "/route/dxmt" and dxmt["dyld"].startswith("/route/dyld:") 
 assert dxmt["insert"] == "/route/shim.dylib"
 default = read("default-wrapper-env")
 assert default["dll"] == str(home / "runtime/wine/lib/wine/x86_64-windows") + ":" + str(home / "runtime/wine/lib/wine/i386-windows")
-assert default["vkicd"] == "/opt/homebrew/etc/vulkan/icd.d/MoltenVK_icd.json"
+assert default["vkicd"] == str(home / "runtime/wine/lib/moltenvk-vkmt/MoltenVK_icd.json")
 assert not default["insert"]
 vkd3d = read("vkd3d-wrapper-env")
 assert vkd3d["dll"] == "/route/vkd3d" and vkd3d["vkicd"] == "/route/vkd3d-icd"

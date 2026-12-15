@@ -59,6 +59,36 @@ int main(int argc, char** argv) {
         free(wfdx_home);
     }
 
+    {
+        /* The wrapper's Vulkan driver is MetalVulkan's MoltenVK in the runtime, never Homebrew's: in the bundles
+         * release's wrapper, and in one routed before that still names Homebrew's. */
+        static const char* const wrappers[] = {
+            "#!/bin/bash\n"
+            "export WINEDLLPATH=\"$MS_LIB/wine/x86_64-windows:$MS_LIB/wine/i386-windows\"\n"
+            "export DYLD_FALLBACK_LIBRARY_PATH=\"$MS_LIB:$MS_LIB/wine/x86_64-unix:${DYLD_FALLBACK_LIBRARY_PATH}\"\n"
+            "export VK_ICD_FILENAMES=\"/opt/homebrew/etc/vulkan/icd.d/MoltenVK_icd.json\"\n",
+            "#!/bin/bash\n"
+            "# METALSHARP_DYLD_PASSTHROUGH_V1\n"
+            "# METALSHARP_ROUTE_ENV_V1\n"
+            "if [ -z \"${METALSHARP_PIPELINE:-}\" ]; then\n"
+            "  export VK_ICD_FILENAMES=\"/opt/homebrew/etc/vulkan/icd.d/MoltenVK_icd.json\"\n"
+            "elif [ \"$METALSHARP_PIPELINE\" != \"vkd3d\" ]; then\n"
+            "  unset VK_ICD_FILENAMES\n"
+            "fi\n"};
+        char* wrapper = join_path(home, "runtime/wine/bin/metalsharp-wine");
+        for (size_t i = 0; i < sizeof(wrappers) / sizeof(wrappers[0]); i++) {
+            char* text;
+            fixture(home, "runtime/wine/bin/metalsharp-wine", wrappers[i]);
+            assert(ms_setup_wine_wrapper_ensure(home));
+            text = read_file(wrapper, NULL);
+            assert(text && !strstr(text, "/opt/homebrew"));
+            assert(strstr(text, "  export VK_ICD_FILENAMES=\"$MS_LIB/moltenvk-vkmt/MoltenVK_icd.json\"\n"));
+            assert(strstr(text, "# METALSHARP_ROUTE_ENV_V1") && strstr(text, "# METALSHARP_DYLD_PASSTHROUGH_V1"));
+            free(text);
+        }
+        free(wrapper);
+    }
+
     printf("graphics staging tests passed\n");
     return 0;
 }
