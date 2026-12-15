@@ -24,6 +24,7 @@ NGX_CORE_TEST ?= $(BUILD_DIR)/ngx-core-test
 CURL_CONFIG_TEST ?= $(BUILD_DIR)/curl-config-test
 GAME_REGISTRY_TEST ?= $(BUILD_DIR)/game-registry-test
 PACKED_APP_TEST ?= $(BUILD_DIR)/packed-app-test
+SUBPROCESS_TEST ?= $(BUILD_DIR)/subprocess-test
 # A MetalSharp-Wine.app for the fex facade test; without one it checks only the mapping.
 METALSHARP_WINE_APP ?=
 
@@ -57,6 +58,7 @@ SOURCES := \
 	runtime/wine_runtime.c \
 	runtime/rosetta.c \
 	runtime/process.c \
+	runtime/subprocess.c \
 	runtime/steam_actions.c \
 	runtime/ngx_core.c \
 	runtime/game_registry.c \
@@ -148,7 +150,8 @@ test: test-$(VARIANT)
 # The FEX build's suite (make VARIANT=fex BUILD_DIR=... test): its backend and the tests that hold for
 # MetalSharp Wine. The route, smoke, graphics staging and update-download tests describe
 # the regular build's x86_64 runtime and run in test-regular.
-test-fex: $(TARGET) $(JSON_TEST) $(MIGRATION_TEST) $(HTTP_SERVER_TEST) $(GAME_EXE_TEST) $(MONO_LEFTOVERS_TEST) $(GAME_TUNING_TEST) $(WINE_RUNTIME_TEST) $(MTSP_RULES_TEST) $(SETUP_VARIANT_TEST) $(STORE_LAUNCHERS_TEST) $(LIBRARY_LOCATIONS_TEST) $(LAUNCHER_UNINSTALL_TEST) $(NGX_CORE_TEST) $(CURL_CONFIG_TEST) $(GAME_REGISTRY_TEST) $(PACKED_APP_TEST)
+test-fex: $(TARGET) $(JSON_TEST) $(MIGRATION_TEST) $(HTTP_SERVER_TEST) $(GAME_EXE_TEST) $(MONO_LEFTOVERS_TEST) $(GAME_TUNING_TEST) $(WINE_RUNTIME_TEST) $(MTSP_RULES_TEST) $(SETUP_VARIANT_TEST) $(STORE_LAUNCHERS_TEST) $(LIBRARY_LOCATIONS_TEST) $(LAUNCHER_UNINSTALL_TEST) $(NGX_CORE_TEST) $(CURL_CONFIG_TEST) $(GAME_REGISTRY_TEST) $(PACKED_APP_TEST) $(SUBPROCESS_TEST)
+	@"$(SUBPROCESS_TEST)"
 	@"$(SETUP_VARIANT_TEST)"
 	@home="$$(mktemp -d)"; "$(STORE_LAUNCHERS_TEST)" "$$home"; rc=$$?; rm -rf "$$home"; exit $$rc
 	@dir="$$(mktemp -d)"; "$(LIBRARY_LOCATIONS_TEST)" "$$dir"; rc=$$?; rm -rf "$$dir"; exit $$rc
@@ -171,7 +174,8 @@ test-fex: $(TARGET) $(JSON_TEST) $(MIGRATION_TEST) $(HTTP_SERVER_TEST) $(GAME_EX
 	@bash "$(PROJECT_ROOT)/app/updater/tests/stopped_status_test.sh" "$(PROJECT_ROOT)/app/updater/update.sh"
 	@python3 "$(CURDIR)/tests/steam_process_test.py" "$(TARGET)"
 
-test-regular: $(TARGET) $(JSON_TEST) $(MIGRATION_TEST) $(HTTP_SERVER_TEST) $(SETUP_GRAPHICS_TEST) $(GAME_EXE_TEST) $(MONO_LEFTOVERS_TEST) $(GAME_TUNING_TEST) $(WINE_RUNTIME_TEST) $(MTSP_RULES_TEST) $(SETUP_VARIANT_TEST) $(BUILD_DIR)/runtime-routes-test $(STORE_LAUNCHERS_TEST) $(LIBRARY_LOCATIONS_TEST) $(LAUNCHER_UNINSTALL_TEST) $(NGX_CORE_TEST) $(CURL_CONFIG_TEST) $(GAME_REGISTRY_TEST) $(PACKED_APP_TEST)
+test-regular: $(TARGET) $(JSON_TEST) $(MIGRATION_TEST) $(HTTP_SERVER_TEST) $(SETUP_GRAPHICS_TEST) $(GAME_EXE_TEST) $(MONO_LEFTOVERS_TEST) $(GAME_TUNING_TEST) $(WINE_RUNTIME_TEST) $(MTSP_RULES_TEST) $(SETUP_VARIANT_TEST) $(BUILD_DIR)/runtime-routes-test $(STORE_LAUNCHERS_TEST) $(LIBRARY_LOCATIONS_TEST) $(LAUNCHER_UNINSTALL_TEST) $(NGX_CORE_TEST) $(CURL_CONFIG_TEST) $(GAME_REGISTRY_TEST) $(PACKED_APP_TEST) $(SUBPROCESS_TEST)
+	@"$(SUBPROCESS_TEST)"
 	@"$(SETUP_VARIANT_TEST)"
 	@home="$$(mktemp -d)"; "$(STORE_LAUNCHERS_TEST)" "$$home"; rc=$$?; rm -rf "$$home"; exit $$rc
 	@dir="$$(mktemp -d)"; "$(LIBRARY_LOCATIONS_TEST)" "$$dir"; rc=$$?; rm -rf "$$dir"; exit $$rc
@@ -203,13 +207,17 @@ $(LIBRARY_LOCATIONS_TEST): runtime/library_locations.c runtime/ubisoft_settings.
 	@mkdir -p "$(@D)"
 	$(CC) $(CPPFLAGS) $(CFLAGS) -o "$@" runtime/library_locations.c runtime/ubisoft_settings.c runtime/json.c runtime/json_writer.c tests/library_locations_test.c
 
+$(SUBPROCESS_TEST): runtime/subprocess.c tests/subprocess_test.c include/metalsharp_backend/subprocess.h
+	@mkdir -p "$(@D)"
+	$(CC) $(CPPFLAGS) $(CFLAGS) -o "$@" runtime/subprocess.c tests/subprocess_test.c -lpthread
+
 $(JSON_TEST): runtime/json.c runtime/json_writer.c tests/json_test.c include/metalsharp_backend/json.h include/metalsharp_backend/json_writer.h
 	@mkdir -p "$(@D)"
 	$(CC) $(CPPFLAGS) $(CFLAGS) -o "$@" runtime/json.c runtime/json_writer.c tests/json_test.c
 
 $(MIGRATION_TEST): runtime/json.c runtime/json_writer.c runtime/migration.c tests/migration_test.c include/metalsharp_backend/migration.h include/metalsharp_backend/steam_actions.h include/metalsharp_backend/json.h include/metalsharp_backend/json_writer.h
 	@mkdir -p "$(@D)"
-	$(CC) $(CPPFLAGS) $(CFLAGS) -o "$@" runtime/json.c runtime/json_writer.c runtime/logs.c runtime/wine_runtime.c runtime/cache.c runtime/library_locations.c tests/migration_test.c -lpthread
+	$(CC) $(CPPFLAGS) $(CFLAGS) -o "$@" runtime/json.c runtime/json_writer.c runtime/logs.c runtime/wine_runtime.c runtime/subprocess.c runtime/cache.c runtime/library_locations.c tests/migration_test.c -lpthread
 
 $(HTTP_SERVER_TEST): runtime/http_server.c runtime/local_socket.c tests/http_server_test.c include/metalsharp_backend/http_server.h include/metalsharp_backend/local_socket.h
 	@mkdir -p "$(@D)"
@@ -229,25 +237,25 @@ $(GAME_TUNING_TEST): runtime/game_tuning.c runtime/config.c runtime/json.c runti
 	$(CC) $(CPPFLAGS) $(CFLAGS) -o "$@" runtime/game_tuning.c runtime/config.c runtime/json.c runtime/json_writer.c tests/game_tuning_test.c
 
 # setup.c and migration.c together, as this VARIANT builds them (both #included, like the graphics staging test).
-$(SETUP_VARIANT_TEST): runtime/setup.c runtime/migration.c runtime/json.c runtime/json_writer.c runtime/logs.c runtime/rosetta.c runtime/wine_runtime.c runtime/cache.c runtime/library_locations.c tests/setup_variant_test.c include/metalsharp_backend/setup.h include/metalsharp_backend/migration.h include/metalsharp_backend/wine_runtime.h
+$(SETUP_VARIANT_TEST): runtime/setup.c runtime/migration.c runtime/json.c runtime/json_writer.c runtime/logs.c runtime/rosetta.c runtime/wine_runtime.c runtime/subprocess.c runtime/cache.c runtime/library_locations.c tests/setup_variant_test.c include/metalsharp_backend/setup.h include/metalsharp_backend/migration.h include/metalsharp_backend/wine_runtime.h
 	@mkdir -p "$(@D)"
-	$(CC) $(CPPFLAGS) $(CFLAGS) -o "$@" runtime/json.c runtime/json_writer.c runtime/logs.c runtime/rosetta.c runtime/wine_runtime.c runtime/cache.c runtime/library_locations.c tests/setup_variant_test.c -lpthread
+	$(CC) $(CPPFLAGS) $(CFLAGS) -o "$@" runtime/json.c runtime/json_writer.c runtime/logs.c runtime/rosetta.c runtime/wine_runtime.c runtime/subprocess.c runtime/cache.c runtime/library_locations.c tests/setup_variant_test.c -lpthread
 
 # This build's game rule set (configs/mtsp-rules.toml, or mtsp-rules-fex.toml with VARIANT=fex).
-$(MTSP_RULES_TEST): runtime/mtsp.c runtime/mtsp_catalog.c runtime/json.c runtime/json_writer.c runtime/wine_runtime.c runtime/cache.c runtime/library_locations.c runtime/logs.c tests/mtsp_rules_test.c include/metalsharp_backend/mtsp.h $(PROJECT_ROOT)/configs/mtsp-rules.toml $(PROJECT_ROOT)/configs/mtsp-rules-fex.toml
+$(MTSP_RULES_TEST): runtime/mtsp.c runtime/mtsp_catalog.c runtime/json.c runtime/json_writer.c runtime/wine_runtime.c runtime/subprocess.c runtime/cache.c runtime/library_locations.c runtime/logs.c tests/mtsp_rules_test.c include/metalsharp_backend/mtsp.h $(PROJECT_ROOT)/configs/mtsp-rules.toml $(PROJECT_ROOT)/configs/mtsp-rules-fex.toml
 	@mkdir -p "$(@D)"
-	$(CC) $(CPPFLAGS) $(CFLAGS) -o "$@" runtime/mtsp.c runtime/mtsp_catalog.c runtime/json.c runtime/json_writer.c runtime/wine_runtime.c runtime/cache.c runtime/library_locations.c runtime/logs.c tests/mtsp_rules_test.c -lpthread
+	$(CC) $(CPPFLAGS) $(CFLAGS) -o "$@" runtime/mtsp.c runtime/mtsp_catalog.c runtime/json.c runtime/json_writer.c runtime/wine_runtime.c runtime/subprocess.c runtime/cache.c runtime/library_locations.c runtime/logs.c tests/mtsp_rules_test.c -lpthread
 
 # The fex build's code, whatever VARIANT this build is.
-$(WINE_RUNTIME_TEST): runtime/wine_runtime.c runtime/logs.c runtime/cache.c runtime/library_locations.c runtime/metalfx.c tests/wine_runtime_test.c include/metalsharp_backend/wine_runtime.h include/metalsharp_backend/cache.h include/metalsharp_backend/metalfx.h
+$(WINE_RUNTIME_TEST): runtime/wine_runtime.c runtime/subprocess.c runtime/logs.c runtime/cache.c runtime/library_locations.c runtime/metalfx.c tests/wine_runtime_test.c include/metalsharp_backend/wine_runtime.h include/metalsharp_backend/cache.h include/metalsharp_backend/metalfx.h
 	@mkdir -p "$(@D)"
-	$(CC) $(filter-out -DMS_BACKEND_VARIANT=%,$(CPPFLAGS)) -DMS_BACKEND_VARIANT=\"fex\" $(CFLAGS) -o "$@" runtime/wine_runtime.c runtime/logs.c runtime/cache.c runtime/library_locations.c runtime/metalfx.c runtime/json.c runtime/json_writer.c tests/wine_runtime_test.c
+	$(CC) $(filter-out -DMS_BACKEND_VARIANT=%,$(CPPFLAGS)) -DMS_BACKEND_VARIANT=\"fex\" $(CFLAGS) -o "$@" runtime/wine_runtime.c runtime/subprocess.c runtime/logs.c runtime/cache.c runtime/library_locations.c runtime/metalfx.c runtime/json.c runtime/json_writer.c tests/wine_runtime_test.c
 
 # The graphics staging test #includes runtime/setup.c for its static helpers, so
 # setup.c itself must not be linked into this binary.
-$(SETUP_GRAPHICS_TEST): runtime/json.c runtime/json_writer.c runtime/logs.c runtime/rosetta.c runtime/wine_runtime.c runtime/cache.c runtime/library_locations.c tests/setup_graphics_test.c runtime/setup.c include/metalsharp_backend/setup.h include/metalsharp_backend/rosetta.h include/metalsharp_backend/json.h include/metalsharp_backend/json_writer.h
+$(SETUP_GRAPHICS_TEST): runtime/json.c runtime/json_writer.c runtime/logs.c runtime/rosetta.c runtime/wine_runtime.c runtime/subprocess.c runtime/cache.c runtime/library_locations.c tests/setup_graphics_test.c runtime/setup.c include/metalsharp_backend/setup.h include/metalsharp_backend/rosetta.h include/metalsharp_backend/json.h include/metalsharp_backend/json_writer.h
 	@mkdir -p "$(@D)"
-	$(CC) $(CPPFLAGS) $(CFLAGS) -o "$@" runtime/json.c runtime/json_writer.c runtime/logs.c runtime/rosetta.c runtime/wine_runtime.c runtime/cache.c runtime/library_locations.c tests/setup_graphics_test.c -lpthread
+	$(CC) $(CPPFLAGS) $(CFLAGS) -o "$@" runtime/json.c runtime/json_writer.c runtime/logs.c runtime/rosetta.c runtime/wine_runtime.c runtime/subprocess.c runtime/cache.c runtime/library_locations.c tests/setup_graphics_test.c -lpthread
 
 # The runtime-ready sim #includes runtime/migration.c for runtime_ready();
 # migration.c must not be linked into this binary (same pattern as the graphics

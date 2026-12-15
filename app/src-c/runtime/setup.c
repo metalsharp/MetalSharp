@@ -7,6 +7,7 @@
 #include "metalsharp_backend/json.h"
 #include "metalsharp_backend/json_writer.h"
 #include "metalsharp_backend/rosetta.h"
+#include "metalsharp_backend/subprocess.h"
 #include "metalsharp_backend/wine_runtime.h"
 
 #include <dirent.h>
@@ -507,7 +508,7 @@ static bool fex_stage_archive(const char* home, const char* name);
  * are there. */
 bool ms_setup_clang_usable(void) {
     char developer[PATH_MAX] = "", clang[PATH_MAX];
-    FILE* pipe = popen("/usr/bin/xcode-select -p 2>/dev/null", "r");
+    FILE* pipe = ms_popen("/usr/bin/xcode-select -p 2>/dev/null");
     if (!pipe)
         return false;
     if (!fgets(developer, sizeof(developer), pipe))
@@ -2659,14 +2660,6 @@ static char* setup_error(const char* message) {
     return out;
 }
 
-static void close_install_worker_descriptors(void) {
-    long limit = sysconf(_SC_OPEN_MAX);
-    if (limit < 0 || limit > 16384)
-        limit = 16384;
-    for (int fd = 3; fd < limit; fd++)
-        close(fd);
-}
-
 char* ms_setup_install_all_json(const char* metalsharp_home, int* status) {
     bool expected = false;
     pid_t pid;
@@ -2683,7 +2676,7 @@ char* ms_setup_install_all_json(const char* metalsharp_home, int* status) {
         return setup_error("could not start installation worker");
     }
     if (pid == 0) {
-        close_install_worker_descriptors();
+        ms_drop_inherited_descriptors();
         run_install_all_worker(metalsharp_home);
     }
     g_install_pid = pid;

@@ -3,6 +3,7 @@
 
 #include "metalsharp_backend/json.h"
 #include "metalsharp_backend/json_writer.h"
+#include "metalsharp_backend/subprocess.h"
 
 #include <CommonCrypto/CommonDigest.h>
 #include <errno.h>
@@ -558,13 +559,9 @@ char* ms_streaming_install_json(const char* home, int* status) {
     if (pid == 0) {
         int fd;
         /* The worker forks without exec, so FD_CLOEXEC on the listening and
-         * client sockets never applies — close every inherited descriptor or
+         * client sockets never applies — let go of every inherited descriptor or
          * the worker keeps the backend's ports bound after a backend restart. */
-        long fd_max = sysconf(_SC_OPEN_MAX);
-        if (fd_max < 3 || fd_max > 16384)
-            fd_max = 16384;
-        for (fd = 3; fd < (int)fd_max; fd++)
-            close(fd);
+        ms_drop_inherited_descriptors();
         fd = open("/dev/null", O_WRONLY);
         if (fd >= 0) {
             dup2(fd, STDIN_FILENO);

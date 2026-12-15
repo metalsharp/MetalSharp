@@ -9,6 +9,7 @@
 #include "metalsharp_backend/json_writer.h"
 #include "metalsharp_backend/process.h"
 #include "metalsharp_backend/steam_actions.h"
+#include "metalsharp_backend/subprocess.h"
 #include "metalsharp_backend/wine_runtime.h"
 #include <dirent.h>
 #include <errno.h>
@@ -286,7 +287,7 @@ static bool gamejolt_process_matches(const gamejolt_process* game, pid_t pid) {
 
 static bool signal_gamejolt_children(const gamejolt_process* game, int signal_number, bool* found) {
 #ifdef __APPLE__
-    FILE* pipe = popen("/bin/ps axo pid=", "r");
+    FILE* pipe = ms_popen("/bin/ps axo pid=");
     char line[64];
     bool ok = true;
     *found = false;

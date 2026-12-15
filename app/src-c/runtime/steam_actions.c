@@ -27,6 +27,7 @@
 
 #include "metalsharp_backend/game_tuning.h"
 #include "metalsharp_backend/mono_leftovers.h"
+#include "metalsharp_backend/subprocess.h"
 
 #include <ctype.h>
 #include <dirent.h>
@@ -2878,7 +2879,7 @@ static pid_t wine_steam_client_pid(const char* home) {
     pid_t steam_pid = 0;
     snprintf(prefix, sizeof(prefix), "%s/prefix-steam", home);
     (void)ms_wine_process_root(home, runtime, sizeof(runtime));
-    pipe = popen("/bin/ps axo pid=,command=", "r");
+    pipe = ms_popen("/bin/ps axo pid=,command=");
     if (!pipe)
         return 0;
     while (fgets(line, sizeof(line), pipe)) {
@@ -3364,7 +3365,7 @@ static size_t signal_eve_wine_processes(const char* home, int signal_number, boo
     snprintf(prefix, sizeof(prefix), "%s/prefix-steam", home);
     (void)ms_wine_process_root(home, runtime, sizeof(runtime));
     free(game_dir);
-    pipe = popen("/bin/ps axo pid=,command=", "r");
+    pipe = ms_popen("/bin/ps axo pid=,command=");
     if (!pipe) {
         if (failed)
             *failed = true;
@@ -3486,7 +3487,7 @@ static void signal_wine_steam_processes(const char* home, int signal_number) {
     char line[4096];
     snprintf(prefix, sizeof(prefix), "%s/prefix-steam", home);
     (void)ms_wine_process_root(home, runtime, sizeof(runtime));
-    pipe = popen("/bin/ps axo pid=,command=", "r");
+    pipe = ms_popen("/bin/ps axo pid=,command=");
     if (!pipe)
         return;
     while (fgets(line, sizeof(line), pipe)) {
@@ -7553,7 +7554,7 @@ static pid_t ubisoft_connect_process_pid(const char* home) {
     char line[4096];
     snprintf(prefix, sizeof(prefix), "%s/prefix-steam", home);
     (void)ms_wine_process_root(home, runtime, sizeof(runtime));
-    pipe = popen("/bin/ps axo pid=,command=", "r");
+    pipe = ms_popen("/bin/ps axo pid=,command=");
     if (!pipe)
         return 0;
     while (fgets(line, sizeof(line), pipe)) {
@@ -7635,7 +7636,7 @@ static bool signal_odyssey_processes(const char* home, const char* executable, i
     bool found = false;
     snprintf(prefix, sizeof(prefix), "%s/prefix-steam", home);
     (void)ms_wine_process_root(home, runtime, sizeof(runtime));
-    pipe = popen("/bin/ps axo pid=,command=", "r");
+    pipe = ms_popen("/bin/ps axo pid=,command=");
     if (!pipe) {
         if (failed)
             *failed = true;
@@ -8389,7 +8390,7 @@ char* ms_steam_stop_targets_json(const char* home, int* status) {
     ms_json_writer_bool(&w, true);
     ms_json_writer_key(&w, "targeted");
     ms_json_writer_array_begin(&w);
-    pipe = popen("/bin/ps axo pid=,command=", "r");
+    pipe = ms_popen("/bin/ps axo pid=,command=");
     if (pipe) {
         while (fgets(line, sizeof(line), pipe)) {
             char* cursor = line;
@@ -8425,7 +8426,7 @@ char* ms_steam_stop_targets_json(const char* home, int* status) {
     ms_json_writer_array_end(&w);
     ms_json_writer_key(&w, "excluded");
     ms_json_writer_array_begin(&w);
-    pipe = popen("/bin/ps axo pid=,command=", "r");
+    pipe = ms_popen("/bin/ps axo pid=,command=");
     if (pipe) {
         while (fgets(line, sizeof(line), pipe)) {
             char* cursor = line;
