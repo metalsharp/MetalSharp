@@ -5408,11 +5408,34 @@ static void write_steam_install_stage(const char* home, const char* stage) {
     free(path);
 }
 
+/* Waits for the client SteamSetup (pid) installs, up to timeout seconds. SteamSetup closed without having put
+ * Steam.exe in place installed nothing and nothing more is coming, so the wait ends then (grace seconds later):
+ * until it does, the install lock keeps another try from starting. */
+static bool wait_steam_install(pid_t pid, const char* steam_dir, int timeout, int grace) {
+    char* steam_exe = steam_dir ? join(steam_dir, "Steam.exe") : NULL;
+    bool closed = false, complete = false;
+    int wait_status, closed_for = 0;
+    for (int i = 0; i < timeout && steam_exe; i++) {
+        if (!closed) {
+            pid_t waited = waitpid(pid, &wait_status, WNOHANG);
+            closed = waited == pid || (waited < 0 && errno == ECHILD);
+            if (waited < 0 && errno != EINTR && errno != ECHILD)
+                break;
+        }
+        if ((complete = steam_install_complete(steam_dir)))
+            break;
+        if (closed && access(steam_exe, F_OK) != 0 && closed_for++ >= grace)
+            break;
+        sleep(1);
+    }
+    free(steam_exe);
+    return complete || steam_install_complete(steam_dir);
+}
+
 static void steam_install_worker(const char* home, const char* lock_path, const char* installer) {
     FILE* owner = fopen(lock_path, "wb");
     bool completed = false;
     pid_t pid;
-    int wait_status = 0;
     char* wine_error;
     char* prefix = join(home, "prefix-steam");
     char* windows_dir = prefix ? join(prefix, "drive_c/windows/system32") : NULL;
@@ -5474,15 +5497,7 @@ static void steam_install_worker(const char* home, const char* lock_path, const 
     /* SteamSetup creates Steam.exe before it finishes downloading and committing
      * the real x64 client. Do not release the install lock or report success
      * until steamclient64.dll and steam_client_win64.installed exist. */
-    for (int i = 0; i < 300; i++) {
-        pid_t waited = waitpid(pid, &wait_status, WNOHANG);
-        if (waited < 0 && errno != EINTR && errno != ECHILD)
-            break;
-        if (steam_install_complete(steam_dir))
-            break;
-        sleep(1);
-    }
-    if (!steam_install_complete(steam_dir))
+    if (!wait_steam_install(pid, steam_dir, 300, 2))
         goto done;
     completed = true;
     write_steam_install_stage(home, "complete");

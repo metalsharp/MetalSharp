@@ -1458,6 +1458,53 @@ static void test_library_art(const char* home) {
     assert(library_art(home, "/art/library/333/poster", &body) == 404);
 }
 
+/* The wait for SteamSetup: over soon after it is closed with nothing installed, and not before the client is in
+ * place once it has put Steam.exe there (Steam downloads the rest itself after SteamSetup is gone). */
+static void test_steam_install_wait(const char* root) {
+    char* home = join(root, "steam-install-wait");
+    char* closed_dir = join(home, "closed");
+    char* steam_dir = join(home, "installed");
+    time_t start = time(NULL);
+    pid_t installer = fork(), client;
+    assert(installer >= 0);
+    if (!installer)
+        _exit(0);
+    assert(!wait_steam_install(installer, closed_dir, 60, 1));
+    assert(time(NULL) - start < 20);
+
+    fixture(home, "installed/Steam.exe", "steam");
+    installer = fork();
+    assert(installer >= 0);
+    if (!installer)
+        _exit(0);
+    client = fork();
+    assert(client >= 0);
+    if (!client) {
+        sleep(3);
+        fixture(home, "installed/steamclient64.dll", "client");
+        fixture(home, "installed/package/steam_client_win64.installed", "manifest");
+        _exit(0);
+    }
+    assert(wait_steam_install(installer, steam_dir, 60, 1));
+    wait_for_test_child(client);
+
+    /* still open: nothing installed yet is no reason to stop before the timeout */
+    installer = fork();
+    assert(installer >= 0);
+    if (!installer) {
+        sleep(30);
+        _exit(0);
+    }
+    start = time(NULL);
+    assert(!wait_steam_install(installer, closed_dir, 4, 1));
+    assert(time(NULL) - start >= 3);
+    kill(installer, SIGKILL);
+    waitpid(installer, NULL, 0);
+    free(home);
+    free(closed_dir);
+    free(steam_dir);
+}
+
 int main(int argc, char** argv) {
     if (argc >= 2 && !strcmp(argv[1], "--wine-exe-probe")) {
         for (;;)
@@ -3567,6 +3614,7 @@ int main(int argc, char** argv) {
     legacy_ntdll_hook_refresh_test(home);
     launch_summary_test(home);
     test_no_sigchld_reaper(home);
+    test_steam_install_wait(home);
     test_uninstall_downloaded_runtime(home);
     puts("runtime routing regressions passed");
     return 0;
