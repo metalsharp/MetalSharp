@@ -1,5 +1,31 @@
 # Changelog
 
+## v1.13.0 — 2026-12-15
+
+MetalSharp 1.13.0 runs on [MetalSharp Wine 15.5](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v15.5) on both runtimes. Games on the FEX runtime can run in Apple's CrossArchitecture instead, the Steam installer and BeamNG.drive no longer freeze, VRChat with Easy Anti-Cheat gets into its worlds, and each environment variable of a game has its own row in Game Settings.
+
+### Added
+
+- **CrossArchitecture, in place of FEX** (#904) — Game Settings > Graphics has a **CrossArchitecture** switch for each game. It runs the game's x86 code in Apple's own translator, from Game Porting Toolkit 4.0 beta 4, instead of FEX, on every graphics lane. It is off until you turn it on, applies at the game's next start, and is for 64-bit games on the FEX runtime with macOS 27 and later. It is not offered for VR games or on LinuxHost. If it can't be loaded, the game runs on FEX.
+- **Environment variables one by one** (#899) — Game Settings > Advanced > **Environment variables** lists each saved variable in its own row, with **Edit** and **Remove**, and **Copy all** for the whole list. Text the backend refuses stays in the field, and nothing is saved.
+
+### Changed
+
+- **MetalSharp Wine 15.0 → 15.5** — both builds carry and download [MetalSharp Wine 15.5](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v15.5) (`MS_WINE_RELEASE_VERSION`, and Release CI's `METALSHARP_WINE_TAG`). Its release notes have the full list. On both runtimes:
+  - **BeamNG.drive** no longer freezes itself and Steam as it starts. Wine's check of a large folder for changes held up every program.
+  - **VRChat** no longer crashes when you enter a world, and with the EAC switch on it no longer stops at a black window.
+  - **Mullion** `744b3941`, everything up to Mullion 0.5.1: Direct3D 12 games compile several pipelines at once while they draw, borderless full screen fills Retina displays, and Alt+Enter switches full screen. Games may compile their shaders once more, so expect some stutter the first time.
+  - **MetalVulkan 13.0:** faster ray tracing with many fixes, and H.265 and AV1 video for Vulkan programs.
+- **Vulkan on the x86_64 runtime is MetalVulkan's everywhere** (#901) — programs run outside a graphics lane, the Steam install among them, still pointed at Homebrew's MoltenVK. They use the one in MetalSharp Wine, and setup no longer suggests installing Homebrew's.
+
+### Fixed
+
+- **The Steam installer no longer freezes when you click Next** — with MetalSharp Wine 15.5.
+- **The Steam install notices a closed installer** (#903) — closing SteamSetup before it had installed anything left MetalSharp waiting for up to five minutes, and another try did nothing until then. The wait now ends a few seconds after it closes.
+- **Setting up FEX right after switching to it** (#902) — setup could fail with "this MetalSharp does not carry MetalSharp-Wine.app", although the runtime had just been downloaded and was whole.
+- **The mouse, keyboard and controllers work right after switching runtimes** — with MetalSharp Wine 15.5. The first start after a switch could come up without them.
+- **AION 2 starts further** — on FEX it no longer crashes a few seconds in, though its anti-cheat still closes it after that. On the x86_64 runtime, the fault its anti-cheat checks for is reported as on Windows; this has not been tried with the game yet.
+
 ## v1.12.0 — 2026-12-12
 
 MetalSharp 1.12.0 runs on [MetalSharp Wine 15.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v15.0) on both runtimes. 5K, Retina and notched displays work properly, changing a game's resolution no longer changes the Mac's, frames are paced evenly at every refresh rate, and mouse and controller input is reworked. Your Discord profile can show the game you are playing, and setup recovers from a damaged MetalSharp Wine.

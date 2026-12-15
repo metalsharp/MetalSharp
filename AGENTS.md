@@ -1,5 +1,5 @@
 # AGENTS.md
-**Updated:** 2026-12-12
+**Updated:** 2026-12-14
 
 Guide for AI agents working on MetalSharp.
 
@@ -9,7 +9,7 @@ MetalSharp is a native macOS app that runs Windows games and programs through Wi
 
 - **App:** Rust/GPUI, in `app-gpui/`.
 - **Backend:** a C HTTP server, in `app/src-c/`. It owns setup, routing and every launch.
-- **Runtime:** MetalSharp Wine 15.0 (`MS_WINE_RELEASE_VERSION` in `app/src-c/runtime/wine_runtime.c`), built in [metalsharp/MetalSharp-Wine](https://github.com/metalsharp/MetalSharp-Wine).
+- **Runtime:** MetalSharp Wine 15.5 (`MS_WINE_RELEASE_VERSION` in `app/src-c/runtime/wine_runtime.c`), built in [metalsharp/MetalSharp-Wine](https://github.com/metalsharp/MetalSharp-Wine).
 
 Two builds ship from one source tree:
 
