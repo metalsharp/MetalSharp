@@ -65,6 +65,7 @@ Play clicked
 
 - The lane lists the app shows are `X86_64_PIPELINE_OPTIONS` and `fex_pipeline_options()` in `app-gpui/src/variant.rs`.
 - The FEX runtime has the D3DMetal lane where the installed MetalSharp Wine carries Apple's arm64 D3DMetal (Game Porting Toolkit 4.0 beta 4, `share/metalsharp/runtime/d3dmetal-gptk4-beta4`), on macOS 27 and later (`ms_wine_fex_d3dmetal_available`; `d3dmetal_available` in `GET /status`). It is for games the user puts on it: a game whose default is D3DMetal on x86_64 defaults to VKD3D / DXVK on FEX (`ms_wine_default_pipeline`).
+- On the FEX runtime a 64-bit game can run its x86 code in Apple's CrossArchitecture, which comes with that D3DMetal, instead of FEX, on any lane: Game Settings' **CrossArchitecture** sets `METALSHARP_CROSSARCHITECTURE=1` in the game's environment, and MetalSharp Wine's ntdll loads the emulator. The switch shows where the installed Wine has it (`ms_wine_crossarchitecture_available`; `crossarchitecture_available` in `GET /status`).
 - These five are the only graphics lanes. The Homebrew Game Porting Toolkit lane (`m13`, `gptk`) is gone: a game saved on it runs on `d3dmetal`.
 - The native Mono/FNA route is gone: a game saved on it runs on Mullion. See [Mono](#mono).
 - The app shows a game's lane in the menu next to its Play button.

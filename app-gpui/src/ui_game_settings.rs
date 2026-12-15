@@ -556,6 +556,30 @@ impl MetalSharpApp {
         let tuning = &self.live.tuning;
         let tunable = self.tunable(game);
         let enabled = tunable && tuning.loaded && !tuning.busy;
+        if tunable && crate::variant::crossarchitecture_available() {
+            let switch = &crate::mullion_switches::CROSSARCHITECTURE;
+            let on = switch.is_on(&tuning.env);
+            rows.push(
+                p.setting_row(
+                    switch.title,
+                    crate::i18n::text(switch.hint),
+                    p.switch(switch.id, on)
+                        .debug_selector(|| switch.id.into())
+                        .opacity(if enabled { 1.0 } else { 0.5 })
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let env = switch.turned(&this.live.tuning.env, !on);
+                            this.save_game_tuning(
+                                json!({"env": env}),
+                                Some(t!(
+                                    "CrossArchitecture setting saved (it applies at the game's next start)"
+                                )),
+                                cx,
+                            )
+                        })),
+                    narrow,
+                ),
+            );
+        }
         rows.push(p.setting_row(
             t!("OpenGL renderer"),
             if tunable {

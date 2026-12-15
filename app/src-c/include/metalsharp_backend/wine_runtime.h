@@ -191,6 +191,8 @@ bool ms_wine_linuxhost_available(const char* home);
 /* Whether the installed MetalSharp Wine hands an EAC game a launcher starts on Wine to the Linux engine (its ntdll
  * knows METALSHARP_LINUXHOST_HANDOFF, which the game's launch.env sets). */
 bool ms_wine_linuxhost_handoff_available(const char* home);
+/* Whether a game can run in Apple's CrossArchitecture instead of FEX (METALSHARP_CROSSARCHITECTURE=1) */
+bool ms_wine_crossarchitecture_available(const char* home);
 bool ms_wine_linuxhost_on(const char* home);
 bool ms_wine_set_linuxhost(const char* home, bool on, char* error, size_t error_size);
 char* ms_wine_linuxhost_json(const char* home, const char* body, size_t body_length);

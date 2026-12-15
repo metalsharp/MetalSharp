@@ -192,30 +192,51 @@ bool ms_wine_linuxhost_available(const char* home) {
            access(front, X_OK) == 0 && access(wine, X_OK) == 0;
 }
 
-/* Whether the installed MetalSharp Wine hands a launcher's EAC game to the Linux engine (its ntdll reads
- * METALSHARP_LINUXHOST_HANDOFF from the game's launch.env): the runtime's own word, whatever its release, local builds
- * included. Without it, a game the launcher starts would run on Wine, where Easy Anti-Cheat does not. */
-bool ms_wine_linuxhost_handoff_available(const char* home) {
-    static const char marker[] = "METALSHARP_LINUXHOST_HANDOFF";
-    char path[PATH_MAX], buffer[65536 + sizeof(marker)];
-    size_t kept = 0, got;
+/* Whether the installed MetalSharp Wine's ntdll has a word in it (under 64 characters): what it can do by its own
+ * word, whatever its release, local builds included. */
+static bool fex_ntdll_has(const char* home, const char* marker) {
+    char path[PATH_MAX], buffer[65536 + 64];
+    size_t size = strlen(marker), kept = 0, got;
     bool found = false;
     FILE* file;
-    if (!ms_wine_linuxhost_available(home) ||
-        !format_path(path, sizeof(path), "%s/%s", home,
+    if (!format_path(path, sizeof(path), "%s/%s", home,
                      "runtime/MetalSharp-Wine.app/Contents/lib/wine/aarch64-unix/ntdll.so") ||
         !(file = fopen(path, "rb")))
         return false;
     /* read in pieces, each searched with the end of the one before, so a marker across two pieces is found too */
     while (!found && (got = fread(buffer + kept, 1, sizeof(buffer) - kept, file)) > 0) {
         size_t length = kept + got;
-        for (size_t i = 0; !found && i + sizeof(marker) - 1 <= length; i++)
-            found = buffer[i] == marker[0] && !memcmp(buffer + i, marker, sizeof(marker) - 1);
-        kept = length < sizeof(marker) - 1 ? length : sizeof(marker) - 1;
+        for (size_t i = 0; !found && i + size <= length; i++)
+            found = buffer[i] == marker[0] && !memcmp(buffer + i, marker, size);
+        kept = length < size ? length : size;
         memmove(buffer, buffer + length - kept, kept);
     }
     fclose(file);
     return found;
+}
+
+/* Whether the installed MetalSharp Wine hands a launcher's EAC game to the Linux engine (its ntdll reads
+ * METALSHARP_LINUXHOST_HANDOFF from the game's launch.env). Without it, a game the launcher starts would run on Wine,
+ * where Easy Anti-Cheat does not. */
+bool ms_wine_linuxhost_handoff_available(const char* home) {
+    return ms_wine_linuxhost_available(home) && fex_ntdll_has(home, "METALSHARP_LINUXHOST_HANDOFF");
+}
+
+/* CrossArchitecture is Apple's x86_64 emulator, which comes with its arm64 D3DMetal (macOS 27). The installed
+ * MetalSharp Wine runs a game in it instead of FEX when its ntdll loads it; releases up to 15.0 only carry it. On
+ * LinuxHost games run on the Linux engine's FEX. */
+bool ms_wine_crossarchitecture_available(const char* home) {
+    static const char* const files[] = {"external/CrossArchitecture.framework/Versions/A/CrossArchitecture",
+                                        "wine/aarch64-windows/libcrossarchitecture.dll",
+                                        "wine/aarch64-unix/libcrossarchitecture.so"};
+    char path[PATH_MAX];
+    if (!home || !ms_wine_is_fex() || ms_host_before_macos27() || ms_wine_linuxhost_on(home))
+        return false;
+    for (size_t i = 0; i < sizeof(files) / sizeof(files[0]); i++)
+        if (snprintf(path, sizeof(path), "%s/%s/%s", home, FEX_D3DMETAL_DIR, files[i]) >= (int)sizeof(path) ||
+            access(path, R_OK) != 0)
+            return false;
+    return fex_ntdll_has(home, "libcrossarchitecture.dll");
 }
 
 bool ms_wine_linuxhost_on(const char* home) {
@@ -1920,6 +1941,8 @@ char* ms_wine_runtimes_json(const char* home) {
     ms_json_writer_bool(&writer, ms_wine_linuxhost_available(home));
     ms_json_writer_key(&writer, "d3dmetal_available");
     ms_json_writer_bool(&writer, ms_wine_fex_d3dmetal_available(home));
+    ms_json_writer_key(&writer, "crossarchitecture_available");
+    ms_json_writer_bool(&writer, ms_wine_crossarchitecture_available(home));
     ms_json_writer_object_end(&writer);
     return ms_json_writer_take(&writer);
 }

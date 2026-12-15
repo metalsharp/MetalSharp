@@ -65,6 +65,21 @@ pub const DISPLAY_LOG: Switch = Switch {
     default_on: false,
 };
 
+/// Game Settings > Graphics > CrossArchitecture: Apple's x86_64 emulator in place of FEX, for this game, on any route.
+/// MetalSharp Wine's ntdll reads the variable where a program starts, and takes FEX where the emulator doesn't load.
+/// Shown where the installed Wine has it (`variant::crossarchitecture_available`).
+pub const CROSSARCHITECTURE: Switch = Switch {
+    id: "game-setting-crossarchitecture",
+    title: "CrossArchitecture",
+    hint: tn!(
+        "Runs the game's x86 code in Apple's CrossArchitecture, from the Game Porting Toolkit, instead of FEX: for a \
+           game that crashes or runs badly on FEX. 64-bit games only; 32-bit ones stay on FEX. This game only."
+    ),
+    variable: "METALSHARP_CROSSARCHITECTURE",
+    value: "1",
+    default_on: false,
+};
+
 /// The variables the detailed log sets beside its own.
 const DETAILED_LOG_ALSO: &[&str] = &[
     "MULLION_TRACE_MEMORY",
@@ -159,6 +174,14 @@ mod tests {
         // another WINEDEBUG typed in is not the display log's
         assert!(!DISPLAY_LOG.is_on("WINEDEBUG=+seh"));
         assert_eq!(DISPLAY_LOG.turned(&on, false), "DXVK_HUD=fps");
+    }
+
+    #[test]
+    fn crossarchitecture_sets_its_variable_only() {
+        let on = CROSSARCHITECTURE.turned("DXVK_HUD=fps", true);
+        assert_eq!(on, "DXVK_HUD=fps METALSHARP_CROSSARCHITECTURE=1");
+        assert!(CROSSARCHITECTURE.is_on(&on) && !CROSSARCHITECTURE.is_on("DXVK_HUD=fps"));
+        assert_eq!(CROSSARCHITECTURE.turned(&on, false), "DXVK_HUD=fps");
     }
 
     #[test]

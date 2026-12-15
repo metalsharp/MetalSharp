@@ -95,14 +95,16 @@ static char* make_json(const char* version, const char* home, bool dev_mode) {
     bool linuxhost = ms_wine_linuxhost_on(home), linuxhost_available = ms_wine_linuxhost_available(home);
     /* MetalSharp Wine's D3DMetal lane */
     bool d3dmetal = ms_wine_fex_d3dmetal_available(home);
+    /* and its CrossArchitecture, in place of FEX for a game */
+    bool crossarchitecture = ms_wine_crossarchitecture_available(home);
     if (quoted_version == NULL || quoted_home == NULL) {
         free(quoted_version);
         free(quoted_home);
         return NULL;
     }
-    needed = snprintf(NULL, 0, "{\"ok\":true,\"version\":%s,\"variant\":\"%s\",\"app_variant\":\"%s\",\"linuxhost\":%s,\"linuxhost_available\":%s,\"d3dmetal_available\":%s,\"pid\":%ld,\"dev_mode\":%s,\"metalsharp_home\":%s}",
+    needed = snprintf(NULL, 0, "{\"ok\":true,\"version\":%s,\"variant\":\"%s\",\"app_variant\":\"%s\",\"linuxhost\":%s,\"linuxhost_available\":%s,\"d3dmetal_available\":%s,\"crossarchitecture_available\":%s,\"pid\":%ld,\"dev_mode\":%s,\"metalsharp_home\":%s}",
                       quoted_version, ms_wine_variant(), ms_wine_app_variant(), linuxhost ? "true" : "false",
-                      linuxhost_available ? "true" : "false", d3dmetal ? "true" : "false", (long)getpid(), dev_mode ? "true" : "false", quoted_home);
+                      linuxhost_available ? "true" : "false", d3dmetal ? "true" : "false", crossarchitecture ? "true" : "false", (long)getpid(), dev_mode ? "true" : "false", quoted_home);
     if (needed < 0) {
         free(quoted_version);
         free(quoted_home);
@@ -111,9 +113,9 @@ static char* make_json(const char* version, const char* home, bool dev_mode) {
     body = (char*)malloc((size_t)needed + 1);
     if (body != NULL) {
         (void)snprintf(body, (size_t)needed + 1,
-                       "{\"ok\":true,\"version\":%s,\"variant\":\"%s\",\"app_variant\":\"%s\",\"linuxhost\":%s,\"linuxhost_available\":%s,\"d3dmetal_available\":%s,\"pid\":%ld,\"dev_mode\":%s,\"metalsharp_home\":%s}",
+                       "{\"ok\":true,\"version\":%s,\"variant\":\"%s\",\"app_variant\":\"%s\",\"linuxhost\":%s,\"linuxhost_available\":%s,\"d3dmetal_available\":%s,\"crossarchitecture_available\":%s,\"pid\":%ld,\"dev_mode\":%s,\"metalsharp_home\":%s}",
                        quoted_version, ms_wine_variant(), ms_wine_app_variant(), linuxhost ? "true" : "false",
-                      linuxhost_available ? "true" : "false", d3dmetal ? "true" : "false", (long)getpid(), dev_mode ? "true" : "false", quoted_home);
+                      linuxhost_available ? "true" : "false", d3dmetal ? "true" : "false", crossarchitecture ? "true" : "false", (long)getpid(), dev_mode ? "true" : "false", quoted_home);
     }
     free(quoted_version);
     free(quoted_home);
