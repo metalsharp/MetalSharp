@@ -308,6 +308,7 @@ The script rewrites the version in these files and then verifies them:
 1. Bump the version, add the `CHANGELOG.md` section, and merge to `main`.
 2. `tag-release.yml` sees a version in `CMakeLists.txt` with no `v<version>` tag, tags the merged commit, and starts `release.yml` on the tag.
 3. `release.yml` builds, signs, notarizes and publishes both DMGs and their Sparkle files. See [Updates](updates.md).
+   It uploads to a draft, which it publishes once every file is there. If the `Release` job fails, run only that job again: it uploads what is missing.
 
 | Workflow | Trigger | Does |
 |---|---|---|
