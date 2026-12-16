@@ -20,7 +20,8 @@
 
 <div align="center">
 
-<img width="1511" height="1059" alt="Screenshot 2026-12-16 at 6 00 19 AM" src="https://github.com/user-attachments/assets/9c86f91c-5e58-4eca-90d5-4a0de6b13dda" />
+<img width="1511" height="1059" alt="Screenshot 2026-12-16 at 6 05 08 AM" src="https://github.com/user-attachments/assets/0d2e5a99-da5b-44ad-8a1f-a68cf334d1a0" />
+
 
 </div>
 
