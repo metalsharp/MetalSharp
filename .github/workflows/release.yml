@@ -378,19 +378,29 @@ jobs:
     runs-on: ${{ vars.METALSHARP_RELEASE_RUNNER == 'local' && fromJSON('["self-hosted","macOS","ARM64","metalsharp-release"]') || 'macos-26' }}
     permissions:
       contents: write
+      actions: read # the builds' artifacts
     steps:
+      # gh instead of actions/download-artifact, which still calls Node's deprecated Buffer() in v8
+      # (actions/download-artifact#484).
       - name: Download release artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: MetalSharp-dmg
-          path: release/
-
-      - name: Download FEX release artifacts
-        if: needs.build-fex.result == 'success'
-        uses: actions/download-artifact@v4
-        with:
-          name: MetalSharp-FEX-dmg
-          path: release-fex/
+        run: |
+          set -euo pipefail
+          fetch() {
+            for try in 1 2 3; do
+              rm -rf "$2"
+              gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "$1" -D "$2" && return 0
+              echo "::warning::Downloading $1 failed (try $try of 3)"
+              sleep 15
+            done
+            return 1
+          }
+          fetch MetalSharp-dmg release
+          if [ "$FEX_RESULT" = "success" ]; then
+            fetch MetalSharp-FEX-dmg release-fex
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FEX_RESULT: ${{ needs.build-fex.result }}
 
       - name: Flatten and verify release payload
         run: |
