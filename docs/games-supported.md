@@ -15,7 +15,7 @@ Games confirmed playable by users or the developer, grouped by launch route. Man
 | Ubisoft Connect | Far-Cry 6 | D3DMetal / Mullion |
 | Ubisoft Connect | Watch Dogs 2; Legions | D3DMetal / Mullion |
 | Epic Games | Pixel Gun 3D | D3DMetal / Mullion |
-| Rockstar | GTA V | D3DMetal / Mullion |
+| Rockstar | GTA V, Enhanced and Legacy | D3DMetal / Mullion |
 | Rockstar | Read Dead Redemption 2 | D3DMetal / Mullion | 
 | Windows Installers | Hesi Launcher | D3DMetal / Mullion |
 | Windows Installers | Moonscraper Chart Editor | Mullion |
@@ -78,7 +78,7 @@ Games confirmed playable by users or the developer, grouped by launch route. Man
 
 ---
 
-## VKD3D/DXVK - D3D12, D3D11, D3D10, D3D9 -> WineVulkan -> MoltenVK -> Metal
+## VKD3D/DXVK - D3D12, D3D11, D3D10, D3D9, D3D8, D3D7, D3D6, D3D5, D3D3 -> MetalSharp's MoltenVK -> Metal
 
 | Game | AppID | Notes |
 |---|---:|---|
@@ -114,7 +114,7 @@ Plays most of the games D3DMetal can play alongside the following;
 | Subnautica: Below Zero | 848450 | |
 | Rain World | 312520 | |
 | Hollow Knight | 367520 | |
-| Party Animals | 1260320 | Save bottle, launch direct with Steam. |
+| Party Animals | 1260320 | |
 | Dave the Diver | 1868140 | |
 | Totally Accurate Battle Simulator | 508440 | |
 | Skul: The Hero Slayer | 1147560 | |
@@ -138,6 +138,23 @@ Plays most of the games D3DMetal can play alongside the following;
 | Nidhogg 2 | 535520 | |
 | Hades | 1145360 | |
 | Undertale | 391540 | |
+| PEAK | 3527290 | |
+| Hollow Knight Silksong | 1030300 | |
+| God Of War RagnaroK | 2322010 | |
+| Fall Guys | 1097150 | Eac Toggle-On |
+| Rocket League | | Eac Toggle-On |
+| Counter Strike 2 | 730 | |
+| DeadLock | 1422450 | |
+| Control Resonant | 3669870 | |
+| Control: Ultimate Edition | 870780 | |
+| BeamNG Drive | 284160 | |
+| VrChat | 438100 | Eac Toggle-On |
+| Elden Ring | 1245620 | Eac Toggle-On or Off |
+| Subnautica 2 | 1962700 | |
+| Overwatch | 2357570 | Only Works on x86_64 |
+| AION2 | 3393110 | Only Works on x86_64 |
+| Phantom Blade Zero | 4115450 | |
+| Stella Sora | 4813850 | |
 
 
 ---
@@ -158,5 +175,10 @@ Plays most of the games D3DMetal can play alongside the following;
 | Cassette Beasts | 1321440 | |
 | Foundation | 690830 | |
 | Minecraft | Prism, Modrinth, and Base Launchers | Supports Shaders up to 4.6 Context |
+| Dead Cells | 588650 | |
+| Space Engine | | |
+| Counter Strike, Global Offensive | 4465480 | |
+| Age Of Empires 2 | 813780 | |
+
 
 ---
