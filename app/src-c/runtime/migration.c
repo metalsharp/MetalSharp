@@ -679,6 +679,20 @@ static ms_migration_path app_update_path(ms_migration_path path, bool ready) {
     return path;
 }
 
+/* Whether the post-update marker asks this MetalSharp to migrate. One for a newer version doesn't: that update was not
+ * installed (Sparkle's is written before its installer runs, which can still fail or be cancelled), or this is another,
+ * older copy of the app. Nothing has been migrated to the newer version then, and this one goes on as it was. */
+static bool marker_applies(const ms_json* marker) {
+    char* target;
+    bool newer;
+    if (!marker || ms_json_type_of(marker) != MS_JSON_OBJECT || !json_bool(marker, "needed", false))
+        return false;
+    target = json_str(marker, "target_version");
+    newer = target && compare_versions(target, MIGRATION_VERSION) > 0;
+    free(target);
+    return !newer;
+}
+
 /* The migration path for this home: NONE without a setup.json, as the check reports it. */
 static ms_migration_path migration_path_for_home(const char* home) {
     char* setup_path = path_join(home, "setup.json");
@@ -694,7 +708,7 @@ static ms_migration_path migration_path_for_home(const char* home) {
         char* recorded = json_str(setup, "runtime_variant");
         char* from_version = json_str(setup, "last_migrated_version");
         bool installed = json_bool(setup, "completed", false) || (prefix_path && exists(prefix_path));
-        bool marker_needed = marker && ms_json_type_of(marker) == MS_JSON_OBJECT && json_bool(marker, "needed", false);
+        bool marker_needed = marker_applies(marker);
         bool ready = runtime_ready(home);
         path = app_update_path(ms_migration_path_for(ms_wine_variant(), ms_wine_recorded_variant(home, recorded),
                                                      from_version, installed, marker_needed, ready),
@@ -1718,7 +1732,7 @@ char* ms_migration_check_json(const char* home) {
     if (marker_text) {
         marker = ms_json_parse(marker_text, strlen(marker_text), e, sizeof(e));
         if (marker && ms_json_type_of(marker) == MS_JSON_OBJECT) {
-            marker_needed = json_bool(marker, "needed", false);
+            marker_needed = marker_applies(marker);
             target = json_str(marker, "target_version");
         }
     }
@@ -2140,8 +2154,7 @@ char* ms_migration_start_json(const char* home) {
     char marker_error[128];
     ms_json* marker =
         marker_text ? ms_json_parse(marker_text, strlen(marker_text), marker_error, sizeof(marker_error)) : NULL;
-    char* target = marker ? json_str(marker, "target_version") : NULL;
-    bool marker_needed = marker ? json_bool(marker, "needed", false) : false;
+    bool marker_needed = marker_applies(marker);
     int lock_fd;
     ms_json_writer w;
     char* out;
@@ -2149,28 +2162,12 @@ char* ms_migration_start_json(const char* home) {
     ms_migration_path path = migration_path_for_home(home);
     /* A move between the builds always runs: its prefixes change Wine even when the runtime is ready. */
     bool variant_switch = path == MS_MIGRATION_PATH_REGULAR_TO_FEX || path == MS_MIGRATION_PATH_FEX_TO_REGULAR;
-    if (target && compare_versions(target, MIGRATION_VERSION) > 0) {
-        char message[256];
-        snprintf(message, sizeof(message),
-                 "Update handoff targeted MetalSharp v%s, but the running app is v%s. Relaunch the installed update "
-                 "and retry migration.",
-                 target, MIGRATION_VERSION);
-        free(setup_path);
-        free(progress);
-        free(lock_path);
-        free(marker_path);
-        free(marker_text);
-        free(target);
-        ms_json_free(marker);
-        return error_json(message);
-    }
     if (!setup_path || !progress || !lock_path) {
         free(setup_path);
         free(progress);
         free(lock_path);
         free(marker_path);
         free(marker_text);
-        free(target);
         ms_json_free(marker);
         return error_json("failed to start migration");
     }
@@ -2238,7 +2235,6 @@ char* ms_migration_start_json(const char* home) {
     free(lock_path);
     free(marker_path);
     free(marker_text);
-    free(target);
     ms_json_free(marker);
     return out;
 }

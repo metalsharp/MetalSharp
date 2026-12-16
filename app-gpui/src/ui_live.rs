@@ -712,14 +712,26 @@ impl MetalSharpApp {
         self.check_backend(cx);
         let home = live.home();
         cx.spawn(async move |this, cx| {
-            let migration = cx
+            let (missed, migration) = cx
                 .background_executor()
                 .spawn({
                     let live = live.clone();
-                    async move { check_needs_migration(&live) }
+                    async move {
+                        let missed = missed_update(
+                            &live.home(),
+                            &crate::problem_report::bundle_version(),
+                            &crate::problem_report::version_of(std::path::Path::new(
+                                "/Applications/MetalSharp.app",
+                            )),
+                        );
+                        (missed, check_needs_migration(&live))
+                    }
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
+                if let Some(text) = missed {
+                    toast::show_for(cx, text, toast::ToastKind::Error, MS(12_000));
+                }
                 if migration {
                     this.live.booting = false;
                     this.live.migration = true;
@@ -4546,6 +4558,9 @@ impl MetalSharpApp {
                         return;
                     }
                     "error" => {
+                        if preparing {
+                            this.undo_sparkle_preparation(cx);
+                        }
                         this.live.update_downloading = false;
                         this.live.update_message.clear();
                         toast::error(
@@ -4561,6 +4576,9 @@ impl MetalSharpApp {
                     }
                     // Cancelled or set aside.
                     "idle" if polls > 4 => {
+                        if preparing {
+                            this.undo_sparkle_preparation(cx);
+                        }
                         this.live.update_downloading = false;
                         this.live.update_message.clear();
                         cx.notify();
@@ -4588,6 +4606,28 @@ impl MetalSharpApp {
                 cx.notify();
                 this.poll_sparkle_update(variant, polls, preparing, cx);
             });
+        })
+        .detach();
+    }
+
+    /// Sparkle gave the update up after MetalSharp had prepared for it: the marker of a version that was not installed
+    /// goes, and the backend starts again.
+    fn undo_sparkle_preparation(&mut self, cx: &mut Context<Self>) {
+        let Some(live) = Live::get(cx) else { return };
+        cx.spawn(async move |_, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    let _ = std::fs::remove_file(live.home().join(".post-update-migration"));
+                    if live.backend_alive() {
+                        return Ok(());
+                    }
+                    live.start_backend()
+                })
+                .await;
+            if let Err(error) = result {
+                let _ = cx.update(|cx| toast::error(cx, error));
+            }
         })
         .detach();
     }
@@ -5390,6 +5430,52 @@ fn steam_prefix_arm64(home: &std::path::Path) -> bool {
         .is_ok_and(|text| text.starts_with("arm64"))
 }
 
+/// Whether version `a` is newer than `b` ("1.13.0" and "1.9.2"; what follows a `-` or `+` is ignored).
+fn version_newer(a: &str, b: &str) -> bool {
+    let parts = |version: &str| {
+        let mut parts: Vec<u64> = version
+            .trim_start_matches('v')
+            .split(['-', '+'])
+            .next()
+            .unwrap_or("")
+            .split('.')
+            .map(|part| part.parse().unwrap_or(0))
+            .collect();
+        while parts.last() == Some(&0) {
+            parts.pop();
+        }
+        parts
+    };
+    parts(a) > parts(b)
+}
+
+/// What to tell the user when the post-update marker is for a newer MetalSharp than this one. Either the update was not
+/// installed (the marker is written before Sparkle's installer runs) and the marker goes, or it was, and this is an
+/// older copy of the app somewhere else; then the marker stays for the installed one, which has yet to migrate.
+/// `running` is this app bundle's version, empty outside one (a development build, which leaves the marker alone), and
+/// `installed` the one in /Applications.
+fn missed_update(home: &std::path::Path, running: &str, installed: &str) -> Option<String> {
+    let marker_path = home.join(".post-update-migration");
+    let marker: Value = serde_json::from_str(&std::fs::read_to_string(&marker_path).ok()?).ok()?;
+    let target = marker.get("target_version").and_then(Value::as_str)?;
+    if running.is_empty() || !version_newer(target, running) {
+        return None;
+    }
+    if version_newer(installed, running) {
+        return Some(t!(
+            "MetalSharp {0} is in your Applications folder, but this is another copy, MetalSharp {1}. Quit it and open the one in Applications.",
+            installed,
+            running
+        ));
+    }
+    let _ = std::fs::remove_file(&marker_path);
+    Some(t!(
+        "The update to MetalSharp {0} was not installed. This is still MetalSharp {1}; check for updates to try again.",
+        target,
+        running
+    ))
+}
+
 /// main `checkNeedsMigration` (post-update marker + backend check), and a move between the builds.
 fn check_needs_migration(live: &Live) -> bool {
     let home = live.home();
@@ -5449,7 +5535,10 @@ fn check_needs_migration(live: &Live) -> bool {
             let result = live::unwrap_data(result);
             let needs =
                 is_ok(&result) && result.get("needed").and_then(Value::as_bool) == Some(true);
-            if !needs {
+            // The installed copy of a newer version still needs its marker (missed_update).
+            let for_newer = result.get("reason").and_then(Value::as_str)
+                == Some("post_update_target_version_mismatch");
+            if !needs && !for_newer {
                 clear();
             }
             needs
@@ -5820,5 +5909,53 @@ mod custom_art_tests {
             "/no/such/file.png"
         );
         let _ = std::fs::remove_dir_all(root);
+    }
+}
+
+#[cfg(test)]
+mod update_marker_tests {
+    use super::{missed_update, version_newer};
+
+    #[test]
+    fn versions_compare_by_number() {
+        assert!(version_newer("1.13.0", "1.12.0"));
+        assert!(version_newer("1.13.0", "1.9.2"));
+        assert!(version_newer("v1.12.1", "1.12"));
+        assert!(!version_newer("1.12.0", "1.12"));
+        assert!(!version_newer("1.12.0", "1.13.0"));
+        assert!(!version_newer("", "1.12.0"));
+    }
+
+    #[test]
+    fn a_marker_for_an_update_that_was_not_installed_is_dropped() {
+        let home = std::env::temp_dir().join(format!("ms-missed-update-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let marker = home.join(".post-update-migration");
+        let write = |version: &str| {
+            std::fs::write(
+                &marker,
+                crate::sparkle::migration_marker(version, "regular", 42),
+            )
+            .unwrap();
+        };
+        assert_eq!(missed_update(&home, "1.12.0", "1.12.0"), None);
+
+        // Sparkle's installer failed: 1.12.0 is still what is installed.
+        write("1.13.0");
+        let text = missed_update(&home, "1.12.0", "1.12.0").unwrap();
+        assert!(text.contains("1.13.0") && text.contains("1.12.0"), "{text}");
+        assert!(!marker.exists());
+
+        // It was installed, and an older copy was opened: the installed one still needs its marker.
+        write("1.13.0");
+        let text = missed_update(&home, "1.12.0", "1.13.0").unwrap();
+        assert!(text.contains("Applications"), "{text}");
+        assert!(marker.exists());
+
+        // The update's own first start, and a development build, change nothing.
+        assert_eq!(missed_update(&home, "1.13.0", "1.13.0"), None);
+        assert_eq!(missed_update(&home, "", "1.13.0"), None);
+        assert!(marker.exists());
+        std::fs::remove_dir_all(&home).unwrap();
     }
 }
