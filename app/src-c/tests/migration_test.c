@@ -161,6 +161,53 @@ static void test_app_update_path(void) {
     assert(!strcmp(ms_migration_path_name(MS_MIGRATION_PATH_APP_UPDATE), "app_update"));
 }
 
+/* A marker for a newer version than the one running: its update was not installed. This version has nothing to migrate,
+ * and must start as before instead of stopping at "Migration failed" each time. A marker for this version, or for an
+ * older one, still asks for its migration. */
+static void test_marker_of_an_update_that_was_not_installed(void) {
+    static const struct {
+        const char* marker;
+        bool applies;
+    } markers[] = {
+        {"{\"needed\":true,\"target_version\":\"999.0.0\"}", false},
+        {"{\"needed\":true,\"target_version\":\"" MIGRATION_VERSION "\"}", true},
+        {"{\"needed\":true,\"target_version\":\"0.9.0\"}", true},
+        {"{\"needed\":true}", true},
+        {"{\"needed\":false,\"target_version\":\"" MIGRATION_VERSION "\"}", false},
+    };
+    char home[256], path[512], setup[256], e[128];
+    char* json;
+    for (size_t i = 0; i < sizeof(markers) / sizeof(*markers); i++) {
+        ms_json* marker = ms_json_parse(markers[i].marker, strlen(markers[i].marker), e, sizeof(e));
+        assert(marker && marker_applies(marker) == markers[i].applies);
+        ms_json_free(marker);
+    }
+    assert(!marker_applies(NULL));
+
+    /* a home set up by this build and version; its runtime isn't there, so only the marker's own part is looked at */
+    snprintf(home, sizeof(home), "/tmp/metalsharp-marker-test-%ld", (long)getpid());
+    remove_tree_local(home);
+    make_directory(home);
+    snprintf(path, sizeof(path), "%s/setup.json", home);
+    snprintf(setup, sizeof(setup),
+             "{\"completed\":false,\"runtime_variant\":\"%s\",\"last_migrated_version\":\"" MIGRATION_VERSION "\"}",
+             ms_wine_variant());
+    write_file(path, setup);
+    snprintf(path, sizeof(path), "%s/.post-update-migration", home);
+    write_file(path, markers[0].marker);
+    json = ms_migration_check_json(home);
+    assert(json && strstr(json, "\"needed\":false"));
+    assert(strstr(json, "\"reason\":\"post_update_target_version_mismatch\""));
+    assert(strstr(json, "\"post_update_target_version\":\"999.0.0\""));
+    free(json);
+    assert(migration_path_for_home(home) == MS_MIGRATION_PATH_NONE);
+    write_file(path, markers[1].marker);
+    json = ms_migration_check_json(home);
+    assert(json && strstr(json, "\"needed\":true"));
+    free(json);
+    remove_tree_local(home);
+}
+
 int main(void) {
     char home[256];
     char path[512];
@@ -168,6 +215,7 @@ int main(void) {
 
     test_migration_paths();
     test_app_update_path();
+    test_marker_of_an_update_that_was_not_installed();
     /* FEX -> regular: a restore that fails reports the step failed, so the worker records no build and the
      * next start retries; once the backup can be read, the step succeeds. */
     {
