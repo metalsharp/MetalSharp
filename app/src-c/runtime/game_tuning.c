@@ -66,14 +66,15 @@ void ms_game_tuning_free(ms_game_tuning* tuning) {
         return;
     free_entries(tuning->env, tuning->env_count);
     free(tuning->dll_overrides);
+    free(tuning->launch_args);
     ms_game_tuning_init(tuning);
 }
 
 bool ms_game_tuning_is_default(const ms_game_tuning* tuning) {
-    return !tuning ||
-           (!tuning->env_count && (!tuning->dll_overrides || !tuning->dll_overrides[0]) &&
-            !tuning->windows_version[0] && !tuning->cpu_cores && !tuning->low_priority && tuning->retina < 0 &&
-            !tuning->zink && !tuning->kosmickrisp && !tuning->eac && !tuning->aspect_ratio[0]);
+    return !tuning || (!tuning->env_count && (!tuning->dll_overrides || !tuning->dll_overrides[0]) &&
+                       (!tuning->launch_args || !tuning->launch_args[0]) && !tuning->windows_version[0] &&
+                       !tuning->cpu_cores && !tuning->low_priority && tuning->retina < 0 && !tuning->zink &&
+                       !tuning->kosmickrisp && !tuning->eac && !tuning->aspect_ratio[0]);
 }
 
 static const char* const aspect_ratios[] = {"16:9", "16:10", "4:3", "21:9"};
@@ -577,6 +578,121 @@ bool ms_game_tuning_valid_windows_version(const char* version) {
     return false;
 }
 
+/* ---- launch options ---- */
+
+/* The next option of a command line at *at, which moves past it; NULL at the end. Spaces inside "double quotes" stay
+ * in the option, and the quotes go. *open says whether a quote was left open. */
+static char* next_launch_arg(const char** at, bool* open) {
+    const char* c = *at;
+    char* arg;
+    size_t used = 0;
+    bool quoted = false;
+    while (*c == ' ' || *c == '\t')
+        c++;
+    if (!*c || !(arg = malloc(strlen(c) + 1))) {
+        *at = c;
+        return NULL;
+    }
+    for (; *c && (quoted || (*c != ' ' && *c != '\t')); c++)
+        if (*c == '"')
+            quoted = !quoted;
+        else
+            arg[used++] = *c;
+    arg[used] = '\0';
+    if (open)
+        *open = quoted;
+    *at = c;
+    return arg;
+}
+
+bool ms_game_tuning_parse_launch_args(const char* text, char** canonical, char* error, size_t error_size) {
+    const char *start = text ? text : "", *end, *at;
+    size_t length, count = 0;
+    bool open = false;
+    char *copy, *arg;
+    *canonical = NULL;
+    while (isspace((unsigned char)*start))
+        start++;
+    end = start + strlen(start);
+    while (end > start && isspace((unsigned char)end[-1]))
+        end--;
+    length = (size_t)(end - start);
+    if (!length)
+        return true;
+    if (length > MS_GAME_TUNING_LAUNCH_ARGS_MAX) {
+        set_error(error, error_size, "%s", "The launch options are too long");
+        return false;
+    }
+    for (const char* c = start; c < end; c++)
+        if ((unsigned char)*c < 0x20 || *c == 0x7f) {
+            set_error(error, error_size, "%s", "Launch options go on one line");
+            return false;
+        }
+    if (!(copy = strndup(start, length)))
+        return false;
+    if (strstr(copy, "%command%")) {
+        set_error(
+            error, error_size, "%s",
+            "Leave out %command%: only the game's own options go here, and variables under Environment variables");
+        free(copy);
+        return false;
+    }
+    for (at = copy; (arg = next_launch_arg(&at, &open)); count++)
+        free(arg);
+    if (open || count > MS_GAME_TUNING_MAX_ARGS) {
+        set_error(error, error_size, "%s",
+                  open ? "A quote in the launch options is not closed" : "There are too many launch options");
+        free(copy);
+        return false;
+    }
+    *canonical = copy;
+    return true;
+}
+
+void ms_game_tuning_append_launch_args(const char* home, const char* provider, const char* id, char** argv,
+                                       size_t* count, size_t max) {
+    ms_game_tuning tuning;
+    if (!home || !ms_game_tuning_valid_key(provider, id) || !ms_game_tuning_load(home, provider, id, &tuning))
+        return;
+    if (tuning.launch_args) {
+        const char* at = tuning.launch_args;
+        char* arg;
+        while (*count + 1 < max && (arg = next_launch_arg(&at, NULL)))
+            argv[(*count)++] = arg;
+    }
+    argv[*count] = NULL;
+    ms_game_tuning_free(&tuning);
+}
+
+char* ms_game_tuning_shell_launch_args(const char* home, const char* provider, const char* id) {
+    char* argv[MS_GAME_TUNING_MAX_ARGS + 1];
+    size_t count = 0, used = 0;
+    /* each option in quotes, and every ' in it as '\'' */
+    char* text = malloc(MS_GAME_TUNING_LAUNCH_ARGS_MAX * 4 + MS_GAME_TUNING_MAX_ARGS * 3 + 1);
+    ms_game_tuning_append_launch_args(home, provider, id, argv, &count, MS_GAME_TUNING_MAX_ARGS + 1);
+    for (size_t i = 0; i < count; i++) {
+        if (text) {
+            if (used)
+                text[used++] = ' ';
+            text[used++] = '\'';
+            for (const char* c = argv[i]; *c; c++)
+                if (*c == '\'') {
+                    memcpy(text + used, "'\\''", 4);
+                    used += 4;
+                } else
+                    text[used++] = *c;
+            text[used++] = '\'';
+        }
+        free(argv[i]);
+    }
+    if (text && used) {
+        text[used] = '\0';
+        return text;
+    }
+    free(text);
+    return NULL;
+}
+
 /* ---- the store ---- */
 
 static char* tuning_path(const char* home, const char* provider, const char* id, const char* suffix) {
@@ -692,6 +808,12 @@ bool ms_game_tuning_load(const char* home, const char* provider, const char* id,
         free(dlls);
     }
     {
+        char* args = NULL;
+        if (ms_json_as_string(ms_json_object_get(root, "launchArgs"), &args))
+            (void)ms_game_tuning_parse_launch_args(args, &tuning->launch_args, NULL, 0);
+        free(args);
+    }
+    {
         char* version = NULL;
         if (ms_json_as_string(ms_json_object_get(root, "windowsVersion"), &version) &&
             ms_game_tuning_valid_windows_version(version) && strcmp(version, "default"))
@@ -758,6 +880,8 @@ bool ms_game_tuning_save(const char* home, const char* provider, const char* id,
     ms_json_writer_array_end(&writer);
     ms_json_writer_key(&writer, "dllOverrides");
     ms_json_writer_string(&writer, tuning->dll_overrides ? tuning->dll_overrides : "");
+    ms_json_writer_key(&writer, "launchArgs");
+    ms_json_writer_string(&writer, tuning->launch_args ? tuning->launch_args : "");
     ms_json_writer_key(&writer, "windowsVersion");
     ms_json_writer_string(&writer, tuning->windows_version[0] ? tuning->windows_version : "default");
     ms_json_writer_key(&writer, "cpuCores");
@@ -864,6 +988,46 @@ bool ms_game_tuning_write_local_env(const char* dir, const ms_game_tuning* tunin
     free(existing);
     free(meta);
     free(path);
+    return ok;
+}
+
+/* ---- launch-args ---- */
+
+static bool remove_launch_args(const char* dir) {
+    char path[PATH_MAX];
+    return (size_t)snprintf(path, sizeof(path), "%s/.metalsharp/launch-args", dir) < sizeof(path) &&
+           (unlink(path) == 0 || errno == ENOENT || errno == ENOTDIR);
+}
+
+bool ms_game_tuning_write_launch_args(const char* home, const char* provider, const char* id, const char* game_dir,
+                                      const char* own) {
+    ms_game_tuning tuning;
+    char *meta, *path, *text;
+    const char* options;
+    size_t size;
+    bool ok = false;
+    if (!game_dir || !game_dir[0])
+        return false;
+    if (!home || !ms_game_tuning_valid_key(provider, id) || !ms_game_tuning_load(home, provider, id, &tuning))
+        ms_game_tuning_init(&tuning);
+    options = tuning.launch_args ? tuning.launch_args : "";
+    own = own ? own : "";
+    if (!own[0] && !options[0]) {
+        ms_game_tuning_free(&tuning);
+        return remove_launch_args(game_dir);
+    }
+    size = strlen(own) + strlen(options) + 3;
+    meta = join(game_dir, ".metalsharp");
+    path = meta ? join(meta, "launch-args") : NULL;
+    text = malloc(size);
+    if (path && text) {
+        snprintf(text, size, "%s%s%s\n", own, own[0] && options[0] ? " " : "", options);
+        ok = ensure_directory(meta) && write_atomic(path, text, 0644);
+    }
+    free(text);
+    free(path);
+    free(meta);
+    ms_game_tuning_free(&tuning);
     return ok;
 }
 
@@ -1281,6 +1445,10 @@ void ms_game_tuning_prepare_launch(const char* home, const char* provider, const
             (void)ms_game_tuning_write_local_env(state.dirs[i], NULL);
     }
     for (size_t i = 0; i < 2; i++) {
+        /* Launch options no program took (a client that did not start the game) are not for the next launch: one
+         * through a client writes its own. */
+        if (dirs[i])
+            (void)remove_launch_args(dirs[i]);
         if (dirs[i])
             (void)ms_game_tuning_write_local_env(dirs[i], &tuning);
         if (!same_text(state.dirs[i], dirs[i])) {
@@ -1471,6 +1639,8 @@ static char* tuning_json(const char* provider, const char* id, const ms_game_tun
     ms_json_writer_array_end(&writer);
     ms_json_writer_key(&writer, "dllOverrides");
     ms_json_writer_string(&writer, tuning->dll_overrides ? tuning->dll_overrides : "");
+    ms_json_writer_key(&writer, "launchArgs");
+    ms_json_writer_string(&writer, tuning->launch_args ? tuning->launch_args : "");
     ms_json_writer_key(&writer, "windowsVersion");
     ms_json_writer_string(&writer, tuning->windows_version[0] ? tuning->windows_version : "default");
     ms_json_writer_key(&writer, "cpuCores");
@@ -1654,6 +1824,19 @@ char* ms_game_tuning_save_json(const char* home, const char* body, size_t length
         free(text);
         free(tuning.dll_overrides);
         tuning.dll_overrides = canonical;
+    }
+    if ((value = ms_json_object_get(request, "launchArgs"))) {
+        char *text = NULL, *canonical = NULL;
+        if (ms_json_type_of(value) != MS_JSON_NULL &&
+            (!ms_json_as_string(value, &text) ||
+             !ms_game_tuning_parse_launch_args(text, &canonical, error, sizeof(error)))) {
+            free(text);
+            out = error_json(error[0] ? error : "launchArgs must be text");
+            goto done;
+        }
+        free(text);
+        free(tuning.launch_args);
+        tuning.launch_args = canonical;
     }
     if ((value = ms_json_object_get(request, "windowsVersion"))) {
         char* version = NULL;

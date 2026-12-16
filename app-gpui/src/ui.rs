@@ -25,7 +25,7 @@ mod runtime_impl;
 mod steamcmd_impl;
 #[path = "ui_welcome.rs"]
 mod welcome_impl;
-use game_settings_impl::GameSettingsTab;
+use game_settings_impl::{GameSettingsTab, RESOLUTIONS};
 use live_impl::{LiveState, LogClass, MigrationViewState, SteamPending, UpdateDialog};
 use steamcmd_impl::{CollectionView, SteamcmdModal};
 
@@ -720,7 +720,7 @@ pub struct MetalSharpApp {
     steamcmd_modal: Option<SteamcmdModal>,
     steamcmd_inputs: Option<[gpui::Entity<crate::search_input::SearchInput>; 3]>,
     /// Game Settings > Advanced: the field that adds environment variables, and the DLL overrides one.
-    tuning_inputs: Option<[gpui::Entity<crate::search_input::SearchInput>; 2]>,
+    tuning_inputs: Option<[gpui::Entity<crate::search_input::SearchInput>; 3]>,
     /// The environment variable being edited in its row, by name, and the field it is edited in
     env_edit: Option<(String, gpui::Entity<crate::search_input::SearchInput>)>,
     /// Whether Game Settings shows its Advanced Settings (collapsed whenever the popup opens or the
@@ -736,8 +736,13 @@ pub struct MetalSharpApp {
     game_settings_open: bool,
     /// The game settings' Name and Launch arguments fields for a Windows program or Game Jolt game.
     sharp_setting_inputs: Option<SharpSettingInputs>,
+    /// The game settings' field for a resolution of the user's own, under the ones to pick from
+    resolution_input: Option<gpui::Entity<crate::search_input::SearchInput>>,
     /// The game settings popup's scroll position, for its scrollbar
     game_settings_scroll: gpui::ScrollHandle,
+    /// The Collection grid's, and the page and view it is for: another one starts at its top
+    collection_scroll: gpui::ScrollHandle,
+    collection_scroll_for: Option<(LibraryPage, CollectionView)>,
     /// The [...] art menu of a Sharp Library entry, opened from the hero or
     /// from the selected dock card.
     art_menu: Option<ArtMenuAnchor>,
@@ -830,7 +835,10 @@ impl MetalSharpApp {
             vr_trust_input: None,
             game_settings_open: false,
             sharp_setting_inputs: None,
+            resolution_input: None,
             game_settings_scroll: gpui::ScrollHandle::new(),
+            collection_scroll: gpui::ScrollHandle::new(),
+            collection_scroll_for: None,
             art_menu: None,
             drive_prompt: None,
             game_uninstall_prompt: None,
@@ -886,8 +894,11 @@ impl MetalSharpApp {
             };
             let env = make("DXVK_HUD=fps  NAME=\"a value\"", cx);
             let dlls = make("d3dx9_43=n,b; xinput1_3=b", cx);
-            self.tuning_inputs = Some([env, dlls]);
+            let args = make("-windowed \"-path C:\\Games\"", cx);
+            self.tuning_inputs = Some([env, dlls, args]);
             self.fill_tuning_inputs(cx);
+            self.resolution_input = Some(make("1600x900", cx));
+            self.fill_resolution_input(cx);
         }
         if self.streaming_pin.is_none() {
             self.streaming_pin = Some(cx.new(|cx| {
@@ -2290,9 +2301,7 @@ impl MetalSharpApp {
 
         let body = match self.active_tab {
             LibraryTab::Play => self.render_library_play(content_viewport, cx),
-            LibraryTab::Collection => self
-                .render_library_collection(content_viewport, cx)
-                .pt(px(top_inset)),
+            LibraryTab::Collection => self.render_library_collection(content_viewport, cx),
             LibraryTab::Logs => div()
                 .id("logs-page-body")
                 .relative()
@@ -5364,6 +5373,7 @@ impl MetalSharpApp {
             GameSettingsTab::Graphics
         };
         self.sharp_setting_inputs = None;
+        self.fill_resolution_input(cx);
         let Some(game) = self.games.get(self.selected_game).cloned() else {
             return;
         };
@@ -5426,6 +5436,64 @@ impl MetalSharpApp {
         sharp.update(cx, |sharp, cx| sharp.deck_rename(&source, &id, name, cx));
     }
 
+    /// The resolution games start in, as the selected game's settings show it: a Windows program's own (None when it
+    /// keeps the shared one), or the shared one.
+    fn shown_resolution(&self) -> Option<&str> {
+        match self
+            .games
+            .get(self.selected_game)
+            .and_then(|game| game.sharp_settings.as_ref())
+        {
+            Some(settings) => settings.game_resolution.as_deref(),
+            None => Some(&self.live.game_resolution),
+        }
+    }
+
+    /// The custom resolution field shows the saved one, and is empty while one of the choices is.
+    fn fill_resolution_input(&mut self, cx: &mut Context<Self>) {
+        let value = self
+            .shown_resolution()
+            .filter(|value| !RESOLUTIONS.iter().any(|(_, choice)| choice == value))
+            .unwrap_or_default()
+            .to_owned();
+        self.show_resolution(value, cx);
+    }
+
+    fn show_resolution(&self, value: String, cx: &mut Context<Self>) {
+        if let Some(input) = &self.resolution_input {
+            input.update(cx, |input, cx| {
+                if input.content.as_ref() != value {
+                    input.clear(cx);
+                    input.content = value.into();
+                }
+            });
+        }
+    }
+
+    /// Saves the size typed in the custom resolution field: the Windows program's own, or the shared one.
+    fn save_custom_resolution(&mut self, cx: &mut Context<Self>) {
+        let Some(input) = self.resolution_input.clone() else {
+            return;
+        };
+        let Some(size) = library_model::parse_resolution(&input.read(cx).content) else {
+            crate::toast::error(
+                cx,
+                t!("Type a width and a height, such as 1600x900 (320x200 to 16384x16384)"),
+            );
+            return;
+        };
+        self.show_resolution(size.clone(), cx);
+        if self
+            .games
+            .get(self.selected_game)
+            .is_some_and(|game| game.sharp_settings.is_some())
+        {
+            self.set_sharp_preference("game_resolution", Some(size), cx);
+        } else {
+            self.set_shared_display("gameResolution", size, cx);
+        }
+    }
+
     fn save_sharp_launch_args(&mut self, cx: &mut Context<Self>) {
         let Some((game, _, id, sharp)) = self.sharp_settings_target() else {
             return;
@@ -5444,7 +5512,7 @@ impl MetalSharpApp {
     fn set_sharp_preference(
         &mut self,
         key: &'static str,
-        value: Option<&'static str>,
+        value: Option<String>,
         cx: &mut Context<Self>,
     ) {
         let Some((_, _, id, sharp)) = self.sharp_settings_target() else {
@@ -5815,16 +5883,27 @@ impl MetalSharpApp {
             matches.len()
         };
 
-        div()
+        let shown = Some((self.page, self.collection_view));
+        if self.collection_scroll_for != shown {
+            self.collection_scroll_for = shown;
+            self.collection_scroll
+                .set_offset(gpui::point(px(0.0), px(0.0)));
+        }
+        // The page scrolls under the header, and its bar starts below it.
+        let header = self.page_top_inset;
+        let scroller = div()
             .id("library-collection-scroll")
             .flex_1()
+            .min_w_0()
             .min_h_0()
             .flex()
             .flex_col()
             .overflow_y_scroll()
+            .track_scroll(&self.collection_scroll)
+            .on_scroll_wheel(crate::scrollbar::refresh_on_scroll)
             .when(!self.glass(), |page| page.bg(rgb(self.theme.page_bg())))
             .px(px(layout.page_padding))
-            .pt(px(layout.scaled(36.0)))
+            .pt(px(header))
             .pb(px(layout.scaled(60.0)))
             .child(
                 div()
@@ -5949,7 +6028,21 @@ impl MetalSharpApp {
                     )
             } else {
                 grid
-            })
+            });
+        div()
+            .id("library-collection")
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .child(scroller)
+            .children(crate::scrollbar::vertical_below(
+                "library-collection-scrollbar",
+                &self.collection_scroll,
+                header,
+                (self.theme.control_text() << 8) | 0x66,
+            ))
+            .child(crate::scrollbar::keep_current(&self.collection_scroll))
     }
 }
 
@@ -7503,14 +7596,14 @@ mod tests {
         click(cx, "game-env-edit-cancel");
         view.update(cx, |app, cx| {
             assert!(app.env_edit.is_none());
-            let [add, _] = app.tuning_inputs.clone().expect("the fields are made");
+            let [add, _, _] = app.tuning_inputs.clone().expect("the fields are made");
             add.update(cx, |input, _| input.content = "A=1".into());
         });
         click(cx, "game-env-add");
         click(cx, "game-env-remove-0");
         view.update(cx, |app, cx| {
             assert_eq!(app.live.tuning.env, env);
-            let [add, _] = app.tuning_inputs.clone().expect("the fields are made");
+            let [add, _, _] = app.tuning_inputs.clone().expect("the fields are made");
             assert_eq!(add.read(cx).content.as_ref(), "A=1");
         });
         // a long value leaves the buttons in the narrowest window
@@ -7524,6 +7617,95 @@ mod tests {
         let short = cx.debug_bounds("game-env-remove-1").expect("drawn");
         assert!(f32::from(long.right()) < 720.0 && long.right() == short.right());
         assert!(long.bottom() <= short.top());
+    }
+
+    /// The Collection grid has a scroll bar that can be dragged, below the header the page scrolls under, and another
+    /// page starts at its top (discussion 907).
+    #[gpui::test]
+    fn the_collection_grid_has_a_scroll_bar_to_drag(cx: &mut gpui::TestAppContext) {
+        let games: Vec<super::LibGame> = (0..80)
+            .map(|index| super::LibGame {
+                appid: 1000 + index,
+                name: format!("Game {index}"),
+                installed: true,
+                ..Default::default()
+            })
+            .collect();
+        let (view, cx) = cx.add_window_view(move |_, _| {
+            let mut app = MetalSharpApp::new();
+            app.games = games.clone();
+            app.selected_game = 0;
+            app.active_tab = super::LibraryTab::Collection;
+            app.liquid_glass = false;
+            app.window_glass = Some(false);
+            app
+        });
+        cx.simulate_resize(gpui::size(gpui::px(1280.0), gpui::px(800.0)));
+        cx.run_until_parked();
+        view.update(cx, |_, cx| cx.notify());
+        cx.run_until_parked();
+        let offset = |cx: &mut gpui::VisualTestContext| {
+            view.update(cx, |app, _| -f32::from(app.collection_scroll.offset().y))
+        };
+        let header = view.update(cx, |app, _| app.page_top_inset);
+        const THUMB: &str = "library-collection-scrollbar-thumb";
+        let thumb = cx.debug_bounds(THUMB).expect("a long page has a bar");
+        assert!(header > 0.0 && f32::from(thumb.top()) >= header);
+        assert_eq!(offset(cx), 0.0);
+
+        let from = thumb.center();
+        let to = gpui::point(from.x, from.y + gpui::px(150.0));
+        cx.simulate_mouse_down(from, gpui::MouseButton::Left, gpui::Modifiers::none());
+        for step in [3.0, 150.0] {
+            let at = gpui::point(from.x, from.y + gpui::px(step));
+            cx.simulate_mouse_move(at, gpui::MouseButton::Left, gpui::Modifiers::none());
+        }
+        cx.simulate_mouse_up(to, gpui::MouseButton::Left, gpui::Modifiers::none());
+        cx.run_until_parked();
+        assert!(offset(cx) > 300.0, "dragged to {}", offset(cx));
+        let moved = cx.debug_bounds(THUMB).expect("still a long page").top() - thumb.top();
+        assert!((f32::from(moved) - 150.0).abs() < 4.0, "moved {moved:?}");
+
+        view.update(cx, |app, cx| {
+            app.page = super::LibraryPage::Gog;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(offset(cx), 0.0);
+    }
+
+    /// A store's game has a field for launch arguments, and every game one for a resolution of its own, which shows
+    /// the saved size unless it is one of the choices (discussion 907).
+    #[gpui::test]
+    fn launch_arguments_and_a_custom_resolution_have_fields(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = game_settings_window(cx, super::GameSettingsTab::Advanced);
+        cx.simulate_resize(gpui::size(gpui::px(1280.0), gpui::px(2400.0)));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("game-tuning-save-args").is_some());
+        view.update(cx, |app, cx| {
+            app.live.tuning.launch_args = "-dx11 \"two words\"".into();
+            app.fill_tuning_inputs(cx);
+            let [_, _, args] = app.tuning_inputs.clone().expect("the fields are made");
+            assert_eq!(args.read(cx).content.as_ref(), "-dx11 \"two words\"");
+
+            app.game_settings_tab = super::GameSettingsTab::Presentation;
+            let field = app.resolution_input.clone().expect("the field is made");
+            for (saved, shown) in [
+                ("default", ""),
+                ("1600x1000", "1600x1000"),
+                ("1920x1080", ""),
+            ] {
+                app.live.game_resolution = saved.into();
+                app.fill_resolution_input(cx);
+                assert_eq!(field.read(cx).content.as_ref(), shown);
+            }
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(
+            cx.debug_bounds("game-setting-custom-resolution-save")
+                .is_some()
+        );
     }
 
     // #833: a GOG, Windows Programs or Game Jolt Collection card's gear selects that game and opens its settings,

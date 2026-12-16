@@ -789,6 +789,15 @@ static bool spawn_gogdl_launch(const char* home, const char* product_id, const c
             setenv("GOGDL_SUPPORT_PATH", support, 1);
         ms_steam_apply_graphics_route(home, engine && *engine ? engine : "auto");
         ms_game_tuning_apply_child(home, "gog", product_id);
+        /* The launch options through the wrapper gogdl runs: gogdl would take one it knows itself for its own. */
+        {
+            char* arguments = ms_game_tuning_shell_launch_args(home, "gog", product_id);
+            if (arguments)
+                setenv("METALSHARP_GAME_ARGUMENTS", arguments, 1);
+            else
+                unsetenv("METALSHARP_GAME_ARGUMENTS");
+            free(arguments);
+        }
         char* args[18];
         int count = 0;
         args[count++] = binary;

@@ -61,6 +61,9 @@ bool ms_store_download(const char* url, const char* destination);
  * otherwise starts it in its own process group and returns its pid in *pid. */
 bool ms_store_run_wine(const char* home, const char* prefix, const char* cwd, char* const argv[],
                        ms_store_apply_env apply_env, const void* env_context, bool wait, int* status, pid_t* pid);
+/* From an apply_env, for a command line that starts the game itself: adds its launch options (Game Settings). The
+ * strings stay the caller's. */
+void ms_store_add_launch_options(const char* provider, const char* id);
 /* As ms_store_run_wine without waiting, with a launch log (launch_log.h, #834) of `appid` on `route`. `program` names a
  * launcher ("Battle.net"): its log ends when it does, and Wine's channels stay as set. NULL is for a store game: Wine's
  * errors are in its log, which ends with the game registry's entry, so the caller registers the game, then passes

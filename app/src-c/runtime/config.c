@@ -160,9 +160,34 @@ static char* window_mode(const ms_json* config) {
     return display_preference(config, "windowMode", allowed, sizeof(allowed) / sizeof(allowed[0]));
 }
 
+/* digits with no zero before them, within the sizes a desktop can have; *at moves past them */
+static bool resolution_side(const char** at, unsigned minimum) {
+    unsigned value = 0;
+    const char* c = *at;
+    if (*c < '1' || *c > '9')
+        return false;
+    for (; *c >= '0' && *c <= '9'; c++)
+        if ((value = value * 10 + (unsigned)(*c - '0')) > MS_RESOLUTION_MAX)
+            return false;
+    *at = c;
+    return value >= minimum;
+}
+
+bool ms_config_valid_resolution(const char* value) {
+    if (value == NULL)
+        return false;
+    if (strcmp(value, "default") == 0)
+        return true;
+    return resolution_side(&value, MS_RESOLUTION_MIN_WIDTH) && *value++ == 'x' &&
+           resolution_side(&value, MS_RESOLUTION_MIN_HEIGHT) && *value == '\0';
+}
+
 static char* game_resolution(const ms_json* config) {
-    static const char* const allowed[] = {"default", "1280x720", "1920x1080", "2560x1440", "3840x2160"};
-    return display_preference(config, "gameResolution", allowed, sizeof(allowed) / sizeof(allowed[0]));
+    char* value = NULL;
+    if (ms_json_as_string(ms_json_object_get(config, "gameResolution"), &value) && ms_config_valid_resolution(value))
+        return value;
+    free(value);
+    return strdup("default");
 }
 
 static bool config_bool(const ms_json* config, const char* key, bool fallback) {
@@ -577,7 +602,6 @@ char* ms_config_set_json(const char* metalsharp_home, const unsigned char* body,
          exclude_native_mac_steam_games = false, set_controller = false;
     bool set_window_mode = false, set_game_resolution = false;
     static const char* const window_modes[] = {"default", "windowed", "fullscreen"};
-    static const char* const resolutions[] = {"default", "1280x720", "1920x1080", "2560x1440", "3840x2160"};
     char *controller = NULL, *window_mode_value = NULL, *game_resolution_value = NULL, *hud_elements_value = NULL;
     char* result;
     if (status != NULL)
@@ -607,8 +631,8 @@ char* ms_config_set_json(const char* metalsharp_home, const unsigned char* body,
         set_window_mode = valid_display_preference(ms_json_object_get(request, "windowMode"), window_modes,
                                                    sizeof(window_modes) / sizeof(window_modes[0]), &window_mode_value);
         set_game_resolution =
-            valid_display_preference(ms_json_object_get(request, "gameResolution"), resolutions,
-                                     sizeof(resolutions) / sizeof(resolutions[0]), &game_resolution_value);
+            ms_json_as_string(ms_json_object_get(request, "gameResolution"), &game_resolution_value) &&
+            ms_config_valid_resolution(game_resolution_value);
         value = ms_json_object_get(request, "msync");
         set_msync = value != NULL && ms_json_as_bool(value, &msync);
         value = ms_json_object_get(request, "retinaMode");

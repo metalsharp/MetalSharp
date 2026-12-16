@@ -6,6 +6,11 @@
 
 char* ms_config_get_json(const char* metalsharp_home);
 char* ms_config_set_json(const char* metalsharp_home, const unsigned char* body, size_t body_length, int* status);
+/* A game's virtual desktop: "default", or a size of the user's own as <width>x<height>. */
+#define MS_RESOLUTION_MIN_WIDTH  320
+#define MS_RESOLUTION_MIN_HEIGHT 200
+#define MS_RESOLUTION_MAX        16384
+bool ms_config_valid_resolution(const char* value);
 bool ms_config_msync_enabled(const char* metalsharp_home);
 bool ms_config_retina_enabled(const char* metalsharp_home);
 /* x87 acceleration (the Rosetta x87 sidecar) for every launch, whatever its graphics pipeline. */

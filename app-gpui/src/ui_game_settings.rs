@@ -15,6 +15,15 @@ pub(super) enum GameSettingsTab {
     Uninstall,
 }
 
+/// The sizes of a game's virtual desktop to pick from; any other is typed in (`custom_resolution_rows`).
+pub(super) const RESOLUTIONS: [(&str, &str); 5] = [
+    (tn!("Game default"), "default"),
+    ("720p", "1280x720"),
+    ("1080p", "1920x1080"),
+    ("1440p", "2560x1440"),
+    ("4K", "3840x2160"),
+];
+
 impl GameSettingsTab {
     fn label(self) -> &'static str {
         match self {
@@ -856,7 +865,7 @@ impl MetalSharpApp {
                         |this, value, cx| {
                             this.set_sharp_preference(
                                 "controller_input",
-                                (!value.is_empty()).then_some(value),
+                                (!value.is_empty()).then(|| value.into()),
                                 cx,
                             )
                         },
@@ -946,6 +955,36 @@ impl MetalSharpApp {
         let tuning = &self.live.tuning;
         let enabled = tuning.loaded && !tuning.busy;
         rows.extend(self.env_rows(&inputs[0], enabled, narrow, cx));
+        // A Windows program has its own, above.
+        if game.sharp_settings.is_none() {
+            rows.push(p.setting_row(
+                t!("Launch arguments"),
+                t!("Passed to the program at each start; quotes keep spaces in an argument."),
+                div(),
+                narrow,
+            ));
+            rows.push(
+                div().w_full().pb(px(12.0)).child(
+                    self.field_with_button(
+                        "game-tuning-args",
+                        &inputs[2],
+                        p.button("game-tuning-save-args", t!("Save"), false)
+                            .debug_selector(|| "game-tuning-save-args".into())
+                            .opacity(if enabled { 1.0 } else { 0.5 })
+                            .on_click(cx.listener(|this, _, _, cx| this.save_launch_args(cx))),
+                        cx,
+                    )
+                    .on_key_down(cx.listener(
+                        |this, event: &gpui::KeyDownEvent, _, cx| {
+                            if event.keystroke.key == "enter" {
+                                this.save_launch_args(cx);
+                                cx.stop_propagation();
+                            }
+                        },
+                    )),
+                ),
+            );
+        }
         rows.push(p.setting_row(
             t!("DLL overrides"),
             t!("For this game's executable: name=n (native), b (builtin), n,b, b,n or d (disabled)."),
@@ -1414,6 +1453,38 @@ impl MetalSharpApp {
         ]
     }
 
+    /// Under the resolutions to pick from: a size of the user's own.
+    fn custom_resolution_rows(&self, narrow: bool, cx: &mut Context<Self>) -> Vec<gpui::Div> {
+        let Some(input) = self.resolution_input.clone() else {
+            return Vec::new();
+        };
+        let p = self.theme.page_palette();
+        vec![
+            p.setting_row(
+                t!("Custom resolution"),
+                t!("A width and a height, such as 1600x900. One larger than the display is fitted to it."),
+                div(),
+                narrow,
+            ),
+            div().w_full().pb(px(12.0)).child(
+                self.field_with_button(
+                    "game-setting-custom-resolution",
+                    &input,
+                    p.button("game-setting-custom-resolution-save", t!("Save"), false)
+                        .debug_selector(|| "game-setting-custom-resolution-save".into())
+                        .on_click(cx.listener(|this, _, _, cx| this.save_custom_resolution(cx))),
+                    cx,
+                )
+                .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
+                    if event.keystroke.key == "enter" {
+                        this.save_custom_resolution(cx);
+                        cx.stop_propagation();
+                    }
+                })),
+            ),
+        ]
+    }
+
     fn presentation_rows(
         &self,
         game: &LibGame,
@@ -1459,13 +1530,6 @@ impl MetalSharpApp {
             (tn!("Windowed"), "windowed"),
             (tn!("Fullscreen"), "fullscreen"),
         ];
-        const RESOLUTIONS: [(&str, &str); 5] = [
-            (tn!("Game default"), "default"),
-            ("720p", "1280x720"),
-            ("1080p", "1920x1080"),
-            ("1440p", "2560x1440"),
-            ("4K", "3840x2160"),
-        ];
         if let Some(settings) = game.sharp_settings.as_ref() {
             // A Windows program's own display mode and resolution, over the collection's.
             let with_shared = |options: &[(&'static str, &'static str)]| {
@@ -1485,7 +1549,7 @@ impl MetalSharpApp {
                     true,
                     cx,
                     |this, value, cx| {
-                        this.set_sharp_preference("window_mode", (!value.is_empty()).then_some(value), cx)
+                        this.set_sharp_preference("window_mode", (!value.is_empty()).then(|| value.into()), cx)
                     },
                 ),
                 narrow,
@@ -1501,15 +1565,17 @@ impl MetalSharpApp {
                     true,
                     cx,
                     |this, value, cx| {
+                        this.show_resolution(String::new(), cx);
                         this.set_sharp_preference(
                             "game_resolution",
-                            (!value.is_empty()).then_some(value),
+                            (!value.is_empty()).then(|| value.into()),
                             cx,
                         )
                     },
                 ),
                 narrow,
             ));
+            rows.extend(self.custom_resolution_rows(narrow, cx));
         } else {
             rows.push(p.setting_row(
                 t!("Display mode"),
@@ -1537,6 +1603,7 @@ impl MetalSharpApp {
                 ),
                 narrow,
             ));
+            rows.extend(self.custom_resolution_rows(narrow, cx));
         }
         // The frame rate limit of the lane the game runs on (Mullion's mullion.conf, VKD3D-Proton's
         // VKD3D_FRAME_RATE).

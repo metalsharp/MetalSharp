@@ -162,6 +162,21 @@ pub fn parse_launch_args(line: &str) -> Vec<String> {
     args
 }
 
+/// A resolution typed as "1600x900" ("1600 x 900" and "1600×900" too), as the backend keeps it; None when it
+/// is not one it takes (config.h's MS_RESOLUTION_*).
+pub fn parse_resolution(text: &str) -> Option<String> {
+    let (width, height) = text.split_once(['x', 'X', '×', '*'])?;
+    let side = |text: &str, minimum: u32| {
+        let text = text.trim();
+        text.bytes()
+            .all(|digit| digit.is_ascii_digit())
+            .then(|| text.parse::<u32>().ok())
+            .flatten()
+            .filter(|side| (minimum..=16384).contains(side))
+    };
+    Some(format!("{}x{}", side(width, 320)?, side(height, 200)?))
+}
+
 /// The arguments on one line, as `parse_launch_args` reads them back.
 pub fn format_launch_args(args: &[String]) -> String {
     args.iter()
@@ -1145,6 +1160,36 @@ mod tests {
         );
         assert_eq!(parse_launch_args(&format_launch_args(&args)), args);
         assert!(parse_launch_args("   ").is_empty());
+    }
+
+    #[test]
+    fn resolutions_are_read_as_people_type_them() {
+        for text in [
+            "1600x900",
+            " 1600 X 900 ",
+            "1600×900",
+            "1600*900",
+            "01600x900",
+        ] {
+            assert_eq!(
+                parse_resolution(text).as_deref(),
+                Some("1600x900"),
+                "{text}"
+            );
+        }
+        for text in [
+            "",
+            "1600",
+            "x900",
+            "1600x",
+            "9x9",
+            "1600x900x2",
+            "-1600x900",
+            "+1600x900",
+            "1600x99999",
+        ] {
+            assert_eq!(parse_resolution(text), None, "{text}");
+        }
     }
 
     #[test]

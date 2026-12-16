@@ -675,7 +675,8 @@ static bool spawn_game_process(const char* home, const char* executable, const c
     }
     pid = fork();
     if (pid == 0) {
-        char* args[] = {wine, (char*)executable, NULL};
+        char* args[3 + MS_GAME_TUNING_MAX_ARGS] = {wine, (char*)executable, NULL};
+        size_t count = 2;
         (void)setpgid(0, 0);
         (void)chdir(game_dir);
         setenv("WINEPREFIX", prefix, 1);
@@ -684,6 +685,7 @@ static bool spawn_game_process(const char* home, const char* executable, const c
         ms_steam_apply_launch_preferences(home);
         ms_steam_apply_graphics_route(home, pipeline);
         ms_game_tuning_apply_child(home, "ubisoft", game_id);
+        ms_game_tuning_append_launch_args(home, "ubisoft", game_id, args, &count, sizeof(args) / sizeof(args[0]));
         execv(wine, args);
         _exit(127);
     }
@@ -1828,6 +1830,8 @@ char* ms_ubisoft_launch_game_json(const char* home, const char* body, size_t bod
         char* prefix = ubisoft_prefix(home);
         if (prefix)
             ms_game_tuning_prepare_launch(home, "ubisoft", game->id, prefix, game->path, executable);
+        /* for a game that hands its start to Connect, which runs it again without them */
+        (void)ms_game_tuning_write_launch_args(home, "ubisoft", game->id, game->path, NULL);
         free(prefix);
     }
     if (read_client_pid(home) <= 0 && !launch_connect(home)) {

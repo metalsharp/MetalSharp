@@ -822,6 +822,7 @@ char* ms_epic_launcher_launch_game_json(const char* home, const char* body, size
         char* tuning_prefix = epic_launcher_prefix(home);
         if (tuning_prefix)
             ms_game_tuning_prepare_launch(home, "epiclauncher", game->id, tuning_prefix, game->path, executable);
+        (void)ms_game_tuning_write_launch_args(home, "epiclauncher", game->id, game->path, NULL);
         free(tuning_prefix);
     }
     /* The EAC switch: the game goes on to the Linux engine when the launcher starts it (its launch.env says so), with

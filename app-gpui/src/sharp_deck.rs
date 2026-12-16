@@ -388,7 +388,7 @@ impl SharpPreview {
         &mut self,
         id: &str,
         key: &'static str,
-        value: Option<&'static str>,
+        value: Option<String>,
         cx: &mut Context<Self>,
     ) {
         let Some(request_key) = preference_request_key(key) else {
