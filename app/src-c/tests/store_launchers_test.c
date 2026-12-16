@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 static void fixture(const char* home, const char* relative, const char* bytes) {
@@ -648,6 +649,236 @@ static void test_battlenet(const char* home) {
     free(link);
 }
 
+static char* battlenet_product(const char* json, const char* uid) {
+    ms_json* fragment = parse(json);
+    char* product = battlenet_fragment_product(fragment, uid, NULL);
+    ms_json_free(fragment);
+    return product;
+}
+
+static void product_is(const char* json, const char* uid, const char* expected) {
+    char* product = battlenet_product(json, uid);
+    assert(expected ? product && !strcmp(product, expected) : !product);
+    free(product);
+}
+
+/* The code the client's "launch" takes, for the released install only: it would start that one for a beta too. */
+static void test_battlenet_products(void) {
+    static const char osi[] =
+        "{\"installs\":{\"osi\":{},\"osi_beta\":{},\"osi_test\":{}},\"products\":[{\"id\":\"OSI\","
+        "\"base\":{\"default_product_type\":\"retail\"}}]}";
+    static const char wow[] =
+        "{\"installs\":{\"wow\":{\"locale_specific_uid\":true},\"wow_classic\":{},\"wow_classic_era\":{},\"wowf\":{}},\"products\":["
+        "{\"id\":\"WoWC\",\"base\":{\"default_product_type\":\"wow_classic\"}},"
+        "{\"id\":\"WoWF\",\"base\":{\"default_product_type\":\"wowf\"}},"
+        "{\"id\":\"WoW\",\"base\":{\"default_product_type\":\"retail\",\"uid\":\"wow\"}}]}";
+    static const char hearthstone[] = "{\"installs\":{\"hs_beta\":{},\"hs_event\":{},\"hs_event_1\":{}},\"products\":["
+                                      "{\"id\":\"WTCG\",\"base\":{\"default_product_type\":\"retail\"}}]}";
+    static const char override[] = "{\"installs\":{\"prometheus\":{}},\"products\":[{\"id\":\"Pro\",\"base\":{}}]}";
+    static const char unsafe[] = "{\"installs\":{\"osi\":{}},\"products\":[{\"id\":\"OSI --x\","
+                                 "\"base\":{\"default_product_type\":\"retail\"}}]}";
+    product_is(osi, "osi", "OSI");
+    product_is(osi, "osi_beta", NULL);
+    product_is(osi, "fenris", NULL);
+    product_is(wow, "wow", "WoW");
+    product_is(wow, "wow_enus", "WoW");
+    product_is(wow, "wow_classic_enus", NULL);
+    product_is(osi, "osi_enus", NULL);
+    product_is(wow, "wow_classic", "WoWC");
+    product_is(wow, "wow_classic_era", NULL);
+    product_is(wow, "wowf", "WoWF");
+    product_is(hearthstone, "hs_beta", "WTCG");
+    product_is(override, "prometheus", NULL);
+    product_is(unsafe, "osi", NULL);
+    product_is("{\"installs\":{\"osi\":{}}}", "osi", NULL);
+}
+
+#define BATTLENET_TEST_LOGS "prefix-battlenet/drive_c/users/me/AppData/Local/Battle.net/Logs/"
+#define CLIENT_STARTED      "I [Main] {Main} Command line arguments: {[0]=--from-launcher}\n"
+#define CLIENT_LOADED       "I [GameController] {Main} GameController initialization complete\n"
+#define CLIENT_SIGNED_IN    "I [BNLogin] {Main} Logged into Battle.net successfully. |x\n"
+
+/* Wine for test_battlenet_play: this program again, under Wine's name. It writes down what it was asked to run, and
+ * is the client (which signs in unless told not to) when that is Battle.net's launcher. */
+static int stand_in_wine(int argc, char** argv) {
+    const char* prefix = getenv("WINEPREFIX");
+    char path[PATH_MAX];
+    FILE* file;
+    bool client = false;
+    if (!prefix)
+        return 3;
+    snprintf(path, sizeof(path), "%s/commands", prefix);
+    file = fopen(path, "a");
+    if (!file)
+        return 4;
+    for (int i = 1; i < argc; i++) {
+        const char* name = strrchr(argv[i], '/');
+        fprintf(file, "%s|", name ? name + 1 : argv[i]);
+        client = client || ms_store_command_runs(argv[i], "Battle.net Launcher.exe");
+    }
+    fputc('\n', file);
+    fclose(file);
+    if (!client)
+        return 0;
+    snprintf(path, sizeof(path), "%s/signed-out", prefix);
+    bool signed_out = access(path, F_OK) == 0;
+    snprintf(path, sizeof(path), "%s/drive_c/users/me/AppData/Local/Battle.net/Logs/battle.net-20261216T000200.1.log",
+             prefix);
+    file = fopen(path, "w");
+    if (file) {
+        fprintf(file, "%s%s%s", CLIENT_STARTED, CLIENT_LOADED, signed_out ? "" : CLIENT_SIGNED_IN);
+        fclose(file);
+    }
+    sleep(20);
+    return 0;
+}
+
+static bool battlenet_commands_have(const char* home, const char* text) {
+    char* path = ms_store_path_join(home, "prefix-battlenet/commands");
+    bool found = false;
+    for (int i = 0; path && !found && i < 40; i++) {
+        char* commands = ms_store_read_text(path, 65536);
+        found = commands && strstr(commands, text);
+        free(commands);
+        if (!found)
+            usleep(50000);
+    }
+    free(path);
+    return found;
+}
+
+static void stop_stand_in_client(const char* home) {
+    char* prefix = battlenet_prefix(home);
+    battlenet_client_match target = {prefix, battlenet_read_pid_file(home)};
+    (void)ms_store_wine_processes(home, battlenet_match_client, &target, SIGKILL, NULL, NULL);
+    for (int i = 0; battlenet_client_pid(home) > 0 && i < 100; i++)
+        usleep(20000);
+    battlenet_clear_cache(home);
+    free(prefix);
+}
+
+/* Play on a Battle.net game goes through the signed-in client, which leaves the game its sign-in: started directly,
+ * Diablo II: Resurrected could not log in. */
+static void test_battlenet_play(const char* root, const char* program) {
+    static const char registry[] =
+        "WINE REGISTRY Version 2\n\n#arch=win64\n\n"
+        "[Software\\\\Wow6432Node\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\D2R] 1\n"
+        "\"DisplayName\"=\"Diablo II Resurrected\"\n"
+        "\"InstallLocation\"=\"C:\\\\D2R\"\n"
+        "\"Publisher\"=\"Blizzard Entertainment\"\n"
+        "\"UninstallString\"=\"Uninstaller.exe --lang=enUS --uid=osi\"\n"
+        "[Software\\\\Wow6432Node\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\D2RB] 1\n"
+        "\"DisplayName\"=\"Diablo II Resurrected Beta\"\n"
+        "\"InstallLocation\"=\"C:\\\\D2RB\"\n"
+        "\"Publisher\"=\"Blizzard Entertainment\"\n"
+        "\"UninstallString\"=\"Uninstaller.exe --lang=enUS --uid=osi_beta\"\n"
+        "[Software\\\\Microsoft\\\\VisualStudio\\\\14.0\\\\VC\\\\Runtimes\\\\arm64] 1\n";
+    static const char play[] = "{\"battlenet_id\":\"osi\",\"pipeline\":\"wine_bare\"}";
+    static const char play_beta[] = "{\"battlenet_id\":\"osi_beta\",\"pipeline\":\"wine_bare\"}";
+    char* home = ms_store_path_join(root, "battlenet-play");
+    char* wine = home ? ms_store_path_join(home, "runtime/wine/bin/metalsharp-wine") : NULL;
+    char* dosdevices = home ? ms_store_path_join(home, "prefix-battlenet/dosdevices") : NULL;
+    char* drive = dosdevices ? ms_store_path_join(dosdevices, "c:") : NULL;
+    char* log;
+    char* raw;
+    int status = 0;
+    pid_t copy;
+    unsigned waited = battlenet_sign_in_seconds;
+    assert(wine && drive && ms_store_mkdir_p(dosdevices));
+    fixture(home, "runtime/wine/bin/wineserver", "#!/bin/sh\nexit 0\n");
+    {
+        char* server = ms_store_path_join(home, "runtime/wine/bin/wineserver");
+        assert(server && chmod(server, 0755) == 0);
+        free(server);
+    }
+    /* Wine runs from MetalSharp-Wine.app on MetalSharp Wine, and its processes are told by where they run from. */
+    {
+        char root_dir[PATH_MAX], binary[PATH_MAX];
+        assert(ms_wine_process_root(home, root_dir, sizeof(root_dir)) && ms_store_mkdir_p(root_dir));
+        snprintf(binary, sizeof(binary), "%s/stand-in", root_dir);
+        copy = fork();
+        assert(copy >= 0);
+        if (!copy) {
+            execl("/bin/cp", "cp", program, binary, (char*)NULL);
+            _exit(127);
+        }
+        assert(waitpid(copy, &status, 0) == copy && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+        assert(symlink(binary, wine) == 0);
+    }
+    /* A prefix MetalSharp Wine has already set up. */
+    fixture(home, "prefix-battlenet/.metalsharp-prefix-ready", "");
+    if (ms_wine_is_fex())
+        fixture(home, "prefix-battlenet/.metalsharp-wine-arch", "arm64\n");
+    {
+        char dll[129];
+        memset(dll, 'x', sizeof(dll) - 1);
+        dll[sizeof(dll) - 1] = '\0';
+        memcpy(dll, "MZ", 2);
+        fixture(home, "prefix-battlenet/drive_c/windows/system32/msvcp140.dll", dll);
+    }
+    fixture(home, "prefix-battlenet/system.reg", registry);
+    sized_fixture(home, "prefix-battlenet/drive_c/Program Files (x86)/Battle.net/Battle.net.exe", 100);
+    sized_fixture(home, "prefix-battlenet/drive_c/Program Files (x86)/Battle.net/Battle.net Launcher.exe", 100);
+    sized_fixture(home, "prefix-battlenet/drive_c/D2R/D2R.exe", 4000);
+    sized_fixture(home, "prefix-battlenet/drive_c/D2RB/D2RB.exe", 4000);
+    assert(symlink("../drive_c", drive) == 0);
+    fixture(home,
+            "prefix-battlenet/drive_c/users/me/AppData/Local/Battle.net/Cache/f3/e5/"
+            "f3e500000000000000000000000000aa",
+            "{\"installs\":{\"osi\":{},\"osi_beta\":{}},\"products\":[{\"id\":\"OSI\",\"base\":"
+            "{\"default_product_type\":\"retail\"}}]}");
+
+    /* The client's own log, not that of a Battle.net.exe which only handed it a command. */
+    assert(!battlenet_session_log(home, NULL));
+    assert(battlenet_read_client_state(home, NULL) == BATTLENET_NO_LOG);
+    fixture(home, BATTLENET_TEST_LOGS "battle.net-20261216T000100.1.log",
+            CLIENT_STARTED CLIENT_SIGNED_IN CLIENT_LOADED);
+    fixture(home, BATTLENET_TEST_LOGS "battle.net-20261216T000130.1.log",
+            "I [Main] {Main} Command line arguments: {[0]=--exec=launch OSI}\n");
+    fixture(home, BATTLENET_TEST_LOGS "libcef-20261216T000140.1.log", "x\n");
+    log = battlenet_session_log(home, NULL);
+    assert(log && strstr(log, "/battle.net-20261216T000100.1.log"));
+    free(log);
+    assert(battlenet_read_client_state(home, NULL) == BATTLENET_READY);
+    assert(battlenet_read_client_state(home, "battle.net-20261216T000100.1.log") == BATTLENET_NO_LOG);
+
+    /* The client is closed, its last session was signed in, and this one is not: no game is started. */
+    battlenet_sign_in_seconds = 2;
+    fixture(home, "prefix-battlenet/signed-out", "");
+    raw = ms_battlenet_launch_game_json(home, play, strlen(play), &status);
+    assert(raw && status == 409 && strstr(raw, "Sign in to Battle.net"));
+    free(raw);
+    assert(battlenet_commands_have(home, "Battle.net Launcher.exe|"));
+    assert(!battlenet_commands_have(home, "--exec") && !battlenet_commands_have(home, "D2R.exe"));
+    stop_stand_in_client(home);
+
+    /* Signed in: the client gets the product code, and the game's executable is never run directly. */
+    {
+        char* signed_out = ms_store_path_join(home, "prefix-battlenet/signed-out");
+        char* last = ms_store_path_join(home, BATTLENET_TEST_LOGS "battle.net-20261216T000200.1.log");
+        assert(signed_out && last && unlink(signed_out) == 0 && unlink(last) == 0);
+        free(signed_out);
+        free(last);
+    }
+    raw = ms_battlenet_launch_game_json(home, play, strlen(play), &status);
+    assert(raw && status == 200);
+    free(raw);
+    assert(battlenet_commands_have(home, "\nBattle.net.exe|--exec=launch OSI|\n"));
+    assert(!battlenet_commands_have(home, "D2R.exe"));
+
+    /* A beta has no product code: it still starts as it did. */
+    raw = ms_battlenet_launch_game_json(home, play_beta, strlen(play_beta), &status);
+    assert(raw && status == 200);
+    free(raw);
+    assert(battlenet_commands_have(home, "\nD2RB.exe|-uid|osi_beta|\n"));
+    stop_stand_in_client(home);
+    battlenet_sign_in_seconds = waited;
+    free(home);
+    free(wine);
+    free(dosdevices);
+    free(drive);
+}
+
 /* The setup lets the user install Battle.net anywhere: MetalSharp finds it from its Uninstall entry
  * instead of reporting it missing, and does not list it as a game. */
 static void test_battlenet_elsewhere(const char* root) {
@@ -870,6 +1101,9 @@ static void test_epic_launcher_install_folder(const char* home) {
 
 int main(int argc, char** argv) {
     char home[PATH_MAX];
+    const char* name = strrchr(argv[0], '/');
+    if (!strcmp(name ? name + 1 : argv[0], "metalsharp-wine"))
+        return stand_in_wine(argc, argv);
     assert(argc == 2);
     assert(realpath(argv[1], home));
     test_appid_namespaces();
@@ -879,6 +1113,8 @@ int main(int argc, char** argv) {
     test_rockstar(home);
     test_battlenet(home);
     test_battlenet_elsewhere(home);
+    test_battlenet_products();
+    test_battlenet_play(home, argv[0]);
     test_epic_launcher(home);
     test_epic_launcher_install_folder(home);
     test_epic_launcher_handoff(home);

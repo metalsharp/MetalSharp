@@ -42,6 +42,8 @@ static const char* const BATTLENET_CEF_ARGS[] = {"--in-process-gpu", "--use-gl=s
 
 static pthread_mutex_t battlenet_install_lock = PTHREAD_MUTEX_INITIALIZER;
 static bool battlenet_install_active;
+/* How long a game launch waits for the client to sign in; it takes about 10 s from a closed client. */
+static unsigned battlenet_sign_in_seconds = 60;
 
 static unsigned battlenet_appid(const char* id) {
     /* Bit 29 only: apart from Steam's ids, Rockstar's (bit 30) and Ubisoft's (bit 31). */
@@ -176,10 +178,70 @@ static char* battlenet_fragment_key_art(const ms_json* fragment, const char* uid
     return path;
 }
 
+/* The fragment's own name for an install: uid, or for one installed per language (wow_enus for wow) the part before
+ * the language. False when the fragment does not list it. */
+static bool battlenet_fragment_install(const ms_json* installs, const char* uid, char* name, size_t name_size) {
+    size_t length = strlen(uid);
+    bool specific = false;
+    if (length >= name_size)
+        return false;
+    snprintf(name, name_size, "%s", uid);
+    if (ms_json_object_get(installs, name))
+        return true;
+    if (length <= 5 || uid[length - 5] != '_')
+        return false;
+    for (size_t i = length - 4; i < length; i++)
+        if (!isalpha((unsigned char)uid[i]))
+            return false;
+    name[length - 5] = '\0';
+    return ms_json_as_bool(ms_json_object_get(ms_json_object_get(installs, name), "locale_specific_uid"), &specific) &&
+           specific;
+}
+
+/* The product code of the install uid ("OSI" for osi, "Fen" for fenris), which the client's "launch" command takes
+ * (malloc'd). A fragment lists every install of its product, so a beta or test install, which that command would not
+ * start, has none here: the released one is the product's own uid or default type, else the install the others are
+ * named after (osi, osi_beta, osi_test). */
+static char* battlenet_fragment_product(const ms_json* fragment, const char* game_uid, const char* cache_dir) {
+    const ms_json* installs = ms_json_object_get(fragment, "installs");
+    const ms_json* products = ms_json_object_get(fragment, "products");
+    char uid[128];
+    bool main_install = true;
+    (void)cache_dir;
+    if (!installs || !products || !battlenet_fragment_install(installs, game_uid, uid, sizeof(uid)))
+        return NULL;
+    /* Hearthstone's released install is hs_beta. */
+    for (size_t i = 0; strcmp(uid, "hs_beta") && i < ms_json_object_length(installs); i++) {
+        const char* other = ms_json_object_key_at(installs, i);
+        size_t length = other ? strlen(other) : 0;
+        if (length && length < strlen(uid) && !strncmp(uid, other, length))
+            main_install = false;
+    }
+    for (size_t i = 0; i < ms_json_array_length(products); i++) {
+        const ms_json* product = ms_json_array_get(products, i);
+        const ms_json* base = ms_json_object_get(product, "base");
+        char *id = NULL, *own = NULL, *type = NULL;
+        (void)ms_json_as_string(ms_json_object_get(product, "id"), &id);
+        (void)ms_json_as_string(ms_json_object_get(base, "uid"), &own);
+        (void)ms_json_as_string(ms_json_object_get(base, "default_product_type"), &type);
+        bool match =
+            (own && !strcmp(own, uid)) ||
+            (type && (!strcmp(type, uid) || (main_install && !strcmp(type, "retail") && (!own || !strcmp(own, uid)))));
+        free(own);
+        free(type);
+        if (match && id && ms_store_valid_id(id))
+            return id;
+        free(id);
+    }
+    return NULL;
+}
+
+typedef char* (*battlenet_fragment_reader)(const ms_json* fragment, const char* uid, const char* cache_dir);
+
 /* Battle.net caches its catalog and art under AppData\Local\Battle.net\Cache\xx\yy\<md5>: JSON
  * fragments list a product's install uids and name its key art (a 600x800 cover with the logo) by
- * the art file's hash. The newest fragment that has art for the game's uid wins. */
-static char* battlenet_card_art(const char* home, const ms_store_game* game) {
+ * the art file's hash. What read finds for the game's uid in the newest fragment that has it (malloc'd). */
+static char* battlenet_catalog_value(const char* home, const ms_store_game* game, battlenet_fragment_reader read) {
     char* prefix = game && game->uid[0] ? battlenet_prefix(home) : NULL;
     char* users = prefix ? ms_store_path_join(prefix, "drive_c/users") : NULL;
     DIR* user_dir = users ? opendir(users) : NULL;
@@ -216,11 +278,11 @@ static char* battlenet_card_art(const char* home, const ms_store_game* game) {
                     if (stat(file, &info) != 0 || (best && info.st_mtime <= best_time))
                         continue;
                     ms_json* fragment = battlenet_read_fragment(file);
-                    char* art = fragment ? battlenet_fragment_key_art(fragment, game->uid, cache) : NULL;
+                    char* value = fragment ? read(fragment, game->uid, cache) : NULL;
                     ms_json_free(fragment);
-                    if (art) {
+                    if (value) {
                         free(best);
-                        best = art;
+                        best = value;
                         best_time = info.st_mtime;
                     }
                 }
@@ -238,6 +300,10 @@ static char* battlenet_card_art(const char* home, const ms_store_game* game) {
     free(users);
     free(prefix);
     return best;
+}
+
+static char* battlenet_card_art(const char* home, const ms_store_game* game) {
+    return battlenet_catalog_value(home, game, battlenet_fragment_key_art);
 }
 
 static const ms_store_provider BATTLENET_PROVIDER = {"battlenet",
@@ -433,6 +499,85 @@ static bool battlenet_wait_for_client(const char* home, unsigned seconds) {
         usleep(500000);
     }
     return false;
+}
+
+/* The client's current log (AppData\Local\Battle.net\Logs\battle.net-<UTC time>.log), malloc'd: the newest one
+ * named after `after`, when that is given. A Battle.net.exe that only hands the running client a command writes a log
+ * as well, which says so in its command line. */
+static char* battlenet_session_log(const char* home, const char* after) {
+    char* prefix = battlenet_prefix(home);
+    char* users = prefix ? ms_store_path_join(prefix, "drive_c/users") : NULL;
+    DIR* user_dir = users ? opendir(users) : NULL;
+    char* best = NULL;
+    char best_name[NAME_MAX + 1] = "";
+    struct dirent* user;
+    while (user_dir && (user = readdir(user_dir))) {
+        char logs[PATH_MAX];
+        struct dirent* entry;
+        if (user->d_name[0] == '.')
+            continue;
+        snprintf(logs, sizeof(logs), "%s/%s/AppData/Local/Battle.net/Logs", users, user->d_name);
+        DIR* dir = opendir(logs);
+        while (dir && (entry = readdir(dir))) {
+            const char* dot = strrchr(entry->d_name, '.');
+            char line[1024];
+            bool command = false;
+            if (strncmp(entry->d_name, "battle.net-", 11) || !dot || strcmp(dot, ".log") ||
+                strcmp(entry->d_name, best_name) <= 0 || (after && strcmp(entry->d_name, after) <= 0))
+                continue;
+            char* path = ms_store_path_join(logs, entry->d_name);
+            FILE* file = path ? fopen(path, "r") : NULL;
+            for (int i = 0; file && i < 50 && fgets(line, sizeof(line), file); i++)
+                if (strstr(line, "Command line arguments:")) {
+                    command = strstr(line, "=--exec=") != NULL;
+                    break;
+                }
+            if (file)
+                fclose(file);
+            if (!file || command) {
+                free(path);
+                continue;
+            }
+            free(best);
+            best = path;
+            snprintf(best_name, sizeof(best_name), "%s", entry->d_name);
+        }
+        if (dir)
+            closedir(dir);
+    }
+    if (user_dir)
+        closedir(user_dir);
+    free(users);
+    free(prefix);
+    return best;
+}
+
+typedef enum { BATTLENET_NO_LOG, BATTLENET_STARTING, BATTLENET_READY } battlenet_client_state;
+
+/* Whether the client is signed in and has its games loaded, from its log. The two lines come in either order. */
+static battlenet_client_state battlenet_read_client_state(const char* home, const char* after) {
+    char* path = battlenet_session_log(home, after);
+    FILE* file = path ? fopen(path, "r") : NULL;
+    char line[4096];
+    bool signed_in = false, loaded = false;
+    free(path);
+    if (!file)
+        return BATTLENET_NO_LOG;
+    while (!(signed_in && loaded) && fgets(line, sizeof(line), file)) {
+        signed_in = signed_in || strstr(line, "Logged into Battle.net successfully");
+        loaded = loaded || strstr(line, "GameController initialization complete");
+    }
+    fclose(file);
+    return signed_in && loaded ? BATTLENET_READY : BATTLENET_STARTING;
+}
+
+static battlenet_client_state battlenet_wait_for_sign_in(const char* home, const char* after, unsigned seconds) {
+    battlenet_client_state state = battlenet_read_client_state(home, after);
+    for (unsigned i = 0; state != BATTLENET_READY && i < seconds * 2; i++) {
+        usleep(500000);
+        state = battlenet_read_client_state(home, after);
+    }
+    return state;
 }
 
 /* Starts the client on pipeline (its own lane, or on the x86_64 runtime a game's route, which the
@@ -637,7 +782,7 @@ char* ms_battlenet_launch_game_json(const char* home, const char* body, size_t b
     size_t count = battlenet_scan_games(home, &games);
     const ms_store_game* game;
     char *requested = NULL, *pipeline = NULL, *launcher = NULL, *executable = NULL, *wine = NULL, *prefix = NULL,
-         *cwd = NULL, *running_lane = NULL;
+         *cwd = NULL, *running_lane = NULL, *product = NULL, *client = NULL, *earlier_log = NULL;
     char failure[512] = "Could not launch the installed Battle.net game";
     char launch_log[PATH_MAX] = "";
     int code = 400;
@@ -709,6 +854,7 @@ char* ms_battlenet_launch_game_json(const char* home, const char* body, size_t b
             running = false;
         }
         if (!running) {
+            earlier_log = battlenet_session_log(home, NULL);
             if (!battlenet_launch_client(home, client_pipeline)) {
                 snprintf(failure, sizeof(failure), "Could not start Battle.net for %s", game->name);
                 goto done;
@@ -720,30 +866,47 @@ char* ms_battlenet_launch_game_json(const char* home, const char* body, size_t b
     prefix = battlenet_prefix(home);
     if (!wine || !prefix)
         goto done;
-    /* Battle.net's Play runs the game's executable with "-uid <uid>" while the client is signed in
-     * (the game checks in with it); --exec=launch_uid only selects the game in current clients. */
-    cwd = strdup(executable);
-    if (!cwd || !strrchr(cwd, '/'))
-        goto done;
-    *strrchr(cwd, '/') = '\0';
-    if (game->uid[0]) {
-        char* argv[] = {wine, executable, "-uid", (char*)game->uid, NULL};
-        battlenet_game_env env = {pipeline, game->id};
-        if (!ms_store_start_wine_logged(home, prefix, cwd, argv, battlenet_apply_game_env, &env, appid, NULL, pipeline,
-                                        &pid, launch_log, sizeof(launch_log))) {
-            snprintf(failure, sizeof(failure), "Could not start the MetalSharp Wine process for %s", game->name);
+    /* Battle.net's Play leaves the game a one-time sign-in (Launch Options in the registry) and then runs its
+     * executable with "-uid <uid>". Without it Diablo II: Resurrected says it cannot connect to the server, so the
+     * client starts the game: its "launch" command takes the product code and does what Play does ("launch_uid" only
+     * selects the game). An install with no code (no uid, a beta or test version) is started here, signed out. */
+    product = battlenet_catalog_value(home, game, battlenet_fragment_product);
+    client = product ? battlenet_file(home, "Battle.net.exe") : NULL;
+    if (client) {
+        const char* after = earlier_log ? strrchr(earlier_log, '/') : NULL;
+        char command[96];
+        char* argv[] = {wine, client, command, NULL};
+        if (battlenet_wait_for_sign_in(home, after ? after + 1 : NULL, battlenet_sign_in_seconds) ==
+            BATTLENET_STARTING) {
+            code = 409;
+            snprintf(failure, sizeof(failure), "Sign in to Battle.net, then start %s again", game->name);
+            goto done;
+        }
+        snprintf(command, sizeof(command), "--exec=launch %s", product);
+        cwd = strdup(client);
+        if (!cwd || !strrchr(cwd, '/'))
+            goto done;
+        *strrchr(cwd, '/') = '\0';
+        if (!ms_store_start_wine_logged(home, prefix, cwd, argv, battlenet_apply_env, battlenet_lane(), appid, NULL,
+                                        pipeline, &pid, launch_log, sizeof(launch_log))) {
+            snprintf(failure, sizeof(failure), "Could not ask Battle.net to start %s", game->name);
             goto done;
         }
     } else {
-        char* argv[] = {wine, executable, NULL};
+        char* argv[] = {wine, executable, game->uid[0] ? "-uid" : NULL, (char*)game->uid, NULL};
         battlenet_game_env env = {pipeline, game->id};
+        cwd = strdup(executable);
+        if (!cwd || !strrchr(cwd, '/'))
+            goto done;
+        *strrchr(cwd, '/') = '\0';
         if (!ms_store_start_wine_logged(home, prefix, cwd, argv, battlenet_apply_game_env, &env, appid, NULL, pipeline,
                                         &pid, launch_log, sizeof(launch_log))) {
             snprintf(failure, sizeof(failure), "Could not start the MetalSharp Wine process for %s", game->name);
             goto done;
         }
     }
-    /* The game may restart itself once (updates, anti-cheat): it is its executable while that runs. */
+    /* The command's process ends once the client has it, and the game may restart itself once (updates, anti-cheat):
+     * it is its executable while that runs. */
     ms_process_register_game_executable(appid, pid, executable);
     ms_process_register_pending_game(appid, pid, 180);
     ms_process_set_launch_log(appid, home, launch_log, pipeline);
@@ -767,6 +930,9 @@ done:
     free(prefix);
     free(cwd);
     free(running_lane);
+    free(product);
+    free(client);
+    free(earlier_log);
     return out;
 }
 
