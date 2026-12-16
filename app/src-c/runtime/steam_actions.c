@@ -6023,6 +6023,14 @@ static bool crashrpt_beside_chromium(const char* dir, int depth) {
     return found;
 }
 
+/* Games that do not run with Steam's overlay (GameOverlayRenderer64.dll) in them.
+ *   God of War Ragnarök: it crashes the game's D3D12 device (E_ABORT, "graphics device crashed").
+ *   AION 2: the game closes about a minute after it starts, its log naming that DLL. It was loaded for a player who
+ *   had switched the overlay off in Steam, too. */
+static bool steam_overlay_breaks_game(unsigned id) {
+    return id == 2322010 || id == 3393110;
+}
+
 static void set_direct_game_env(const char* home, const char* prefix, unsigned id, const char* pipeline,
                                 const char* env_pipeline, const rockstar_launcher_game* rockstar,
                                 const char* game_dir) {
@@ -6119,11 +6127,6 @@ static void set_direct_game_env(const char* home, const char* prefix, unsigned i
                1);
         setenv("METALSHARP_M9_SYNC_LOADING", "1", 1);
     }
-    /* God of War Ragnarök on MetalSharp Wine (fex, and the x86_64 app): its Steam Deck path (SteamDeck=1) -- off it,
-     * the PlayStation PC SDK quits with "not supported" under Wine -- and no Steam overlay,
-     * whose GameOverlayRenderer64.dll crashes its D3D12 device (E_ABORT, "graphics device crashed").
-     * The override keeps the overlay out of this game only; moving the DLL aside took it from every
-     * game, and Steam puts it back when it restarts. */
     /* Counter-Strike 2 on D3DMetal: with its fullscreen window keeping the cursor in it (MetalSharp Wine confines the
      * cursor to a game's fullscreen window), it gets no mouse movement once a match starts; on Mullion it does. A
      * Cmd+left click on the window, which releases that confinement, brings the mouse back, so its launches start
@@ -6136,10 +6139,15 @@ static void set_direct_game_env(const char* home, const char* prefix, unsigned i
      * adapter to the same variable. Other games' motion vectors are read as they are. */
     if (id == 2357570 && !strcmp(env_pipeline, "dxmt") && ms_wine_dxmt_lane_is_mullion(home))
         setenv("MULLION_CONFIG", "metalfx.jitteredMotionVectors=True", 1);
-    if ((ms_wine_is_fex() || x86_64_metalsharp_wine()) && id == 2322010) {
+    /* God of War Ragnarök on MetalSharp Wine (fex, and the x86_64 app): its Steam Deck path (SteamDeck=1) -- off it,
+     * the PlayStation PC SDK quits with "not supported" under Wine. */
+    if ((ms_wine_is_fex() || x86_64_metalsharp_wine()) && id == 2322010)
+        setenv("SteamDeck", "1", 1);
+    /* The override keeps the overlay out of these games only; moving the DLL aside took it from every game, and Steam
+     * puts it back when it restarts. */
+    if ((ms_wine_is_fex() || x86_64_metalsharp_wine()) && steam_overlay_breaks_game(id)) {
         const char* overrides = getenv("WINEDLLOVERRIDES");
         char combined[1024];
-        setenv("SteamDeck", "1", 1);
         snprintf(combined, sizeof(combined), "%s%sgameoverlayrenderer64,gameoverlayrenderer=d",
                  overrides ? overrides : "", overrides && overrides[0] ? ";" : "");
         setenv("WINEDLLOVERRIDES", combined, 1);
