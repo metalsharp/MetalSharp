@@ -634,6 +634,94 @@ static void test_aspect_ratio(const char* home) {
     ms_game_tuning_free(&tuning);
 }
 
+static void save(const char* home, const char* body, int expected) {
+    int status = 0;
+    char* out = ms_game_tuning_save_json(home, body, strlen(body), &status);
+    if (status != expected)
+        fprintf(stderr, "%s -> %d %s\n", body, status, out);
+    assert(status == expected);
+    free(out);
+}
+
+static void test_launch_args(const char* home) {
+    static const char* const refused[] = {"-a \"b", "-a\n-b", "DXVK_HUD=1 %command% -a", "\x01"};
+    char error[160], game[PATH_MAX], path[PATH_MAX], long_text[MS_GAME_TUNING_LAUNCH_ARGS_MAX + 2];
+    char *canonical = NULL, *text, *out, *argv[8] = {"wine", "Game.exe", NULL};
+    size_t count = 2;
+    int status = 0;
+
+    assert(ms_game_tuning_parse_launch_args("  -dx11 \"-path C:\\My Games\" ", &canonical, error, sizeof(error)));
+    assert(!strcmp(canonical, "-dx11 \"-path C:\\My Games\""));
+    free(canonical);
+    assert(ms_game_tuning_parse_launch_args(" \t ", &canonical, error, sizeof(error)) && !canonical);
+    assert(ms_game_tuning_parse_launch_args(NULL, &canonical, error, sizeof(error)) && !canonical);
+    for (size_t i = 0; i < sizeof(refused) / sizeof(refused[0]); i++) {
+        error[0] = '\0';
+        assert(!ms_game_tuning_parse_launch_args(refused[i], &canonical, error, sizeof(error)));
+        assert(!canonical && error[0]);
+    }
+    memset(long_text, 'a', sizeof(long_text) - 1);
+    long_text[sizeof(long_text) - 1] = '\0';
+    assert(!ms_game_tuning_parse_launch_args(long_text, &canonical, error, sizeof(error)));
+    long_text[MS_GAME_TUNING_LAUNCH_ARGS_MAX] = '\0';
+    assert(ms_game_tuning_parse_launch_args(long_text, &canonical, error, sizeof(error)));
+    free(canonical);
+    for (size_t i = 0; i < 2 * (MS_GAME_TUNING_MAX_ARGS + 1); i++)
+        long_text[i] = i % 2 ? ' ' : 'a';
+    long_text[2 * (MS_GAME_TUNING_MAX_ARGS + 1)] = '\0';
+    assert(!ms_game_tuning_parse_launch_args(long_text, &canonical, error, sizeof(error)));
+
+    /* Saved with the game's other settings, and kept when only those change. */
+    save(home, "{\"provider\":\"steam\",\"id\":907,\"launchArgs\":\" -dx11 \\\"it's two\\\" $HOME\"}", 200);
+    save(home, "{\"provider\":\"steam\",\"id\":907,\"cpuCores\":4}", 200);
+    save(home, "{\"provider\":\"steam\",\"id\":907,\"launchArgs\":\"\\\"open\"}", 400);
+    save(home, "{\"provider\":\"steam\",\"id\":907,\"launchArgs\":5}", 400);
+    out = ms_game_tuning_get_json(home, "provider=steam&id=907", &status);
+    assert(status == 200 && strstr(out, "\"launchArgs\":\"-dx11 \\\"it's two\\\" $HOME\""));
+    free(out);
+
+    /* On the command line of a game MetalSharp starts. */
+    ms_game_tuning_append_launch_args(home, "steam", "907", argv, &count, 8);
+    assert(count == 5 && !strcmp(argv[2], "-dx11") && !strcmp(argv[3], "it's two") && !strcmp(argv[4], "$HOME") &&
+           !argv[5]);
+    for (size_t i = 2; i < count; i++)
+        free(argv[i]);
+    /* never past the end of argv */
+    count = 2;
+    ms_game_tuning_append_launch_args(home, "steam", "907", argv, &count, 4);
+    assert(count == 3 && !argv[3]);
+    free(argv[2]);
+    count = 2;
+    ms_game_tuning_append_launch_args(home, "steam", "908", argv, &count, 8);
+    assert(count == 2 && !argv[2]);
+
+    /* As shell words. */
+    text = ms_game_tuning_shell_launch_args(home, "steam", "907");
+    assert(text && !strcmp(text, "'-dx11' 'it'\\''s two' '$HOME'"));
+    free(text);
+    assert(!ms_game_tuning_shell_launch_args(home, "steam", "908"));
+
+    /* In the game's folder, for one a client starts: after MetalSharp's own, and gone with the last of them. */
+    snprintf(game, sizeof(game), "%s/Client Game", home);
+    snprintf(path, sizeof(path), "%s/.metalsharp/launch-args", game);
+    assert(mkdir(game, 0700) == 0);
+    assert(ms_game_tuning_write_launch_args(home, "steam", "907", game, "-own"));
+    text = slurp(path);
+    assert(text && !strcmp(text, "-own -dx11 \"it's two\" $HOME\n"));
+    free(text);
+    assert(ms_game_tuning_write_launch_args(home, "steam", "907", game, NULL));
+    text = slurp(path);
+    assert(text && !strcmp(text, "-dx11 \"it's two\" $HOME\n"));
+    free(text);
+    /* One no program took is not left for a launch that puts them on the command line. */
+    ms_game_tuning_prepare_launch(home, "steam", "907", home, game, NULL);
+    assert(access(path, F_OK) != 0);
+    assert(ms_game_tuning_write_launch_args(home, "steam", "907", game, NULL) && access(path, F_OK) == 0);
+    save(home, "{\"provider\":\"steam\",\"id\":907,\"launchArgs\":\"\"}", 200);
+    assert(ms_game_tuning_write_launch_args(home, "steam", "907", game, NULL) && access(path, F_OK) != 0);
+    assert(ms_game_tuning_write_launch_args(home, "steam", "907", game, "-own") && access(path, F_OK) == 0);
+}
+
 int main(int argc, char** argv) {
     char temporary[] = "/tmp/metalsharp-game-tuning-test-XXXXXX";
     const char* home = argc > 1 ? argv[1] : mkdtemp(temporary);
@@ -648,6 +736,7 @@ int main(int argc, char** argv) {
     test_prefix_retina(home);
     test_eac(home);
     test_aspect_ratio(home);
+    test_launch_args(home);
     printf("game tuning tests passed\n");
     return 0;
 }

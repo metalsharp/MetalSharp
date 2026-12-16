@@ -483,6 +483,7 @@ static void battlenet_apply_game_env(const char* home, const void* context) {
     const battlenet_game_env* env = context;
     ms_steam_apply_graphics_route(home, env->pipeline);
     ms_game_tuning_apply_child(home, "battlenet", env->game_id);
+    ms_store_add_launch_options("battlenet", env->game_id);
 }
 
 static bool battlenet_initialize_prefix(const char* home, char* error, size_t error_size) {
@@ -838,6 +839,8 @@ char* ms_battlenet_launch_game_json(const char* home, const char* body, size_t b
         char* tuning_prefix = battlenet_prefix(home);
         if (tuning_prefix)
             ms_game_tuning_prepare_launch(home, "battlenet", game->id, tuning_prefix, game->path, executable);
+        /* for when Battle.net starts the game, or starts it again */
+        (void)ms_game_tuning_write_launch_args(home, "battlenet", game->id, game->path, NULL);
         free(tuning_prefix);
     }
     /* A game Battle.net starts inherits its environment. On the bundles' x86_64 runtime a client running on

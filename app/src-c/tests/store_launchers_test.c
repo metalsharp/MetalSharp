@@ -114,6 +114,34 @@ static void test_appid_namespaces(void) {
     assert(rockstar_appid("grand-theft-auto-v") != rockstar_appid("red-dead-redemption-2"));
 }
 
+/* A Battle.net game MetalSharp starts itself gets its launch options after its own arguments; the client does not. */
+static void test_launch_options(const char* home) {
+    const char* body = "{\"provider\":\"battlenet\",\"id\":\"osi\",\"launchArgs\":\"-w \\\"two words\\\"\"}";
+    char* script = ms_store_path_join(home, "print-args");
+    char* log = ms_store_path_join(home, "printed-args");
+    char* argv[] = {script, "Game.exe", "-uid", "osi", NULL};
+    battlenet_game_env env = {"dxmt", "osi"};
+    int status = 0;
+    char text[256] = "";
+    char* saved = ms_game_tuning_save_json(home, body, strlen(body), &status);
+    FILE* file = script ? fopen(script, "w") : NULL;
+    assert(saved && status == 200 && file && log);
+    free(saved);
+    fprintf(file, "#!/bin/sh\nprintf '[%%s]' \"$@\" > '%s'\n", log);
+    assert(fclose(file) == 0 && chmod(script, 0700) == 0);
+    for (int client = 0; client < 2; client++) {
+        assert(ms_store_run_wine(home, home, home, argv, client ? NULL : battlenet_apply_game_env, &env, true, &status,
+                                 NULL) &&
+               status == 0);
+        file = fopen(log, "r");
+        assert(file && fgets(text, sizeof(text), file));
+        fclose(file);
+        assert(!strcmp(text, client ? "[Game.exe][-uid][osi]" : "[Game.exe][-uid][osi][-w][two words]"));
+    }
+    free(script);
+    free(log);
+}
+
 static void test_helpers(const char* home) {
     char slug[64], uid[64];
     char* prefix = ms_store_path_join(home, "paths-prefix");
@@ -1108,6 +1136,7 @@ int main(int argc, char** argv) {
     assert(realpath(argv[1], home));
     test_appid_namespaces();
     test_helpers(home);
+    test_launch_options(home);
     route_fixtures(home);
     test_store_lanes(home);
     test_rockstar(home);

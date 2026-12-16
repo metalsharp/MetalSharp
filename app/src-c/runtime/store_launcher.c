@@ -5,6 +5,7 @@
 #endif
 #include "metalsharp_backend/store_launcher.h"
 #include "metalsharp_backend/game_executable.h"
+#include "metalsharp_backend/game_tuning.h"
 #include "metalsharp_backend/json.h"
 #include "metalsharp_backend/json_writer.h"
 #include "metalsharp_backend/launch_log.h"
@@ -332,6 +333,14 @@ typedef struct {
     bool wine_errors;
 } store_launch_log;
 
+/* In the child: the launch options of the game it runs (ms_store_add_launch_options), added to its command line. */
+static const char *launch_options_provider, *launch_options_id;
+
+void ms_store_add_launch_options(const char* provider, const char* id) {
+    launch_options_provider = provider;
+    launch_options_id = id;
+}
+
 static bool run_wine(const char* home, const char* prefix, const char* cwd, char* const argv[],
                      ms_store_apply_env apply_env, const void* env_context, bool wait, int* status, pid_t* pid_out,
                      const store_launch_log* log) {
@@ -354,6 +363,18 @@ static bool run_wine(const char* home, const char* prefix, const char* cwd, char
         ms_steam_apply_launch_preferences(home);
         if (apply_env)
             apply_env(home, env_context);
+        char* with_options[16 + MS_GAME_TUNING_MAX_ARGS];
+        if (launch_options_provider) {
+            size_t count = 0;
+            while (argv[count] && count + 1 < sizeof(with_options) / sizeof(with_options[0])) {
+                with_options[count] = argv[count];
+                count++;
+            }
+            ms_game_tuning_append_launch_args(home, launch_options_provider, launch_options_id, with_options, &count,
+                                              sizeof(with_options) / sizeof(with_options[0]));
+            with_options[count] = NULL;
+            argv = with_options;
+        }
         if (log && log->path)
             ms_launch_log_child_output(log->path, log->stamp, ms_wine_is_fex() ? "fex" : "regular", log->appid,
                                        log->route, argv[1], cwd, argv, log->wine_errors);

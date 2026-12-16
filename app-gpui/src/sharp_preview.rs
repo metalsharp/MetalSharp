@@ -201,6 +201,8 @@ pub struct SharpPreview {
     pub asset_root: PathBuf,
     state: PreviewState,
     focus: Option<gpui::FocusHandle>,
+    /// The page's scroll position, for its scrollbar
+    scroll: gpui::ScrollHandle,
     live: Option<sharp_live::SharpLive>,
     /// Games hidden from their pages (`library_model::external_appid`s), which the collections leave out.
     pub hidden: std::collections::HashSet<u64>,
@@ -213,6 +215,7 @@ impl SharpPreview {
             asset_root: PathBuf::new(),
             state: PreviewState::default(),
             focus: None,
+            scroll: gpui::ScrollHandle::new(),
             live: None,
             hidden: Default::default(),
         }
@@ -229,6 +232,7 @@ impl SharpPreview {
             return;
         }
         self.state.choose(choice);
+        self.scroll.set_offset(gpui::point(px(0.0), px(0.0)));
         if self.live.is_some() {
             self.state.notice.clear();
         }
@@ -886,8 +890,11 @@ impl Render for SharpPreview {
         let main = div()
             .id("sharp-library-body")
             .flex_1()
+            .min_w_0()
             .min_h_0()
             .overflow_y_scroll()
+            .track_scroll(&self.scroll)
+            .on_scroll_wheel(crate::scrollbar::refresh_on_scroll)
             .px(px((width * 0.03).clamp(22.0, 40.0)))
             .pt(px(22.0))
             .pb(px(32.0))
@@ -1180,7 +1187,17 @@ impl Render for SharpPreview {
                     }]),
             )
             .when(!live_gamejolt, |root| root.child(header))
-            .child(main)
+            .child(div().relative().flex_1().min_h_0().flex().child(main).when(
+                !live_gamejolt,
+                |page| {
+                    page.children(crate::scrollbar::vertical(
+                        "sharp-library-scrollbar",
+                        &self.scroll,
+                        (self.palette.control_text << 8) | 0x66,
+                    ))
+                    .child(crate::scrollbar::keep_current(&self.scroll))
+                },
+            ))
             .track_focus(&focus)
             .on_mouse_down(
                 gpui::MouseButton::Left,

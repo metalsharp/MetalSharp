@@ -590,6 +590,7 @@ char* ms_rockstar_launch_game_json(const char* home, const char* body, size_t bo
         char* tuning_prefix = rockstar_prefix(home);
         if (tuning_prefix)
             ms_game_tuning_prepare_launch(home, "rockstar", game->id, tuning_prefix, game->path, client);
+        (void)ms_game_tuning_write_launch_args(home, "rockstar", game->id, game->path, NULL);
         free(tuning_prefix);
     }
     /* The launcher hands its environment to the games it starts. On the bundles' x86_64 runtime a launcher running

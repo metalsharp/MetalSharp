@@ -229,6 +229,9 @@ char* ms_steam_wine_launch_wrapper_path(const char* home) {
         "#!/bin/sh\n"
         "wine=\"${METALSHARP_WINE_BINARY:?MetalSharp Wine binary is not configured}\"\n"
         "case \"${1-}\" in *.exe|*.EXE) ;; *) exec \"$wine\" \"$@\" ;; esac\n"
+        "arguments=${METALSHARP_GAME_ARGUMENTS:-}\n"
+        "unset METALSHARP_GAME_ARGUMENTS\n"
+        "[ -z \"$arguments\" ] || eval \"set -- \\\"\\$@\\\" $arguments\"\n"
         "mode=${METALSHARP_GAME_WINDOW_MODE:-default}\n"
         "resolution=${METALSHARP_GAME_RESOLUTION:-default}\n"
         "aspect=${METALSHARP_GAME_ASPECT_DESKTOP:-}\n"
@@ -239,6 +242,11 @@ char* ms_steam_wine_launch_wrapper_path(const char* home) {
         "if [ \"$mode\" != fullscreen ] && { [ \"$mode\" = windowed ] || [ \"$resolution\" != default ]; }; then\n"
         "  desktop=MetalSharp\n"
         "  [ \"$resolution\" = default ] || desktop=MetalSharp,\"$resolution\"\n"
+        /* a size of the user's own: Wine's virtual desktop offers its standard sizes only, and the one it is told */
+        "  case \"$resolution\" in\n"
+        "    default|1280x720|1920x1080|2560x1440|3840x2160) ;;\n"
+        "    *) export WINE_DESKTOP_SIZE=\"$resolution\" ;;\n"
+        "  esac\n"
         "  exec \"$wine\" explorer \"/desktop=$desktop\" \"$@\"\n"
         "fi\n"
         "exec \"$wine\" \"$@\"\n";
@@ -615,8 +623,7 @@ void ms_steam_apply_launch_preferences(const char* home) {
         (!strcmp(mode, "windowed") || !strcmp(mode, "fullscreen")))
         setenv("METALSHARP_GAME_WINDOW_MODE", mode, 1);
     if (config && ms_json_as_string(ms_json_object_get(config, "gameResolution"), &resolution) &&
-        (!strcmp(resolution, "1280x720") || !strcmp(resolution, "1920x1080") || !strcmp(resolution, "2560x1440") ||
-         !strcmp(resolution, "3840x2160")))
+        strcmp(resolution, "default") && ms_config_valid_resolution(resolution))
         setenv("METALSHARP_GAME_RESOLUTION", resolution, 1);
     free(mode);
     free(resolution);
@@ -6406,29 +6413,31 @@ static void fix_god_of_war_ragnarok_settings(const char* root) {
     free(path);
 }
 
-/* The per-title arguments build_launch_args gives a direct launch, and the OpenGL lane's flag, go in
- * the game folder's .metalsharp/launch-args, which MetalSharp Wine's CreateProcess adds to the program
- * Steam starts, once: arguments on steam://run would make Steam ask before every launch. None, no
+/* The per-title arguments build_launch_args gives a direct launch, the OpenGL lane's flag, and the game's own launch
+ * options (Game Settings) go in the game folder's .metalsharp/launch-args, which MetalSharp Wine's CreateProcess adds
+ * to the program Steam starts, once: arguments on steam://run would make Steam ask before every launch. None, no
  * file. */
-static void write_fex_launch_args(unsigned id, const char* pipeline, const char* executable, const char* root) {
-    char* argv[32];
-    size_t argc = 0;
-    char* meta = root ? join(root, ".metalsharp") : NULL;
-    char* path = meta ? join(meta, "launch-args") : NULL;
-    FILE* file;
+static void write_fex_launch_args(const char* home, unsigned id, const char* pipeline, const char* executable,
+                                  const char* root) {
+    char *argv[32], own[512] = "", app_id[32];
+    size_t argc = 0, used = 0;
     build_launch_args(id, pipeline, argv, &argc, sizeof(argv) / sizeof(argv[0]));
     if (!strcmp(pipeline, "wine_bare"))
         append_launch_arg(argv, &argc, sizeof(argv) / sizeof(argv[0]), opengl_engine_flag(executable));
-    if (path)
-        (void)unlink(path);
-    if (argc && path && ensure_directory(meta) && (file = fopen(path, "w"))) {
-        for (size_t i = 0; i < argc; i++)
-            fprintf(file, strchr(argv[i], ' ') ? "%s\"%s\"" : "%s%s", i ? " " : "", argv[i]);
-        fputc('\n', file);
-        fclose(file);
-    }
-    free(meta);
-    free(path);
+    for (size_t i = 0; i < argc && used < sizeof(own); i++)
+        used += (size_t)snprintf(own + used, sizeof(own) - used, strchr(argv[i], ' ') ? "%s\"%s\"" : "%s%s",
+                                 i ? " " : "", argv[i]);
+    snprintf(app_id, sizeof(app_id), "%u", id);
+    (void)ms_game_tuning_write_launch_args(home, "steam", app_id, root, own);
+}
+
+/* A Steam game's own launch options alone, for a program the Steam client or a launcher starts. */
+static void write_steam_launch_options(const char* home, unsigned id) {
+    char app_id[32];
+    char* root = ms_steam_game_dir(home, id);
+    snprintf(app_id, sizeof(app_id), "%u", id);
+    (void)ms_game_tuning_write_launch_args(home, "steam", app_id, root, NULL);
+    free(root);
 }
 
 /* tuning_provider/tuning_id: the game's Game Settings (game_tuning.h), applied in the child; NULL for none. */
@@ -6565,7 +6574,7 @@ static char* spawn_direct_game(const char* home, const char* executable, unsigne
         (void)setpgid(0, 0);
         close(exec_pipe[0]);
         char library_env[4096];
-        char* argv[32];
+        char* argv[32 + MS_GAME_TUNING_MAX_ARGS];
         size_t argc = 0;
         (void)app_id;
         char program_dir[PATH_MAX];
@@ -6660,6 +6669,11 @@ static char* spawn_direct_game(const char* home, const char* executable, unsigne
             }
             free(rockstar_dir);
         }
+        /* The game's own launch options after MetalSharp's. The Rockstar launcher's game takes them from the game's
+         * folder (launch_rockstar_via_launcher_json). */
+        if (tuning_provider && tuning_id && !rockstar)
+            ms_game_tuning_append_launch_args(home, tuning_provider, tuning_id, argv, &argc,
+                                              sizeof(argv) / sizeof(argv[0]));
         if (id == 312520 || id == 2357570) {
             dprintf(STDERR_FILENO, "command=");
             for (size_t i = 0; i < argc; i++)
@@ -7054,6 +7068,7 @@ static char* launch_d3dmetal_launcher_via_steam_json(const char* home, const d3d
         free(error_text);
         return result;
     }
+    write_steam_launch_options(home, game->appid);
     result = launch_game_via_steam_args_json(home, game->appid, D3DMETAL_LAUNCHER_STEAM_ARGS, &launch_status, &pid);
     if (!result || launch_status >= 400) {
         if (status)
@@ -7522,6 +7537,7 @@ static char* launch_rockstar_via_launcher_json(const char* home, const rockstar_
     if ((error_text = ensure_wine_steam_running(home, status)))
         return error_text;
     snprintf(tuning_id, sizeof(tuning_id), "%u", game->appid);
+    write_steam_launch_options(home, game->appid);
     if ((error_text = spawn_direct_game(home, launcher, game->appid, pipeline, "steam", tuning_id, &pid))) {
         char* result = err(error_text);
         free(error_text);
@@ -7786,8 +7802,12 @@ static void prepare_steam_route_tuning(const char* home, unsigned id) {
     char app_id[32];
     char *game_dir, *executable, *prefix;
     snprintf(app_id, sizeof(app_id), "%u", id);
-    if (!ms_game_tuning_has_state(home, "steam", app_id))
+    if (!ms_game_tuning_has_state(home, "steam", app_id)) {
+        /* none left from another route's launch either */
+        if (!ms_steam_appid_is_shortcut(id))
+            write_steam_launch_options(home, id);
         return;
+    }
     game_dir = ms_steam_appid_is_shortcut(id) ? NULL : ms_steam_game_dir(home, id);
     executable = ms_steam_appid_is_shortcut(id) ? ms_steam_shortcut_executable(home, id)
                                                 : find_steam_game_executable(home, id, "dxmt");
@@ -7796,6 +7816,10 @@ static void prepare_steam_route_tuning(const char* home, unsigned id) {
     (void)ms_mono_leftovers_clean_game(game_dir);
     if (prefix && executable)
         ms_game_tuning_prepare_launch(home, "steam", app_id, prefix, game_dir, executable);
+    /* beside a shortcut's program, which is in no game folder of Steam's */
+    if (!game_dir && executable && strrchr(executable, '/'))
+        game_dir = strndup(executable, (size_t)(strrchr(executable, '/') - executable));
+    (void)ms_game_tuning_write_launch_args(home, "steam", app_id, game_dir, NULL);
     free(game_dir);
     free(executable);
     free(prefix);
@@ -8033,6 +8057,7 @@ static char* ms_steam_launch_game_json_internal(const char* home, const char* bo
             write_fex_launch_exe(home, id, root ? root : game_dir);
             free(root);
         }
+        write_steam_launch_options(home, id);
         result = launch_game_via_steam_json(home, id, &steam_status, &steam_pid);
         free(game_dir);
         free(executable);
@@ -8062,6 +8087,7 @@ static char* ms_steam_launch_game_json_internal(const char* home, const char* bo
             free(error_text);
             return result;
         }
+        write_steam_launch_options(home, id);
         result = launch_game_via_steam_args_json(home, id, MARVEL_RIVALS_STEAM_ARGS, &steam_status, &steam_pid);
         if (!result || steam_status >= 400) {
             free(game_dir);
@@ -8093,6 +8119,7 @@ static char* ms_steam_launch_game_json_internal(const char* home, const char* bo
             free(error_text);
             return result;
         }
+        write_steam_launch_options(home, id);
         result = launch_game_via_steam_json(home, id, &steam_status, &steam_pid);
         if (!result || steam_status >= 400) {
             free(game_dir);
@@ -8162,7 +8189,7 @@ static char* ms_steam_launch_game_json_internal(const char* home, const char* bo
         bool written = write_fex_launch_env(home, id, pipeline, root ? root : game_dir, executable);
         if (written) {
             write_fex_launch_exe(home, id, root ? root : game_dir);
-            write_fex_launch_args(id, pipeline, executable, root ? root : game_dir);
+            write_fex_launch_args(home, id, pipeline, executable, root ? root : game_dir);
             if (id == 2322010)
                 fix_god_of_war_ragnarok_settings(root ? root : game_dir);
             /* RDR2 runs DX12 on both fex lanes; a failed D3D12 start once switched it to Vulkan for

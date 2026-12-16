@@ -3201,6 +3201,24 @@ int main(int argc, char** argv) {
     assert(!strcmp(getenv("WINEMSYNC"), "0"));
     assert(!strcmp(getenv("METALSHARP_GAME_WINDOW_MODE"), "fullscreen"));
     assert(!strcmp(getenv("METALSHARP_GAME_RESOLUTION"), "3840x2160"));
+    fixture(home, "configs/config.json", "{\"gameResolution\":\"1600x1000\"}");
+    ms_steam_apply_launch_preferences(home);
+    assert(!strcmp(getenv("METALSHARP_GAME_RESOLUTION"), "1600x1000"));
+    {
+        static const char* const sizes[] = {"default", "320x200", "1600x1000", "3440x1440", "16384x16384"};
+        static const char* const refused[] = {"",          "9x9",       "1600",           "1600x",       "x900",
+                                              "1600x900x", "1600X900",  " 1600x900",      "1600x900\n",  "01600x900",
+                                              "319x200",   "16385x900", "1600x-900",      "1600x900;id", "$(id)x900",
+                                              "320x199",   "1600x0900", "99999999999x900"};
+        for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++)
+            assert(ms_config_valid_resolution(sizes[i]));
+        for (size_t i = 0; i < sizeof(refused) / sizeof(refused[0]); i++)
+            assert(!ms_config_valid_resolution(refused[i]));
+        assert(!ms_config_valid_resolution(NULL));
+    }
+    fixture(home, "configs/config.json", "{\"gameResolution\":\"9x9\"}");
+    ms_steam_apply_launch_preferences(home);
+    assert(!getenv("METALSHARP_GAME_RESOLUTION"));
     fixture(home, "configs/config.json", "{}");
     ms_steam_apply_launch_preferences(home);
     assert(!getenv("METALSHARP_GAME_WINDOW_MODE"));
@@ -3275,6 +3293,25 @@ int main(int argc, char** argv) {
             free(args);
         }
         unsetenv("METALSHARP_GAME_ASPECT_DESKTOP");
+        /* A size of the user's own is told to Wine's virtual desktop, which offers its standard sizes otherwise; and
+         * a game's launch options (GOG's, which gogdl would read) reach it as they were typed. */
+        assert(setenv("METALSHARP_GAME_RESOLUTION", "1600x1000", 1) == 0 &&
+               setenv("METALSHARP_GAME_ARGUMENTS", "'-dx11' 'it'\\''s two' '$HOME' '`id`' '\"'", 1) == 0);
+        wrapper_child = fork();
+        assert(wrapper_child >= 0);
+        if (wrapper_child == 0) {
+            execl(wrapper, wrapper, game_exe, "-first one", (char*)NULL);
+            _exit(127);
+        }
+        assert(waitpid(wrapper_child, &wrapper_status, 0) == wrapper_child);
+        assert(WIFEXITED(wrapper_status) && WEXITSTATUS(wrapper_status) == 0);
+        args = read_bounded_file(wine_log);
+        assert(args && strstr(args, "explorer\n/desktop=MetalSharp,1600x1000\n") &&
+               strstr(args, "Windowed Game.exe\n-first one\n-dx11\nit's two\n$HOME\n`id`\n\"\nframe=\n") &&
+               strstr(args, "size=1600x1000\n"));
+        free(args);
+        unsetenv("METALSHARP_GAME_ARGUMENTS");
+        assert(setenv("METALSHARP_GAME_RESOLUTION", "1920x1080", 1) == 0);
         assert(setenv("METALSHARP_GAME_WINDOW_MODE", "fullscreen", 1) == 0);
         /* A wrapper an earlier MetalSharp wrote is replaced with this one's, so a game's window mode and
          * resolution still reach it (issue 811); before, it was refused and they were dropped until a reinstall. */
@@ -3643,6 +3680,16 @@ int main(int argc, char** argv) {
         char* config_json = ms_config_set_json(home, (const unsigned char*)request, strlen(request), &status);
         assert(status == 200 && config_json);
         free(config_json);
+    }
+    {
+        /* a size of the user's own is kept; one that is no size changes nothing */
+        static const char* const requests[] = {"{\"gameResolution\":\"1600x1000\"}", "{\"gameResolution\":\"9x9\"}"};
+        for (size_t i = 0; i < 2; i++) {
+            int status = 0;
+            char* saved = ms_config_set_json(home, (const unsigned char*)requests[i], strlen(requests[i]), &status);
+            assert(status == 200 && saved && strstr(saved, "\"gameResolution\":\"1600x1000\""));
+            free(saved);
+        }
     }
     {
         const char* request = "{\"windowMode\":\"windowed\",\"gameResolution\":\"2560x1440\",\"msync\":false}";

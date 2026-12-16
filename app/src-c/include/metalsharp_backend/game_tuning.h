@@ -20,6 +20,10 @@
  *   only where MetalSharp starts the game's process itself.
  * - low_priority: the game runs at a lower scheduling priority (nice 10), set
  *   where MetalSharp starts it and on its process once it is seen running.
+ * - launch_args: options for the game's executable, as typed on one line. On
+ *   its command line where MetalSharp starts the game; in .metalsharp/launch-args
+ *   in the game's folder where a store's client does, which MetalSharp Wine's
+ *   CreateProcess gives, once, to the first program started from there.
  * - aspect_ratio: the game's screen has this shape, letterboxed on the Mac's
  *   (metalsharp/MetalSharp#820); only where MetalSharp starts the game's
  *   process itself, on a MetalSharp Wine that can cover the screen with a
@@ -27,12 +31,16 @@
  */
 #define MS_GAME_TUNING_MAX_ENV  64
 #define MS_GAME_TUNING_MAX_DLLS 64
+#define MS_GAME_TUNING_MAX_ARGS 64
+/* The launch options' length in bytes: MetalSharp Wine reads 779 of a launch-args file, MetalSharp's own included. */
+#define MS_GAME_TUNING_LAUNCH_ARGS_MAX 512
 
 typedef struct {
     char** env; /* NAME=value, or -NAME to remove a variable */
     size_t env_count;
     char* dll_overrides;      /* "name=n,b;name2=d": n native, b builtin, d disabled; NULL for none */
     char windows_version[12]; /* "" keeps the prefix's own */
+    char* launch_args;        /* "-dx11 \"-path C:\\Games\"": one line; NULL for none */
     unsigned cpu_cores;       /* 0: every core */
     bool low_priority;
     signed char retina; /* -1: the Retina setting (Settings > Graphics); 0 off, 1 on. Retina is the prefix's (RetinaMode
@@ -60,6 +68,9 @@ bool ms_game_tuning_parse_env(const char* text, char*** entries, size_t* count, 
 bool ms_game_tuning_parse_dll_overrides(const char* text, char** canonical, char* error, size_t error_size);
 /* "" (or "default"), winxp, winxp64, vista, win7, win8, win81, win10, win11. */
 bool ms_game_tuning_valid_windows_version(const char* version);
+/* The launch options as typed: spaces at the ends dropped, NULL when empty. Rejects line breaks, a quote left open,
+ * Steam's %command%, and more than MS_GAME_TUNING_LAUNCH_ARGS_MAX bytes or MS_GAME_TUNING_MAX_ARGS options. */
+bool ms_game_tuning_parse_launch_args(const char* text, char** canonical, char* error, size_t error_size);
 /* The env entries as one line, quoting values with spaces (parses back to the same entries). */
 char* ms_game_tuning_env_text(const ms_game_tuning* tuning);
 
@@ -97,6 +108,18 @@ bool ms_game_tuning_retina_wanted(const char* home, const char* provider, const 
 bool ms_game_tuning_prefix_retina_differs(const char* prefix, bool retina);
 /* Records the Retina just written to the prefix's registry (the one Wine then runs with there). */
 void ms_game_tuning_note_prefix_retina(const char* prefix, bool retina);
+/* Adds the game's launch options to argv (of max entries, the closing NULL included) at *count: split at spaces, with
+ * "double quotes" around one that has spaces in it. For a command line that starts the game itself. The strings are
+ * the caller's; the launches that use this are children about to exec. */
+void ms_game_tuning_append_launch_args(const char* home, const char* provider, const char* id, char** argv,
+                                       size_t* count, size_t max);
+/* The launch options as words of a shell command, each in single quotes, for METALSHARP_GAME_ARGUMENTS, which the
+ * launch wrapper adds to the game's command line (ms_steam_wine_launch_wrapper_path); NULL for none. The caller's. */
+char* ms_game_tuning_shell_launch_args(const char* home, const char* provider, const char* id);
+/* A game a store's client starts: <game_dir>/.metalsharp/launch-args with MetalSharp's own arguments (own, a command
+ * line; NULL or "" for none) and the game's launch options after them. Removed when there are none. */
+bool ms_game_tuning_write_launch_args(const char* home, const char* provider, const char* id, const char* game_dir,
+                                      const char* own);
 /* In the forked child that execs the game (or the launcher tool that starts it): the variables, the
  * CPU count and the priority. */
 void ms_game_tuning_apply_child(const char* home, const char* provider, const char* id);

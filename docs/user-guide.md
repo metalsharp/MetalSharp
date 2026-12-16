@@ -284,7 +284,7 @@ Some rows only show for certain games, stores or runtimes.
 | --- | --- |
 | Standalone app | **Pack as .app** puts the game in Applications as its own app. **Remove .app** takes it away. |
 | Report a problem | **Make report** puts a zip of logs on the Desktop (see [Logs and problem reports](#logs-and-problem-reports)). |
-| Launch arguments | Arguments passed to a Windows program at each start. |
+| Launch arguments | Options for the game, such as `-dx11 -windowed`, passed at each start. Quotes keep spaces in an argument: `"-path C:\My Games"`. For every store's games and for Windows programs. Leave out Steam's `%command%`. |
 | Environment variables | The game's variables, each with **Edit** and **Remove**. To add some, type `NAME=value`, separated by spaces, and click **Add**. `-NAME` removes one at launch. **Copy all** copies the list as text. See [Environment Variables](environment-variables.md) for what each lane and FEX accept. |
 | DLL overrides | For the game's executable: `name=n`, `b`, `n,b`, `b,n` or `d`. |
 | Windows version | The Windows version Wine reports to the game. |
@@ -299,6 +299,7 @@ Some rows only show for certain games, stores or runtimes.
 | Name | Renames a Windows program or Game Jolt game. |
 | Display mode | **Game default**, **Windowed** or **Fullscreen**. |
 | Resolution | **Game default**, **720p**, **1080p**, **1440p** or **4K**. |
+| Custom resolution | Any other size, typed as width and height, such as `1600x900` (320x200 to 16384x16384). One larger than the display is fitted to it. |
 | Limit framerate | **30**, **60** or **Off**, where the game's lane supports it. |
 | High resolution (Retina) | **Default**, **On** or **Off**. Available on every store page, including Steam. |
 | Hide from library | Takes the game off its store page (see [Hide a game](#hide-a-game)). |

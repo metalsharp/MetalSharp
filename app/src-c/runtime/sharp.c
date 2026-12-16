@@ -4,6 +4,7 @@
 #endif
 #endif
 #include "metalsharp_backend/sharp.h"
+#include "metalsharp_backend/config.h"
 #include "metalsharp_backend/game_tuning.h"
 #include "metalsharp_backend/json.h"
 #include "metalsharp_backend/json_writer.h"
@@ -1773,16 +1774,17 @@ typedef struct {
 } sharp_preference;
 
 static const char* const sharp_window_modes[] = {"default", "windowed", "fullscreen"};
-static const char* const sharp_resolutions[] = {"default", "1280x720", "1920x1080", "2560x1440", "3840x2160"};
 static const char* const sharp_controller_modes[] = {"off", "x", "d"};
 static const sharp_preference sharp_preferences[] = {
     {"windowMode", "window_mode", sharp_window_modes, sizeof(sharp_window_modes) / sizeof(sharp_window_modes[0])},
-    {"gameResolution", "game_resolution", sharp_resolutions, sizeof(sharp_resolutions) / sizeof(sharp_resolutions[0])},
+    {"gameResolution", "game_resolution", NULL, 0}, /* ms_config_valid_resolution */
     {"controllerInput", "controller_input", sharp_controller_modes,
      sizeof(sharp_controller_modes) / sizeof(sharp_controller_modes[0])},
 };
 
 static bool sharp_preference_allowed(const sharp_preference* preference, const char* value) {
+    if (!preference->allowed)
+        return ms_config_valid_resolution(value);
     for (size_t i = 0; value && i < preference->count; i++)
         if (!strcmp(value, preference->allowed[i]))
             return true;

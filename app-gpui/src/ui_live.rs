@@ -215,6 +215,7 @@ pub(super) struct GameTuning {
     pub loaded: bool,
     pub env: String,
     pub dll_overrides: String,
+    pub launch_args: String,
     /// "default", "winxp", "win7", "win81", "win10" or "win11".
     pub windows_version: String,
     /// 0 for every core.
@@ -249,6 +250,7 @@ impl GameTuning {
             loaded: true,
             env: text("env"),
             dll_overrides: text("dllOverrides"),
+            launch_args: text("launchArgs"),
             windows_version: if windows_version.is_empty() {
                 "default".into()
             } else {
@@ -2333,6 +2335,9 @@ impl MetalSharpApp {
                         .and_then(Value::as_str)
                         .unwrap_or("default")
                         .to_owned();
+                    if !this.game_settings_open {
+                        this.fill_resolution_input(cx);
+                    }
                     this.live.x87 =
                         config.get("x87Acceleration").and_then(Value::as_bool) == Some(true);
                     cx.notify();
@@ -2392,7 +2397,7 @@ impl MetalSharpApp {
                 ..GameTuning::default()
             };
             self.env_edit = None;
-            if let Some([add, _]) = &self.tuning_inputs {
+            if let Some([add, _, _]) = &self.tuning_inputs {
                 add.update(cx, |input, cx| input.clear(cx));
             }
             self.fill_tuning_inputs(cx);
@@ -2428,18 +2433,22 @@ impl MetalSharpApp {
         );
     }
 
-    /// The DLL overrides field shows the saved value. (The variables are a list, and their field only adds to it.)
+    /// The DLL overrides and launch arguments fields show the saved values. (The variables are a list, and their field only adds to it.)
     pub(super) fn fill_tuning_inputs(&mut self, cx: &mut Context<Self>) {
-        let Some([_, dlls]) = self.tuning_inputs.clone() else {
+        let Some([_, dlls, args]) = self.tuning_inputs.clone() else {
             return;
         };
-        let value = self.live.tuning.dll_overrides.clone();
-        dlls.update(cx, |input, cx| {
-            if input.content.as_ref() != value {
-                input.clear(cx);
-                input.content = value.into();
-            }
-        });
+        for (field, value) in [
+            (dlls, self.live.tuning.dll_overrides.clone()),
+            (args, self.live.tuning.launch_args.clone()),
+        ] {
+            field.update(cx, |input, cx| {
+                if input.content.as_ref() != value {
+                    input.clear(cx);
+                    input.content = value.into();
+                }
+            });
+        }
     }
 
     /// Saves part of the selected game's Game Settings > Advanced (the fields left out keep theirs).
@@ -2628,13 +2637,27 @@ impl MetalSharpApp {
 
     /// Saves what the DLL overrides field holds.
     pub(super) fn save_dll_overrides(&mut self, cx: &mut Context<Self>) {
-        let Some([_, dlls]) = &self.tuning_inputs else {
+        let Some([_, dlls, _]) = &self.tuning_inputs else {
             return;
         };
         let text = dlls.read(cx).content.trim().to_owned();
         self.save_game_tuning(
             json!({"dllOverrides": text}),
             Some(tn!("DLL overrides saved (they apply at its next start)")),
+            cx,
+        );
+    }
+
+    /// Game Settings > Advanced: saves the launch arguments of a store's game. (A Windows program's are its own,
+    /// `save_sharp_launch_args`.)
+    pub(super) fn save_launch_args(&mut self, cx: &mut Context<Self>) {
+        let Some([_, _, args]) = &self.tuning_inputs else {
+            return;
+        };
+        let text = args.read(cx).content.trim().to_owned();
+        self.save_game_tuning(
+            json!({"launchArgs": text}),
+            Some(tn!("launch arguments saved (they apply at its next start)")),
             cx,
         );
     }
@@ -2671,7 +2694,7 @@ impl MetalSharpApp {
 
     /// Game Settings > Advanced: adds the variables in the field to the game's.
     pub(super) fn add_env(&mut self, cx: &mut Context<Self>) {
-        let Some([add, _]) = self.tuning_inputs.clone() else {
+        let Some([add, _, _]) = self.tuning_inputs.clone() else {
             return;
         };
         let typed = add.read(cx).content.trim().to_owned();
@@ -2947,24 +2970,26 @@ impl MetalSharpApp {
     pub(super) fn set_shared_display(
         &mut self,
         key: &'static str,
-        value: &'static str,
+        value: impl Into<String>,
         cx: &mut Context<Self>,
     ) {
         if !self.live.enabled {
             return;
         }
+        let value: String = value.into();
         live::call(
             cx,
             "POST",
             "/config",
-            Some(json!({ key: value })),
+            Some(json!({ key: value.as_str() })),
             live::DEFAULT_TIMEOUT,
             move |this, result, cx| {
                 if result.as_ref().is_some_and(is_ok) {
                     if key == "windowMode" {
-                        this.live.window_mode = value.to_owned();
+                        this.live.window_mode = value;
                     } else {
-                        this.live.game_resolution = value.to_owned();
+                        this.live.game_resolution = value;
+                        this.fill_resolution_input(cx);
                     }
                 } else {
                     toast::error(cx, t!("Failed to update the display settings"));
