@@ -20,8 +20,7 @@
 
 <div align="center">
 
-<img width="1583" height="1071" alt="MetalSharp Library" src="https://github.com/user-attachments/assets/617915d4-f193-4d28-b8f3-7ce2f2dc3594" />
-
+<img width="1511" height="1059" alt="Screenshot 2026-12-16 at 6 00 19 AM" src="https://github.com/user-attachments/assets/9c86f91c-5e58-4eca-90d5-4a0de6b13dda" />
 
 </div>
 
