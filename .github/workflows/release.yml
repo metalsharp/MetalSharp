@@ -431,15 +431,47 @@ jobs:
         env:
           FEX_RESULT: ${{ needs.build-fex.result }}
 
+      # One file at a time into a draft, published once GitHub has every file: 1.14.0's upload timed out halfway.
+      # Running this job again uploads only what is missing.
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            release-flat/*.dmg
-            release-flat/DMG-SIGNING.txt
-            release-flat/DMG-SIGNING-FEX.txt
-            release-flat/*.zip
-            release-flat/*.delta
-            release-flat/appcast.xml
-            release-flat/appcast-fex.xml
-          generate_release_notes: true
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          [ "$GITHUB_REF_TYPE" = tag ] || { echo "::error::Not a tag: $tag"; exit 1; }
+          view() { gh release view "$tag" -R "$GITHUB_REPOSITORY" "$@"; }
+          if ! found=$(view --json tagName 2>&1); then
+            # only when there is none: another error must not make a second draft
+            case "$found" in *"release not found"*) ;; *) echo "::error::$found"; exit 1 ;; esac
+            gh release create "$tag" -R "$GITHUB_REPOSITORY" --draft --verify-tag --title "$tag" --generate-notes
+          fi
+          limit() { # limit SECONDS COMMAND...: macOS has no timeout command, and gh ignores an alarm signal
+            perl -e '$t = shift; $p = fork // die; if (!$p) { exec @ARGV or exit 127 }
+              $SIG{ALRM} = sub { kill "TERM", $p }; alarm $t; 1 until waitpid($p, 0) == $p; exit($? ? 1 : 0)' "$@"
+          }
+          uploaded() { # whether GitHub has the file, by its SHA-256
+            [ "$(view --json assets --jq ".assets[] | select(.name == \"$1\" and .state == \"uploaded\") | .digest")" = "$2" ]
+          }
+          put() {
+            local name sum try
+            name=$(basename "$1")
+            sum="sha256:$(shasum -a 256 "$1" | cut -d' ' -f1)"
+            for try in 1 2 3 4 5; do
+              if uploaded "$name" "$sum"; then echo "$name $sum"; return 0; fi
+              [ "$try" = 1 ] || { echo "::warning::$name was not uploaded, trying again ($try of 5)"; sleep "${RETRY_WAIT:-15}"; }
+              limit "${UPLOAD_LIMIT:-1500}" gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber "$1" || true
+            done
+            uploaded "$name" "$sum" && echo "$name $sum"
+          }
+          # the appcasts last: they point the updater at the other files
+          for file in release-flat/*; do
+            case "$file" in */appcast*.xml) ;; *) put "$file" || { echo "::error::Could not upload $file"; exit 1; } ;; esac
+          done
+          for file in release-flat/appcast*.xml; do
+            [ -e "$file" ] || continue
+            put "$file" || { echo "::error::Could not upload $file"; exit 1; }
+          done
+          if [ "$(view --json isDraft --jq .isDraft)" = true ]; then
+            gh release edit "$tag" -R "$GITHUB_REPOSITORY" --draft=false --latest
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
