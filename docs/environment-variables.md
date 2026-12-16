@@ -3,7 +3,7 @@
 
 Environment variables change how one game runs: its graphics lane, the FEX emulator, Wine, and what goes in the logs. Every variable here is optional. Most games need none.
 
-This page covers MetalSharp Wine 15.5. Variables can change between releases.
+This page covers MetalSharp Wine 16.0. Variables can change between releases.
 
 - [Set a variable](#set-a-variable)
 - [Common fixes](#common-fixes)
@@ -47,6 +47,7 @@ Try one at a time, and remove it if it does not help.
 | Problem | Lane or runtime | Try |
 | --- | --- | --- |
 | Stutter the first time an effect appears | Mullion | `MULLION_ASYNC_PSO=1`. Objects can appear a frame or two late. |
+| Stutter that comes back at every launch | D3DMetal, macOS 26 or later | `METALSHARP_PIPELINE_CACHE=1`. Experimental. |
 | A Direct3D 12 game runs out of memory | Mullion | **Graphics > Mullion > Memory saver**, or `MULLION_LOSSY_TEXTURES=1` (M2 and later) |
 | Crash or freeze with ray tracing | Mullion | `MULLION_D3D12_RAYTRACING=0` |
 | Crash or freeze with ray tracing | VKD3D / DXVK | `VKD3D_CONFIG=nodxr` |
@@ -66,7 +67,7 @@ A variable does nothing on a lane that does not read it. The game's lane is in t
 | VKD3D / DXVK, Direct3D 12 games | [VKD3D-Proton](#direct3d-12-vkd3d-proton) and [MoltenVK](#moltenvk) | `VKD3D_`, `MVK_CONFIG_`, `METALSHARP_` |
 | VKD3D / DXVK, Direct3D 11 and older | [DXVK](#direct3d-11-and-older-dxvk) and [MoltenVK](#moltenvk) | `DXVK_`, `MVK_CONFIG_`, `METALSHARP_` |
 | OpenGL | [OpenGL](#opengl) | `WINEMETALGL_` |
-| D3DMetal | [D3DMetal](#d3dmetal) | `MTL_` |
+| D3DMetal | [D3DMetal](#d3dmetal) | `METALSHARP_PIPELINE_CACHE`, `MTL_` |
 | MetalVR | [MetalVR](#metalvr) and [Mullion](#mullion) | `METALVR_`, `MULLION_` |
 
 [FEX](#fex) variables work on every lane, but only on the FEX runtime. [Wine](#wine) and [Metal HUD](#metal-hud) variables work on both runtimes.
@@ -217,6 +218,11 @@ The full list is in [WineMetalGL's environment table](https://github.com/metalsh
 ## D3DMetal
 
 D3DMetal is Apple's, and MetalSharp sets what it needs, including the GPU that DLSS games see. Use the [Metal HUD](#metal-hud) variables to check performance. `MULLION_`, `DXVK_` and `VKD3D_` variables do not change how it draws.
+
+| Variable | Values | What it does |
+| --- | --- | --- |
+| `METALSHARP_PIPELINE_CACHE` | `1` on, `0` off (default), `full` | Keeps the game's Metal pipelines from one launch to the next, to cut stutter. Needs macOS 26 or later. The first run still compiles them. `full` also keeps Metal 4's, which can make compiling slower. Experimental, and not used with the **EAC** switch on. |
+| `METALSHARP_PIPELINE_CACHE_MAX_MB` | A size in MB, default `10240` | The most that cache may take for one game. It always leaves 10 GB free on the disk. |
 
 ## MetalVR
 
