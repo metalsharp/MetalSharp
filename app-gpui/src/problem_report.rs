@@ -167,23 +167,24 @@ fn newest_files(folder: &Path, count: usize) -> Vec<PathBuf> {
 pub fn bundle_version() -> String {
     std::env::current_exe()
         .ok()
-        .and_then(|exe| {
-            Some(
-                exe.parent()?
-                    .parent()?
-                    .join("Info.plist")
-                    .to_string_lossy()
-                    .into_owned(),
-            )
-        })
-        .filter(|plist| Path::new(plist).is_file())
-        .map(|plist| {
-            output(
-                "/usr/libexec/PlistBuddy",
-                &["-c", "Print :CFBundleShortVersionString", &plist],
-            )
-        })
+        .and_then(|exe| Some(version_of(exe.parent()?.parent()?.parent()?)))
         .unwrap_or_default()
+}
+
+/// The release version of the app bundle at `bundle`; empty when there is none.
+pub fn version_of(bundle: &Path) -> String {
+    let plist = bundle.join("Contents/Info.plist");
+    if !plist.is_file() {
+        return String::new();
+    }
+    output(
+        "/usr/libexec/PlistBuddy",
+        &[
+            "-c",
+            "Print :CFBundleShortVersionString",
+            &plist.to_string_lossy(),
+        ],
+    )
 }
 
 /// MetalSharp's release version before the backend has said: the bundle's, read once, else the app's own (#862: the
