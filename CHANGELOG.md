@@ -1,5 +1,31 @@
 # Changelog
 
+## v1.14.0 — 2026-12-15
+
+MetalSharp 1.14.0 runs on [MetalSharp Wine 16.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v16.0) on both runtimes. Games no longer hang or crash in CrossArchitecture the way they did in 1.13.0, Diablo II: Resurrected signs in when you start it from MetalSharp, every store's games take launch arguments and a resolution of your own, and an update that was not installed no longer locks you out.
+
+### Added
+
+- **Launch arguments for every store's games** (#911) — Game Settings > Advanced > **Launch arguments** was only there for Windows programs. Steam, GOG, Epic Games, Battle.net, Ubisoft, Rockstar and Game Jolt games have it now.
+- **Custom resolution** (#911) — Game Settings > Presentation takes any size from 320x200 to 16384x16384 besides the presets. A size larger than the display is fitted to it.
+- **Scroll bars in the library** (#911) — the Collection grid and the Windows Programs, GOG and Game Jolt pages have a scroll bar you can drag.
+- **D3DMetal pipeline cache, as an experiment** — the environment variable `METALSHARP_PIPELINE_CACHE=1` keeps a D3DMetal game's Metal pipelines from one launch to the next, on macOS 26 and later. It is off by default. By tlzxsun, with MetalSharp Wine 16.0.
+
+### Changed
+
+- **MetalSharp Wine 15.5 → 16.0** — both builds carry and download [MetalSharp Wine 16.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v16.0) (`MS_WINE_RELEASE_VERSION`, and Release CI's `METALSHARP_WINE_TAG`). Its release notes have the full list.
+- **Battle.net starts its own games** (#909) — Play asks the Battle.net client to start the game, as its own Play button does, and waits up to a minute for you to be signed in. Betas, test versions and WoW Classic Era are still started directly.
+
+### Fixed
+
+- **Diablo II: Resurrected signs in** (#909) — started from MetalSharp, it said "Cannot Connect to Server". Other Battle.net games that need the client's sign-in should be fixed too.
+- **"Migration failed" after an update that was not installed** (#910) — the older version stopped there at every launch. It now starts as before and says that the update was not installed.
+- **AION 2 starts without Steam's overlay** (#908) — its anti-cheat closed the game about a minute in for a player whose game had the overlay loaded, even with it turned off in Steam.
+- **CrossArchitecture** — with MetalSharp Wine 16.0, games no longer hang when a thread is suspended, lose track of errors they handle, run old copies of code they rewrote, or crash when they read a DLL as data. Phantom Blade Zero starts with it on.
+- **Stella Sora's menu is no longer black** on D3DMetal on the FEX runtime, and **videos have the right colors** on FEX instead of green and yellow stripes — with MetalSharp Wine 16.0.
+- **32-bit games start on FEX after switching from the x86_64 runtime** — with MetalSharp Wine 16.0.
+- **Minecraft with the Create mod** no longer waits for the GPU in every frame — with MetalSharp Wine 16.0's WineMetalGL. By pparanoiidd.
+
 ## v1.13.0 — 2026-12-15
 
 MetalSharp 1.13.0 runs on [MetalSharp Wine 15.5](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v15.5) on both runtimes. Games on the FEX runtime can run in Apple's CrossArchitecture instead, the Steam installer and BeamNG.drive no longer freeze, VRChat with Easy Anti-Cheat gets into its worlds, and each environment variable of a game has its own row in Game Settings.

@@ -2,7 +2,7 @@ MetalSharp bundles and stages third-party software. This file is the top-level
 notice surface; component license files are kept in `LICENSES/`, vendored
 source folders, or the referenced upstream/runtime packages.
 
-MetalSharp ships two builds. Each carries MetalSharp Wine 15.5 as a signed app,
+MetalSharp ships two builds. Each carries MetalSharp Wine 16.0 as a signed app,
 unmodified, and redistributes everything in it; neither carries runtime
 bundles. Each entry says which build it applies to:
 
@@ -57,7 +57,7 @@ example `lib/mullion/LICENSE`).
 
 ## WFDXCompat — WineForge DXCompat integration
 
-- Builds: Both builds, inside MetalSharp Wine. `MetalSharp-Wine.app` carries WFDXCompat (commit 3311bdc, built ARM64EC for Mullion) at `lib/wfdxcompat/`, with this license. The binaries described below are those of the `bundles` release's `metalsharp-graphics-dll.tar.zst`
+- Builds: Both builds, inside MetalSharp Wine. `MetalSharp-Wine.app` carries WFDXCompat (commit e83f713, built ARM64EC for Mullion and in front of D3DMetal) at `lib/wfdxcompat/`, with this license. The binaries described below are those of the `bundles` release's `metalsharp-graphics-dll.tar.zst`
 - Repository: https://github.com/Alien4042x/WFDXCompat
 - License: GNU Lesser General Public License v2.1
 - Files: `LICENSES/WFDXCOMPAT-LGPL-2.1`
@@ -206,10 +206,10 @@ example `lib/mullion/LICENSE`).
 
 # MetalSharp Wine
 
-Both builds distribute MetalSharp Wine 15.5
-(https://github.com/metalsharp/MetalSharp-Wine, release `v15.5`) unmodified:
-the Arm64 FEX build the asset `MetalSharp-Wine-15.5-arm64.zip`
-(`MetalSharp-Wine.app`), the x86_64 build `MetalSharp-Wine-15.5-x86_64.zip`
+Both builds distribute MetalSharp Wine 16.0
+(https://github.com/metalsharp/MetalSharp-Wine, release `v16.0`) unmodified:
+the Arm64 FEX build the asset `MetalSharp-Wine-16.0-arm64.zip`
+(`MetalSharp-Wine.app`), the x86_64 build `MetalSharp-Wine-16.0-x86_64.zip`
 (`MetalSharp-Wine-x86_64.app`). Provenance, authorship and the
 WineForge port record are in MetalSharp Wine's `docs/PROVENANCE.md`; the
 original copyright and license notices in each source file take precedence
@@ -240,6 +240,17 @@ release is built from.
   been rebranded). WineForge's msync (WFUSync), launcher policy, native macOS
   fullscreen, GCMouse raw input (Elvin Hayatov's WineHQ MR !11799) and native
   Steam bridge are among them.
+
+## MetalSharp Wine — D3DMetal pipeline cache
+
+- Builds: Both builds
+- Source: https://github.com/metalsharp/MetalSharp-Wine, `tools/d3dmetal-cache/`
+- Upstream: MacGameFix https://github.com/MathiasKowoll/MacGameFix (pull requests
+  392 and 393), with tlzxsun's and MetalSharp Wine's changes
+- License: GNU General Public License v3.0 (GPL-3.0-only)
+- Files: `share/licenses/d3dmetal-cache/` in MetalSharp Wine (license, source and build file)
+- Used as: an optional cache of Metal pipelines for games on D3DMetal. Off by
+  default, and loaded only for a game that sets `METALSHARP_PIPELINE_CACHE`.
 
 ## FEX — x86 and x86_64 emulation for Arm64
 
