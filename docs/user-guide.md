@@ -264,10 +264,26 @@ Some rows only show for certain games, stores or runtimes.
 | x87 acceleration | Speeds up old x87 floating point under Rosetta. x86_64 runtime only. |
 | MoltenVK ray tracing | Ray tracing on the VKD3D / DXVK lane. FEX runtime only. |
 | CrossArchitecture | Runs the game's x86 code in Apple's CrossArchitecture instead of FEX, for a game that crashes or runs badly on FEX. 64-bit games only. FEX runtime on macOS 27 or later. |
+| RTX Remix | For a Direct3D 9 game with NVIDIA's RTX Remix added to its folder. Turns on the ray tracing Remix needs. Off by default, experimental, and not available on LinuxHost. See [RTX Remix](#rtx-remix). |
 | D3DMetal cache | For stutter that comes back at every launch on the D3DMetal lane. **Pipelines** keeps the pipelines the game compiled, up to 10 GB, on macOS 26 or later. **Metal 8 GB** gives Metal's own shader cache 8 GB instead of 1, for large games. It needs macOS 27.2 or later and a MetalSharp Wine later than 16.0, and is not shown without them. Off by default, experimental, and not available on LinuxHost. |
 | OpenGL renderer | **WineMetalGL** or **Zink**, for this game. |
 | Vulkan renderer | **MoltenVK** or **KosmicKrisp**, for this game. KosmicKrisp needs macOS 26 or newer. |
 | Mullion | Switches for the Mullion lane, for this game: **Memory saver**, **Keep memory ready while idle** and **Detailed log**. Each one is a variable in **Advanced > Environment variables**. |
+
+#### RTX Remix
+
+[RTX Remix](https://github.com/NVIDIAGameWorks/rtx-remix) is NVIDIA's path tracer for old Direct3D 9 games. MetalSharp does not include it: you add it to a game yourself.
+
+1. Download the RTX Remix release for x86 games.
+2. Copy its files into the folder that holds the game's program. For a 32-bit game, that is `d3d9.dll` with the `.trex` and `.trex_arm64` folders beside it. Finder hides names that start with a dot: press **Cmd+Shift+.** to show them.
+3. Turn on **Game settings > Graphics > RTX Remix** for the game. Leave **Vulkan renderer** on **MoltenVK**.
+4. Start the game. The first start takes longer while the shaders compile.
+
+- It works with any graphics lane: the game uses Remix's `d3d9.dll` instead of the lane's.
+- Not every Direct3D 9 game works with Remix. Games that draw with shaders of their own often need a mod made for them.
+- NVIDIA's DLSS and Ray Reconstruction are not available. Remix uses its own upscaler and denoiser.
+- Remix writes its logs to `rtx-remix/logs` beside the game.
+- To go back, turn the setting off and remove Remix's files from the game's folder.
 
 ### Runtime
 

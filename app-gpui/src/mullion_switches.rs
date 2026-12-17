@@ -80,6 +80,21 @@ pub const CROSSARCHITECTURE: Switch = Switch {
     default_on: false,
 };
 
+/// Game Settings > Graphics > RTX Remix: the ray tracing NVIDIA's RTX Remix needs from MoltenVK, for a game it was added
+/// to. Remix is a `d3d9.dll` beside the game's program, which MetalSharp Wine loads ahead of its own on every route. The
+/// game's variable wins over Settings' switch for every game, whichever way that is.
+pub const RTX_REMIX: Switch = Switch {
+    id: "game-setting-rtx-remix",
+    title: "RTX Remix",
+    hint: tn!(
+        "For a Direct3D 9 game with NVIDIA's RTX Remix added to its folder: turns on the MoltenVK ray tracing that \
+           Remix draws with. Experimental. This game only."
+    ),
+    variable: "MVK_CONFIG_ENABLE_EXPERIMENTAL_RAY_TRACING",
+    value: "1",
+    default_on: false,
+};
+
 /// Game Settings > Graphics > D3DMetal cache: what a D3DMetal game keeps from one launch to the next. MetalSharp Wine
 /// reads the variable in the game (its docs/OPTIONS.md, "Pipeline cache"), and takes a value it doesn't know as off.
 const D3DMETAL_CACHE: &str = "METALSHARP_PIPELINE_CACHE";
@@ -208,6 +223,18 @@ mod tests {
         assert_eq!(on, "DXVK_HUD=fps METALSHARP_CROSSARCHITECTURE=1");
         assert!(CROSSARCHITECTURE.is_on(&on) && !CROSSARCHITECTURE.is_on("DXVK_HUD=fps"));
         assert_eq!(CROSSARCHITECTURE.turned(&on, false), "DXVK_HUD=fps");
+    }
+
+    #[test]
+    fn rtx_remix_turns_on_ray_tracing_for_the_game() {
+        let on = RTX_REMIX.turned("DXVK_HUD=fps", true);
+        assert_eq!(
+            on,
+            "DXVK_HUD=fps MVK_CONFIG_ENABLE_EXPERIMENTAL_RAY_TRACING=1"
+        );
+        assert!(RTX_REMIX.is_on(&on) && !RTX_REMIX.is_on("DXVK_HUD=fps"));
+        assert!(!RTX_REMIX.is_on("MVK_CONFIG_ENABLE_EXPERIMENTAL_RAY_TRACING=0"));
+        assert_eq!(RTX_REMIX.turned(&on, false), "DXVK_HUD=fps");
     }
 
     #[test]

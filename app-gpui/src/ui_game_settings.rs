@@ -504,6 +504,32 @@ impl MetalSharpApp {
             .child(button)
     }
 
+    /// A switch that is one of the game's own environment variables, as a row of its own.
+    fn tuning_switch_row(
+        &self,
+        switch: &'static crate::mullion_switches::Switch,
+        saved: &'static str,
+        narrow: bool,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        let p = self.theme.page_palette();
+        let tuning = &self.live.tuning;
+        let enabled = tuning.loaded && !tuning.busy;
+        let on = switch.is_on(&tuning.env);
+        p.setting_row(
+            switch.title,
+            crate::i18n::text(switch.hint),
+            p.switch(switch.id, on)
+                .debug_selector(|| switch.id.into())
+                .opacity(if enabled { 1.0 } else { 0.5 })
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let env = switch.turned(&this.live.tuning.env, !on);
+                    this.save_game_tuning(json!({"env": env}), Some(crate::i18n::text(saved)), cx)
+                })),
+            narrow,
+        )
+    }
+
     fn graphics_rows(
         &self,
         game: &LibGame,
@@ -566,28 +592,21 @@ impl MetalSharpApp {
         let tunable = self.tunable(game);
         let enabled = tunable && tuning.loaded && !tuning.busy;
         if tunable && crate::variant::crossarchitecture_available() {
-            let switch = &crate::mullion_switches::CROSSARCHITECTURE;
-            let on = switch.is_on(&tuning.env);
-            rows.push(
-                p.setting_row(
-                    switch.title,
-                    crate::i18n::text(switch.hint),
-                    p.switch(switch.id, on)
-                        .debug_selector(|| switch.id.into())
-                        .opacity(if enabled { 1.0 } else { 0.5 })
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            let env = switch.turned(&this.live.tuning.env, !on);
-                            this.save_game_tuning(
-                                json!({"env": env}),
-                                Some(t!(
-                                    "CrossArchitecture setting saved (it applies at the game's next start)"
-                                )),
-                                cx,
-                            )
-                        })),
-                    narrow,
-                ),
-            );
+            rows.push(self.tuning_switch_row(
+                &crate::mullion_switches::CROSSARCHITECTURE,
+                tn!("CrossArchitecture setting saved (it applies at the game's next start)"),
+                narrow,
+                cx,
+            ));
+        }
+        // Remix runs on MetalSharp Wine itself; LinuxHost's engine has not been tried with it
+        if tunable && !crate::variant::is_linuxhost() {
+            rows.push(self.tuning_switch_row(
+                &crate::mullion_switches::RTX_REMIX,
+                tn!("RTX Remix setting saved (it applies at the game's next start)"),
+                narrow,
+                cx,
+            ));
         }
         if tunable && crate::variant::d3dmetal_cache_available() {
             let native = crate::variant::d3dmetal_cache_native_available();
