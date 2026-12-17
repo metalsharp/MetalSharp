@@ -2549,7 +2549,8 @@ static bool remove_tree(const char* path) {
 static bool executable_helper_name(const char* name) {
     static const char* const ignored[] = {
         "bootstrapper", "crash",  "easyanticheat",   "installer", "uninstall",      "setup",   "redist",
-        "vcredist",     "server", "start_protected", "d3dconfig", "steamwebhelper", "oalinst", "vconsole"};
+        "vcredist",     "server", "start_protected", "d3dconfig", "steamwebhelper", "oalinst", "vconsole",
+        "nvremix"}; /* RTX Remix's 64-bit half and its launcher, which sit beside the game */
     char lower[256];
     size_t length = strlen(name);
     if (length >= sizeof(lower))
@@ -2767,7 +2768,7 @@ static char* preferred_steam_game_executable(const char* game_dir, unsigned id, 
         preferred[count++] = "GTA5_Enhanced.exe";
     else if (id == 2767030)
         preferred[count++] = "MarvelGame/Marvel/Binaries/Win64/Marvel-Win64-Shipping.exe";
-    else if (id == 220)
+    else if (id == 220 || id == 400 || id == 2012840) /* Half-Life 2, Portal, Portal with RTX */
         preferred[count++] = "hl2.exe";
     else if (id == 440) {
         preferred[count++] = "tf/win32/tf.exe";
@@ -6038,10 +6039,33 @@ static bool steam_overlay_breaks_game(unsigned id) {
     return id == 2322010 || id == 3393110;
 }
 
+/* Whether RTX Remix is in the game's folder or one up to depth folders down: its .trex folder, next to the d3d9.dll
+ * the game loads (Portal with RTX: bin). */
+static bool game_has_rtx_remix(const char* dir, unsigned depth) {
+    char* bridge = dir ? join(dir, ".trex") : NULL;
+    struct stat info;
+    struct dirent* entry;
+    bool found = bridge && stat(bridge, &info) == 0 && S_ISDIR(info.st_mode);
+    DIR* listing = !found && depth && dir ? opendir(dir) : NULL;
+    free(bridge);
+    while (listing && !found && (entry = readdir(listing)) != NULL) {
+        char* child;
+        if (entry->d_name[0] == '.')
+            continue;
+        if ((child = join(dir, entry->d_name)) && stat(child, &info) == 0 && S_ISDIR(info.st_mode))
+            found = game_has_rtx_remix(child, depth - 1);
+        free(child);
+    }
+    if (listing)
+        closedir(listing);
+    return found;
+}
+
 static void set_direct_game_env(const char* home, const char* prefix, unsigned id, const char* pipeline,
                                 const char* env_pipeline, const rockstar_launcher_game* rockstar,
                                 const char* game_dir) {
     char app_id[32];
+    bool remix = ms_wine_routes_lane(env_pipeline) && game_has_rtx_remix(game_dir, 3);
     snprintf(app_id, sizeof(app_id), "%u", id);
     setenv("WINEPREFIX", prefix, 1);
     setenv("METALSHARP_HOME", home, 1);
@@ -6091,6 +6115,21 @@ static void set_direct_game_env(const char* home, const char* prefix, unsigned i
     }
     set_game_opengl_env(id, env_pipeline);
     set_launch_cache_env(home, id, env_pipeline, game_dir);
+    /* RTX Remix is a DXVK of its own and reads the same variables. The lane's dxvk.conf would replace the one in the
+     * game's folder, where a Remix game turns on the packages its textures are in (rtx.io.enabled), and its logs
+     * belong in rtx-remix/logs. */
+    if (remix) {
+        unsetenv("DXVK_CONFIG_FILE");
+        unsetenv("DXVK_LOG_PATH");
+        /* DLSS Ray Reconstruction on MetalFX, for Vulkan programs (MetalSharp Wine's winevulkan) */
+        setenv("METALSHARP_VULKAN_DLSS", "1", 1);
+        /* Sparse rendering, which games such as Portal with RTX turn on in their rtx.conf, smears what is behind glass
+         * with MetalFX for 12% less time: off over the game's choice, the user's own launch options over this */
+        setenv("RTX_SPARSE_RENDERING_ENABLE", "0", 1);
+    } else {
+        unsetenv("METALSHARP_VULKAN_DLSS");
+        unsetenv("RTX_SPARSE_RENDERING_ENABLE");
+    }
     if (pipeline_overrides(env_pipeline))
         setenv("WINEDLLOVERRIDES", pipeline_overrides(env_pipeline), 1);
     else
@@ -6152,7 +6191,10 @@ static void set_direct_game_env(const char* home, const char* prefix, unsigned i
         setenv("SteamDeck", "1", 1);
     /* The override keeps the overlay out of these games only; moving the DLL aside took it from every game, and Steam
      * puts it back when it restarts. */
-    if ((ms_wine_is_fex() || x86_64_metalsharp_wine()) && steam_overlay_breaks_game(id)) {
+    if (((ms_wine_is_fex() || x86_64_metalsharp_wine()) && steam_overlay_breaks_game(id)) ||
+        /* RTX Remix's 64-bit half is an Arm program under FEX: the overlay puts x86-64 code in it, which ends it with
+         * an illegal instruction. Switching the overlay off in Steam does not keep it out. */
+        (ms_wine_is_fex() && remix)) {
         const char* overrides = getenv("WINEDLLOVERRIDES");
         char combined[1024];
         snprintf(combined, sizeof(combined), "%s%sgameoverlayrenderer64,gameoverlayrenderer=d",
@@ -6182,7 +6224,7 @@ static bool launch_env_skipped(const char* name, size_t length) {
  * none of them. */
 static const char* const launch_env_route_names[] = {
     "GRAPHICS_BACKEND", "MULLION_CONFIG_FILE", "DXMT_CONFIG_FILE", "DXMT_CONFIG", "MULLION_CONFIG",
-    "VKD3D_CONFIG_FILE", "DXVK_CONFIG_FILE", "DXVK_CONFIG",
+    "METALSHARP_VULKAN_DLSS", "RTX_SPARSE_RENDERING_ENABLE", "VKD3D_CONFIG_FILE", "DXVK_CONFIG_FILE", "DXVK_CONFIG",
     "WINEDLLOVERRIDES", "OPENGL_BACKEND", "WINEMETALGL_EMULATE_MODES",
     "DXVK_STATE_CACHE_PATH", "DXVK_LOG_PATH", "DXVK_LOG_LEVEL", "VKD3D_DEBUG", "VKD3D_CONFIG", "VKD3D_FRAME_RATE",
     "VKD3D_SHADER_CACHE_PATH", "MULLION_SHADER_CACHE_PATH", "MULLION_LOG_PATH", "MS_GSBASE_SWITCH",

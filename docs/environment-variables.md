@@ -49,6 +49,7 @@ Try one at a time, and remove it if it does not help.
 | Stutter the first time an effect appears | Mullion | `MULLION_ASYNC_PSO=1`. Objects can appear a frame or two late. |
 | Stutter that comes back at every launch | D3DMetal, macOS 26 or later | **Graphics > D3DMetal cache**, or `METALSHARP_PIPELINE_CACHE=1`. Experimental. |
 | A Direct3D 12 game runs out of memory | Mullion | **Graphics > Mullion > Memory saver**, or `MULLION_LOSSY_TEXTURES=1` (M2 and later) |
+| RTX Remix says the GPU driver lacks extensions it needs | Any | **Graphics > RTX Remix**, or `MVK_CONFIG_ENABLE_EXPERIMENTAL_RAY_TRACING=1` |
 | Crash or freeze with ray tracing | Mullion | `MULLION_D3D12_RAYTRACING=0` |
 | Crash or freeze with ray tracing | VKD3D / DXVK | `VKD3D_CONFIG=nodxr` |
 | A Direct3D 12 game draws wrongly on macOS 26 or later | Mullion | `MULLION_D3D12_METAL4=0` |
@@ -185,7 +186,7 @@ These work for both halves of the lane.
 
 | Variable | Values | What it does |
 | --- | --- | --- |
-| `MVK_CONFIG_ENABLE_EXPERIMENTAL_RAY_TRACING` | `1` on, `0` off | Ray tracing. App setting: **MoltenVK ray tracing**. |
+| `MVK_CONFIG_ENABLE_EXPERIMENTAL_RAY_TRACING` | `1` on, `0` off | Ray tracing. App settings: **MoltenVK ray tracing**, for every game on this lane, and **RTX Remix**, for one game on any lane. |
 | `MVK_CONFIG_MAXIMUM_PRESENT_FRAME_RATE` | A number | Shows at most this many frames a second. The result is the display's refresh rate divided by a whole number: on 120 Hz, `50` gives 40. |
 | `MVK_CONFIG_MAX_VRAM_SIZE_MB` | Megabytes | The most video memory the game is told about, for games that pick settings the Mac cannot hold. |
 | `MVK_CONFIG_MEMORY_BUDGET_FACTOR` | `0.25` to `1`, default `0.7` | The share of GPU memory the game is told it can use. |

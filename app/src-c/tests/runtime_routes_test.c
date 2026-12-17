@@ -1111,6 +1111,81 @@ static void test_steam_overlay_off(const char* root) {
     _exit(0);
 }
 
+/* A game with RTX Remix in its folder (Portal with RTX keeps it in bin): the program started is the game, not Remix's
+ * own; Remix reads the game's dxvk.conf and writes its logs where it does by itself; on the fex build it runs without
+ * Steam's overlay. */
+static void test_rtx_remix_game(const char* root) {
+    static const char* const lanes[] = {"dxmt", "vkd3d"};
+    static const char* const files[] = {"bin/NvRemixLauncher32.exe", "bin/.trex/NvRemixBridge.exe",
+                                        "bin/.trex_arm64/NvRemixBridge.exe"};
+    char home[PATH_MAX], prefix[PATH_MAX], game[PATH_MAX], path[PATH_MAX], command[PATH_MAX * 4];
+    char* found;
+    char* text;
+    FILE* file;
+    pid_t child = fork(); /* what it sets stays out of the other tests */
+    int status = 0;
+    assert(child >= 0);
+    if (child > 0) {
+        assert(waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+        return;
+    }
+    snprintf(home, sizeof(home), "%s/bottle-rtx-remix", root);
+    snprintf(prefix, sizeof(prefix), "%s/prefix-steam", home);
+    snprintf(game, sizeof(game), "%s/game", home);
+    snprintf(command, sizeof(command), "mkdir -p '%s/runtime/wine' '%s' '%s/bin/.trex' '%s/bin/.trex_arm64'", home,
+             prefix, game, game);
+    assert(system(command) == 0);
+    snprintf(path, sizeof(path), "%s/runtime/wine/.metalsharp-x86_64-app", home);
+    assert((file = fopen(path, "w")));
+    fclose(file);
+    setenv("METALSHARP_HOME", home, 1);
+
+    /* Remix's programs alone are no game */
+    for (size_t i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
+        snprintf(path, sizeof(path), "%s/%s", game, files[i]);
+        assert((file = fopen(path, "w")));
+        fclose(file);
+    }
+    assert(!ms_game_find_executable_in_directory(game));
+    snprintf(path, sizeof(path), "%s/hl2.exe", game);
+    assert((file = fopen(path, "w")));
+    fclose(file);
+    found = ms_game_find_executable_in_directory(game);
+    assert(found && !strcmp(found, path));
+    free(found);
+    found = preferred_steam_game_executable(game, 2012840, "vkd3d");
+    assert(found && !strcmp(found, path));
+    free(found);
+
+    for (size_t l = 0; l < sizeof(lanes) / sizeof(lanes[0]); l++) {
+        const char* overrides;
+        set_direct_game_env(home, prefix, 2012840, lanes[l], lanes[l], NULL, game);
+        assert(!getenv("DXVK_CONFIG_FILE") && !getenv("DXVK_LOG_PATH"));
+        assert(getenv("METALSHARP_VULKAN_DLSS") && !strcmp(getenv("METALSHARP_VULKAN_DLSS"), "1"));
+        assert(getenv("RTX_SPARSE_RENDERING_ENABLE") && !strcmp(getenv("RTX_SPARSE_RENDERING_ENABLE"), "0"));
+        overrides = getenv("WINEDLLOVERRIDES");
+        assert(ms_wine_is_fex() == (overrides && strstr(overrides, "gameoverlayrenderer64,gameoverlayrenderer=d")));
+    }
+    /* a game Steam starts does not take them from the Steam client either */
+    unsetenv("METALSHARP_VULKAN_DLSS"); /* the file holds what differs from here */
+    unsetenv("RTX_SPARSE_RENDERING_ENABLE");
+    assert(ms_steam_write_game_launch_env(home, 2012840, "vkd3d", game, path));
+    snprintf(path, sizeof(path), "%s/.metalsharp/launch.env", game);
+    text = read_bounded_file(path);
+    assert(text && strstr(text, "\n-DXVK_CONFIG_FILE\n") && strstr(text, "\n-DXVK_LOG_PATH\n"));
+    assert(strstr(text, "\nMETALSHARP_VULKAN_DLSS=1\n") && strstr(text, "\nRTX_SPARSE_RENDERING_ENABLE=0\n"));
+    free(text);
+
+    /* without Remix the lane's files stay */
+    snprintf(command, sizeof(command), "mkdir -p '%s/other'", home);
+    assert(system(command) == 0);
+    snprintf(path, sizeof(path), "%s/other", home);
+    set_direct_game_env(home, prefix, 570, "vkd3d", "vkd3d", NULL, path);
+    assert(getenv("DXVK_CONFIG_FILE") && getenv("DXVK_LOG_PATH"));
+    assert(!getenv("METALSHARP_VULKAN_DLSS") && !getenv("RTX_SPARSE_RENDERING_ENABLE"));
+    _exit(0);
+}
+
 /* Age of Empires II: Definitive Edition runs without WineMetalGL's display mode emulation
  * (WINEMETALGL_EMULATE_MODES=0) on every lane and keeps WineMetalGL's opengl32; other games keep the emulation,
  * and AoE2's setting does not carry into the next game the backend sets up. */
@@ -1598,6 +1673,7 @@ int main(int argc, char** argv) {
     test_d3dmetal_runtime_choice(home);
     test_cs2_d3dmetal_cursor(home);
     test_steam_overlay_off(home);
+    test_rtx_remix_game(home);
     test_aoe2_no_mode_emulation(home);
     test_wine_steam_logon_log(home);
     ms_steam_apply_graphics_route(home, "d3dmetal");
