@@ -80,6 +80,32 @@ pub const CROSSARCHITECTURE: Switch = Switch {
     default_on: false,
 };
 
+/// Game Settings > Graphics > D3DMetal cache: what a D3DMetal game keeps from one launch to the next. MetalSharp Wine
+/// reads the variable in the game (its docs/OPTIONS.md, "Pipeline cache"), and takes a value it doesn't know as off.
+const D3DMETAL_CACHE: &str = "METALSHARP_PIPELINE_CACHE";
+
+/// The cache's choices: the last only where the installed Wine has it (`variant::d3dmetal_cache_native_available`).
+pub const D3DMETAL_CACHE_CHOICES: [(&str, &str); 3] = [
+    (tn!("Off"), "0"),
+    (tn!("Pipelines"), "1"),
+    ("Metal 8 GB", "hack"),
+];
+
+/// The choice the text makes. `full`, which also keeps Metal 4's pipelines, is for Advanced's list and is none of them.
+pub fn d3dmetal_cache(text: &str) -> &'static str {
+    match value_of(text, D3DMETAL_CACHE).as_deref() {
+        Some("1") => "1",
+        Some("hack") => "hack",
+        Some("full") => "full",
+        _ => "0",
+    }
+}
+
+/// The text with the cache set to a choice; off takes the variable out.
+pub fn with_d3dmetal_cache(text: &str, choice: &str) -> String {
+    with_variable(text, D3DMETAL_CACHE, (choice != "0").then_some(choice))
+}
+
 /// The variables the detailed log sets beside its own.
 const DETAILED_LOG_ALSO: &[&str] = &[
     "MULLION_TRACE_MEMORY",
@@ -182,6 +208,23 @@ mod tests {
         assert_eq!(on, "DXVK_HUD=fps METALSHARP_CROSSARCHITECTURE=1");
         assert!(CROSSARCHITECTURE.is_on(&on) && !CROSSARCHITECTURE.is_on("DXVK_HUD=fps"));
         assert_eq!(CROSSARCHITECTURE.turned(&on, false), "DXVK_HUD=fps");
+    }
+
+    #[test]
+    fn the_d3dmetal_cache_sets_its_variable_only() {
+        assert_eq!(d3dmetal_cache("DXVK_HUD=fps"), "0");
+        for (_, choice) in D3DMETAL_CACHE_CHOICES {
+            let text = with_d3dmetal_cache("DXVK_HUD=fps METALSHARP_PIPELINE_CACHE=full", choice);
+            assert_eq!(d3dmetal_cache(&text), choice);
+            assert_eq!(with_d3dmetal_cache(&text, "0"), "DXVK_HUD=fps");
+        }
+        assert_eq!(
+            with_d3dmetal_cache("", "hack"),
+            "METALSHARP_PIPELINE_CACHE=hack"
+        );
+        // typed in Advanced: its own mode, and a value Wine takes as off
+        assert_eq!(d3dmetal_cache("METALSHARP_PIPELINE_CACHE=full"), "full");
+        assert_eq!(d3dmetal_cache("METALSHARP_PIPELINE_CACHE=yes"), "0");
     }
 
     #[test]

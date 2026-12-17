@@ -193,6 +193,10 @@ bool ms_wine_linuxhost_available(const char* home);
 bool ms_wine_linuxhost_handoff_available(const char* home);
 /* Whether a game can run in Apple's CrossArchitecture instead of FEX (METALSHARP_CROSSARCHITECTURE=1) */
 bool ms_wine_crossarchitecture_available(const char* home);
+/* Whether the active runtime's Wine can keep a D3DMetal game's pipelines (METALSHARP_PIPELINE_CACHE=1), and whether it
+ * can also give Metal's own shader cache more room instead (=hack) */
+bool ms_wine_d3dmetal_cache_available(const char* home);
+bool ms_wine_d3dmetal_cache_native_available(const char* home);
 bool ms_wine_linuxhost_on(const char* home);
 bool ms_wine_set_linuxhost(const char* home, bool on, char* error, size_t error_size);
 char* ms_wine_linuxhost_json(const char* home, const char* body, size_t body_length);

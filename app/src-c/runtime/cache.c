@@ -882,6 +882,27 @@ static void add_program_caches(const cached_game* game, bool darwin, const char*
     closedir(dir);
 }
 
+/* MetalSharp Wine's D3DMetal pipeline cache (METALSHARP_PIPELINE_CACHE) names a program's folder after it, with '_' for
+ * everything that is not a letter or a digit, the dot before exe too. */
+static void add_d3dmetal_pipelines(const cached_game* game, text_list* paths) {
+    char root[PATH_MAX];
+    struct stat st;
+    if (!user_cache_path(true, "metalsharp-wine/pipelines", root))
+        return;
+    for (size_t i = 0; i < game->programs.count; i++) {
+        char name[NAME_MAX + 1];
+        char* path;
+        snprintf(name, sizeof(name), "%s", game->programs.items[i]);
+        for (unsigned char* p = (unsigned char*)name; *p; p++)
+            if (*p < 0x80 && !isalnum(*p))
+                *p = '_';
+        path = join_path(root, name);
+        if (path && lstat(path, &st) == 0 && S_ISDIR(st.st_mode))
+            (void)list_add(paths, path, false);
+        free(path);
+    }
+}
+
 static void add_file(const char* dir, const char* name, text_list* paths) {
     struct stat st;
     char* path = join_path(dir, name);
@@ -907,6 +928,7 @@ static void game_lane_caches(const char* home, const cached_game* game, const ga
                     (void)list_add(paths, path, false);
     if (!strcmp(lane->lane, "d3dmetal")) {
         add_program_caches(game, true, "d3dm", false, paths);
+        add_d3dmetal_pipelines(game, paths);
     } else if (!strcmp(lane->lane, "dxmt")) {
         add_program_caches(game, true, "mullion", false, paths);
     } else if (!strcmp(lane->lane, "wine_bare")) {

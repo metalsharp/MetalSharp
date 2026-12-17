@@ -264,6 +264,7 @@ Some rows only show for certain games, stores or runtimes.
 | x87 acceleration | Speeds up old x87 floating point under Rosetta. x86_64 runtime only. |
 | MoltenVK ray tracing | Ray tracing on the VKD3D / DXVK lane. FEX runtime only. |
 | CrossArchitecture | Runs the game's x86 code in Apple's CrossArchitecture instead of FEX, for a game that crashes or runs badly on FEX. 64-bit games only. FEX runtime on macOS 27 or later. |
+| D3DMetal cache | For stutter that comes back at every launch on the D3DMetal lane. **Pipelines** keeps the pipelines the game compiled, up to 10 GB, on macOS 26 or later. **Metal 8 GB** gives Metal's own shader cache 8 GB instead of 1, for large games. It needs macOS 27.2 or later and a MetalSharp Wine later than 16.0, and is not shown without them. Off by default, experimental, and not available on LinuxHost. |
 | OpenGL renderer | **WineMetalGL** or **Zink**, for this game. |
 | Vulkan renderer | **MoltenVK** or **KosmicKrisp**, for this game. KosmicKrisp needs macOS 26 or newer. |
 | Mullion | Switches for the Mullion lane, for this game: **Memory saver**, **Keep memory ready while idle** and **Detailed log**. Each one is a variable in **Advanced > Environment variables**. |

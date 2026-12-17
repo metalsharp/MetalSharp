@@ -589,6 +589,42 @@ impl MetalSharpApp {
                 ),
             );
         }
+        if tunable && crate::variant::d3dmetal_cache_available() {
+            let native = crate::variant::d3dmetal_cache_native_available();
+            let choices = &crate::mullion_switches::D3DMETAL_CACHE_CHOICES;
+            rows.push(p.setting_row(
+                t!("D3DMetal cache"),
+                if native {
+                    t!("For stutter that comes back at every launch. Pipelines keeps the pipelines the game compiled, \
+                     up to 10 GB. Metal 8 GB gives Metal's own shader cache 8 GB instead of 1, for large games. \
+                     Experimental, and only on the D3DMetal route. This game only.")
+                } else {
+                    t!("For stutter that comes back at every launch. Pipelines keeps the pipelines the game compiled, \
+                     up to 10 GB. Experimental, and only on the D3DMetal route. This game only.")
+                },
+                self.choices(
+                    "game-setting-d3dmetal-cache",
+                    &choices[..if native { 3 } else { 2 }],
+                    crate::mullion_switches::d3dmetal_cache(&tuning.env),
+                    enabled,
+                    cx,
+                    |this, choice, cx| {
+                        let env = crate::mullion_switches::with_d3dmetal_cache(
+                            &this.live.tuning.env,
+                            choice,
+                        );
+                        this.save_game_tuning(
+                            json!({"env": env}),
+                            Some(t!(
+                                "D3DMetal cache setting saved (it applies at the game's next start)"
+                            )),
+                            cx,
+                        )
+                    },
+                ),
+                narrow,
+            ));
+        }
         rows.push(p.setting_row(
             t!("OpenGL renderer"),
             if tunable {

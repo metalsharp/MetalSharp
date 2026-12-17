@@ -11,6 +11,8 @@ static LINUXHOST: AtomicBool = AtomicBool::new(false);
 static LINUXHOST_AVAILABLE: AtomicBool = AtomicBool::new(false);
 static FEX_D3DMETAL: AtomicBool = AtomicBool::new(false);
 static CROSSARCHITECTURE: AtomicBool = AtomicBool::new(false);
+static D3DMETAL_CACHE: AtomicBool = AtomicBool::new(false);
+static D3DMETAL_CACHE_NATIVE: AtomicBool = AtomicBool::new(false);
 
 /// LinuxHost, the toggle's third place: on the FEX runtime, every launch goes to MetalSharp Wine's Linux engine
 /// (`wine -linuxhost`). The backend reports it as `linuxhost` in `GET /status`.
@@ -33,6 +35,17 @@ pub fn fex_has_d3dmetal() -> bool {
 /// it, on macOS 27 (`crossarchitecture_available` in `GET /status`; an older backend leaves it out).
 pub fn crossarchitecture_available() -> bool {
     is_fex() && CROSSARCHITECTURE.load(Ordering::Relaxed)
+}
+
+/// Whether the active runtime's Wine can keep a D3DMetal game's pipelines from one launch to the next
+/// (`d3dmetal_cache_available` in `GET /status`; an older backend leaves it out).
+pub fn d3dmetal_cache_available() -> bool {
+    D3DMETAL_CACHE.load(Ordering::Relaxed)
+}
+
+/// Whether it can also give Metal's own shader cache more room instead (`d3dmetal_cache_native_available`).
+pub fn d3dmetal_cache_native_available() -> bool {
+    D3DMETAL_CACHE_NATIVE.load(Ordering::Relaxed)
 }
 
 /// Records the lane from a reply that has it (`/status`, `/runtime/state`); returns whether it came or went.
@@ -79,11 +92,14 @@ pub fn app_name() -> &'static str {
 /// Returns whether the active runtime or its lanes changed, so lane lists built for the old one get rebuilt.
 pub fn set_from_reply(reply: &Value) -> bool {
     set_linuxhost_from_reply(reply);
-    if let Some(available) = reply
-        .get("crossarchitecture_available")
-        .and_then(Value::as_bool)
-    {
-        CROSSARCHITECTURE.store(available, Ordering::Relaxed);
+    for (key, flag) in [
+        ("crossarchitecture_available", &CROSSARCHITECTURE),
+        ("d3dmetal_cache_available", &D3DMETAL_CACHE),
+        ("d3dmetal_cache_native_available", &D3DMETAL_CACHE_NATIVE),
+    ] {
+        if let Some(available) = reply.get(key).and_then(Value::as_bool) {
+            flag.store(available, Ordering::Relaxed);
+        }
     }
     let lanes_changed = set_d3dmetal_from_reply(reply);
     store_reply(&FEX, &APP_FEX, reply) || lanes_changed
