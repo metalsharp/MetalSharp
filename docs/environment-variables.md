@@ -47,7 +47,7 @@ Try one at a time, and remove it if it does not help.
 | Problem | Lane or runtime | Try |
 | --- | --- | --- |
 | Stutter the first time an effect appears | Mullion | `MULLION_ASYNC_PSO=1`. Objects can appear a frame or two late. |
-| Stutter that comes back at every launch | D3DMetal, macOS 26 or later | `METALSHARP_PIPELINE_CACHE=1`. Experimental. |
+| Stutter that comes back at every launch | D3DMetal, macOS 26 or later | **Graphics > D3DMetal cache**, or `METALSHARP_PIPELINE_CACHE=1`. Experimental. |
 | A Direct3D 12 game runs out of memory | Mullion | **Graphics > Mullion > Memory saver**, or `MULLION_LOSSY_TEXTURES=1` (M2 and later) |
 | Crash or freeze with ray tracing | Mullion | `MULLION_D3D12_RAYTRACING=0` |
 | Crash or freeze with ray tracing | VKD3D / DXVK | `VKD3D_CONFIG=nodxr` |
@@ -221,8 +221,8 @@ D3DMetal is Apple's, and MetalSharp sets what it needs, including the GPU that D
 
 | Variable | Values | What it does |
 | --- | --- | --- |
-| `METALSHARP_PIPELINE_CACHE` | `1` on, `0` off (default), `full` | Keeps the game's Metal pipelines from one launch to the next, to cut stutter. Needs macOS 26 or later. The first run still compiles them. `full` also keeps Metal 4's, which can make compiling slower. Experimental, and not used with the **EAC** switch on. |
-| `METALSHARP_PIPELINE_CACHE_MAX_MB` | A size in MB, default `10240` | The most that cache may take for one game. It always leaves 10 GB free on the disk. |
+| `METALSHARP_PIPELINE_CACHE` | `1`, `full`, `hack`, `0` off (default) | Cuts stutter that comes back at every launch. The first run still compiles everything. `1` keeps the game's Metal pipelines for the next launch, on macOS 26 or later. `full` also keeps Metal 4's, which can make compiling slower. `hack` gives Metal's own shader cache 8 GB instead of 1, on macOS 27.2 or later; MetalSharp Wine 16.0 does not have it and takes it as off. Experimental, and not used with the **EAC** switch on. App setting: **D3DMetal cache** (**Pipelines** is `1`, **Metal 8 GB** is `hack`). |
+| `METALSHARP_PIPELINE_CACHE_MAX_MB` | A size in MB, default `10240`, or `8192` with `hack` | With `1` and `full`, the most that cache may take for one game. It always leaves 10 GB free on the disk. With `hack`, the size of each of Metal's two stores for the game, from `1025` to `8192`. |
 
 ## MetalVR
 

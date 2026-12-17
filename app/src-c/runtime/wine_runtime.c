@@ -192,16 +192,14 @@ bool ms_wine_linuxhost_available(const char* home) {
            access(front, X_OK) == 0 && access(wine, X_OK) == 0;
 }
 
-/* Whether the installed MetalSharp Wine's ntdll has a word in it (under 64 characters): what it can do by its own
- * word, whatever its release, local builds included. */
-static bool fex_ntdll_has(const char* home, const char* marker) {
+/* Whether a file of the installed Wine has a word in it (under 64 characters): what it can do by its own word,
+ * whatever its release, local builds included. */
+static bool wine_file_has(const char* home, const char* name, const char* marker) {
     char path[PATH_MAX], buffer[65536 + 64];
     size_t size = strlen(marker), kept = 0, got;
     bool found = false;
     FILE* file;
-    if (!format_path(path, sizeof(path), "%s/%s", home,
-                     "runtime/MetalSharp-Wine.app/Contents/lib/wine/aarch64-unix/ntdll.so") ||
-        !(file = fopen(path, "rb")))
+    if (!format_path(path, sizeof(path), "%s/%s", home, name) || !(file = fopen(path, "rb")))
         return false;
     /* read in pieces, each searched with the end of the one before, so a marker across two pieces is found too */
     while (!found && (got = fread(buffer + kept, 1, sizeof(buffer) - kept, file)) > 0) {
@@ -213,6 +211,10 @@ static bool fex_ntdll_has(const char* home, const char* marker) {
     }
     fclose(file);
     return found;
+}
+
+static bool fex_ntdll_has(const char* home, const char* marker) {
+    return wine_file_has(home, "runtime/MetalSharp-Wine.app/Contents/lib/wine/aarch64-unix/ntdll.so", marker);
 }
 
 /* Whether the installed MetalSharp Wine hands a launcher's EAC game to the Linux engine (its ntdll reads
@@ -237,6 +239,28 @@ bool ms_wine_crossarchitecture_available(const char* home) {
             access(path, R_OK) != 0)
             return false;
     return fex_ntdll_has(home, "libcrossarchitecture.dll");
+}
+
+/* The D3DMetal cache is a library Wine's loader brings into each program (MetalSharp Wine 16.0 and later), which reads
+ * METALSHARP_PIPELINE_CACHE there. A game on the Linux engine does not go through that loader. */
+static bool d3dmetal_cache_has(const char* home, const char* marker) {
+    if (!home || ms_wine_linuxhost_on(home) || (ms_wine_is_fex() && !ms_wine_fex_d3dmetal_available(home)))
+        return false;
+    return wine_file_has(home,
+                         ms_wine_is_fex() ? "runtime/MetalSharp-Wine.app/Contents/lib/libmetalsharp-cache.dylib"
+                                          : "runtime/wine/lib/wine/x86_64-unix/libmetalsharp-cache.dylib",
+                         marker);
+}
+
+bool ms_wine_d3dmetal_cache_available(const char* home) {
+    int major = ms_host_macos_major();
+    return (major == 0 || major >= 26) && d3dmetal_cache_has(home, "METALSHARP_PIPELINE_CACHE");
+}
+
+/* After 16.0, on the macOS versions whose shader cache the library knows; the marker starts its log line */
+bool ms_wine_d3dmetal_cache_native_available(const char* home) {
+    int version = ms_host_macos_version();
+    return version >= 2702 && version < 2800 && d3dmetal_cache_has(home, "metalsharp: shader cache:");
 }
 
 bool ms_wine_linuxhost_on(const char* home) {
@@ -1943,6 +1967,10 @@ char* ms_wine_runtimes_json(const char* home) {
     ms_json_writer_bool(&writer, ms_wine_fex_d3dmetal_available(home));
     ms_json_writer_key(&writer, "crossarchitecture_available");
     ms_json_writer_bool(&writer, ms_wine_crossarchitecture_available(home));
+    ms_json_writer_key(&writer, "d3dmetal_cache_available");
+    ms_json_writer_bool(&writer, ms_wine_d3dmetal_cache_available(home));
+    ms_json_writer_key(&writer, "d3dmetal_cache_native_available");
+    ms_json_writer_bool(&writer, ms_wine_d3dmetal_cache_native_available(home));
     ms_json_writer_object_end(&writer);
     return ms_json_writer_take(&writer);
 }
