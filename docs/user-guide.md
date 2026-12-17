@@ -283,6 +283,7 @@ Some rows only show for certain games, stores or runtimes.
 - Not every Direct3D 9 game works with Remix. Games that draw with shaders of their own often need a mod made for them.
 - NVIDIA's DLSS and Ray Reconstruction are not available. Remix uses its own upscaler and denoiser.
 - Remix writes its logs to `rtx-remix/logs` beside the game.
+- A game with Remix in its folder uses its own `dxvk.conf`, not the lane's. On the FEX runtime it also runs without Steam's overlay, which crashes Remix there.
 - To go back, turn the setting off and remove Remix's files from the game's folder.
 
 ### Runtime
