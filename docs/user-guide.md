@@ -282,7 +282,8 @@ Some rows only show for certain games, stores or runtimes.
 - It works with any graphics lane: the game uses Remix's `d3d9.dll` instead of the lane's.
 - Not every Direct3D 9 game works with Remix. Games that draw with shaders of their own often need a mod made for them.
 - NVIDIA's DLSS Ray Reconstruction runs on Apple's MetalFX, with a MetalSharp Wine newer than 16.0. With an older one Remix uses its own upscaler and denoiser.
-- Remix's sparse rendering, which traces only part of the pixels each frame, is off. `RTX_SPARSE_RENDERING_ENABLE=1` in the game's launch options turns it on: a little faster, with visible grain where the picture moves.
+- Remix's sparse rendering, which traces only part of the pixels each frame, is off, also in games that turn it on themselves, such as Portal with RTX. `RTX_SPARSE_RENDERING_ENABLE=1` in the game's launch options turns it on: about 12% faster, with what is behind glass smeared where the picture moves.
+- `METALSHARP_DLSS_SCALE=ultra_performance` in the game's launch options has Remix render at a third of the screen's width (640x360 for 1080p) instead of half: in a test room behind glass, frames took about half the time, a little softer.
 - Leave **Ray Reconstruction** on in Remix's menu while DLSS is chosen. Without it Remix renders at full resolution, which is much slower.
 - Remix writes its logs to `rtx-remix/logs` beside the game.
 - A game with Remix in its folder uses its own `dxvk.conf`, not the lane's. On the FEX runtime it also runs without Steam's overlay, which crashes Remix there.

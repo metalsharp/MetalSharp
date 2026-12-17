@@ -1162,16 +1162,18 @@ static void test_rtx_remix_game(const char* root) {
         set_direct_game_env(home, prefix, 2012840, lanes[l], lanes[l], NULL, game);
         assert(!getenv("DXVK_CONFIG_FILE") && !getenv("DXVK_LOG_PATH"));
         assert(getenv("METALSHARP_VULKAN_DLSS") && !strcmp(getenv("METALSHARP_VULKAN_DLSS"), "1"));
+        assert(getenv("RTX_SPARSE_RENDERING_ENABLE") && !strcmp(getenv("RTX_SPARSE_RENDERING_ENABLE"), "0"));
         overrides = getenv("WINEDLLOVERRIDES");
         assert(ms_wine_is_fex() == (overrides && strstr(overrides, "gameoverlayrenderer64,gameoverlayrenderer=d")));
     }
     /* a game Steam starts does not take them from the Steam client either */
     unsetenv("METALSHARP_VULKAN_DLSS"); /* the file holds what differs from here */
+    unsetenv("RTX_SPARSE_RENDERING_ENABLE");
     assert(ms_steam_write_game_launch_env(home, 2012840, "vkd3d", game, path));
     snprintf(path, sizeof(path), "%s/.metalsharp/launch.env", game);
     text = read_bounded_file(path);
     assert(text && strstr(text, "\n-DXVK_CONFIG_FILE\n") && strstr(text, "\n-DXVK_LOG_PATH\n"));
-    assert(strstr(text, "\nMETALSHARP_VULKAN_DLSS=1\n"));
+    assert(strstr(text, "\nMETALSHARP_VULKAN_DLSS=1\n") && strstr(text, "\nRTX_SPARSE_RENDERING_ENABLE=0\n"));
     free(text);
 
     /* without Remix the lane's files stay */
@@ -1180,7 +1182,7 @@ static void test_rtx_remix_game(const char* root) {
     snprintf(path, sizeof(path), "%s/other", home);
     set_direct_game_env(home, prefix, 570, "vkd3d", "vkd3d", NULL, path);
     assert(getenv("DXVK_CONFIG_FILE") && getenv("DXVK_LOG_PATH"));
-    assert(!getenv("METALSHARP_VULKAN_DLSS"));
+    assert(!getenv("METALSHARP_VULKAN_DLSS") && !getenv("RTX_SPARSE_RENDERING_ENABLE"));
     _exit(0);
 }
 

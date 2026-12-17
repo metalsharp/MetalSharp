@@ -6123,8 +6123,12 @@ static void set_direct_game_env(const char* home, const char* prefix, unsigned i
         unsetenv("DXVK_LOG_PATH");
         /* DLSS Ray Reconstruction on MetalFX, for Vulkan programs (MetalSharp Wine's winevulkan) */
         setenv("METALSHARP_VULKAN_DLSS", "1", 1);
+        /* Sparse rendering, which games such as Portal with RTX turn on in their rtx.conf, smears what is behind glass
+         * with MetalFX for 12% less time: off over the game's choice, the user's own launch options over this */
+        setenv("RTX_SPARSE_RENDERING_ENABLE", "0", 1);
     } else {
         unsetenv("METALSHARP_VULKAN_DLSS");
+        unsetenv("RTX_SPARSE_RENDERING_ENABLE");
     }
     if (pipeline_overrides(env_pipeline))
         setenv("WINEDLLOVERRIDES", pipeline_overrides(env_pipeline), 1);
@@ -6220,7 +6224,7 @@ static bool launch_env_skipped(const char* name, size_t length) {
  * none of them. */
 static const char* const launch_env_route_names[] = {
     "GRAPHICS_BACKEND", "MULLION_CONFIG_FILE", "DXMT_CONFIG_FILE", "DXMT_CONFIG", "MULLION_CONFIG",
-    "METALSHARP_VULKAN_DLSS", "VKD3D_CONFIG_FILE", "DXVK_CONFIG_FILE", "DXVK_CONFIG",
+    "METALSHARP_VULKAN_DLSS", "RTX_SPARSE_RENDERING_ENABLE", "VKD3D_CONFIG_FILE", "DXVK_CONFIG_FILE", "DXVK_CONFIG",
     "WINEDLLOVERRIDES", "OPENGL_BACKEND", "WINEMETALGL_EMULATE_MODES",
     "DXVK_STATE_CACHE_PATH", "DXVK_LOG_PATH", "DXVK_LOG_LEVEL", "VKD3D_DEBUG", "VKD3D_CONFIG", "VKD3D_FRAME_RATE",
     "VKD3D_SHADER_CACHE_PATH", "MULLION_SHADER_CACHE_PATH", "MULLION_LOG_PATH", "MS_GSBASE_SWITCH",
