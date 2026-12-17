@@ -96,6 +96,7 @@ Games confirmed playable by users or the developer, grouped by launch route. Man
 | Dwarf Fortress | 975370 | |
 | Caves Of Qud | 333640 | |
 | Skyrim: Special Edition | 489830 | |
+| Quake II RTX | 1089130 | Vulkan path tracing; needs the MetalVulkan after 13.0. Starts with its dynamic resolution on (60 fps target, down to 33%). |
 
 ---
 

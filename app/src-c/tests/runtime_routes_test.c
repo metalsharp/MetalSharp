@@ -3052,6 +3052,22 @@ int main(int argc, char** argv) {
         assert(count == 2 && !strcmp(args[0], "-api") && !strcmp(args[1], "Vulkan"));
     }
     {
+        /* Quake II RTX: dynamic resolution on the MetalVulkan lanes only */
+        static const char* const lanes[] = {"vkd3d", "dxvk"};
+        for (size_t l = 0; l < 2; l++) {
+            char* args[16] = {0};
+            size_t count = 0;
+            build_launch_args(1089130, lanes[l], args, &count, sizeof(args) / sizeof(args[0]));
+            assert(count == 9 && !strcmp(args[0], "+set") && !strcmp(args[1], "drs_enable") && !strcmp(args[2], "1"));
+            assert(!strcmp(args[4], "drs_target") && !strcmp(args[5], "60"));
+            assert(!strcmp(args[7], "drs_minscale") && !strcmp(args[8], "33"));
+        }
+        char* args[16] = {0};
+        size_t count = 0;
+        build_launch_args(1089130, "d3dmetal", args, &count, sizeof(args) / sizeof(args[0]));
+        assert(count == 0);
+    }
+    {
         char* launcher = join(home, "prefix-steam/drive_c/Program Files/Rockstar Games/Launcher/Launcher.exe");
         char wine_path[PATH_MAX + 3];
         char resolved[PATH_MAX];
