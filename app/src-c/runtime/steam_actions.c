@@ -1351,6 +1351,14 @@ static void build_launch_args(unsigned id, const char* pipeline, char** argv, si
         append_launch_arg(argv, count, max, "-vulkan");
     if (id == 949230)
         append_launch_arg(argv, count, max, "-force-vulkan");
+    /* Quake II RTX path traces on MetalVulkan: its own dynamic resolution, aiming at 60 fps and going down to a third
+     * of the width, made it run well on an M6. The player's own launch options come after these. */
+    if (id == 1089130 && (!strcmp(pipeline, "vkd3d") || !strcmp(pipeline, "dxvk"))) {
+        static const char* const quake2_rtx_args[] = {"+set", "drs_enable",   "1", "+set", "drs_target", "60",
+                                                      "+set", "drs_minscale", "33"};
+        for (size_t i = 0; i < sizeof(quake2_rtx_args) / sizeof(quake2_rtx_args[0]); i++)
+            append_launch_arg(argv, count, max, quake2_rtx_args[i]);
+    }
     /* RDR2's Vulkan renderer is for VKD3D's MoltenVK lane; D3DMetal has no Vulkan. MetalSharp Wine (fex, and the
      * x86_64 app) runs its DX12 renderer on VKD3D-Proton. */
     if (id == 1174180 && !strcmp(pipeline, "vkd3d") && !ms_wine_is_fex() && !x86_64_metalsharp_wine()) {
