@@ -2,6 +2,7 @@
 // clang-format off
 #include "../runtime/steam_actions.c"
 #include "../runtime/ubisoft.c"
+#include "metalsharp_backend/metalvr.h"
 #include "metalsharp_backend/d3dmetal.h"
 #include "metalsharp_backend/metalfx.h"
 #include "metalsharp_backend/frame_rate.h"
@@ -687,6 +688,62 @@ static void test_d3dmetal_runtime_choice(const char* home) {
     else
         unsetenv("METALSHARP_HOST_MACOS");
     free(host);
+}
+
+/* An installed MetalVR older than MetalSharp's release is replaced by it, whole, from an archive whose SHA-256
+ * matches; a wrong archive leaves the old one, and a newer one or one marked to keep is not touched. */
+static void test_metalvr_update(const char* root) {
+    char home[PATH_MAX], command[PATH_MAX * 6], url[PATH_MAX], sha[128] = "", wanted[64];
+    const char* release = ms_metalvr_release();
+    char* text;
+    FILE* pipe;
+    snprintf(home, sizeof(home), "%s/metalvr-update", root);
+    /* a release archive of the wanted version, and an installed 0.0.1 */
+    snprintf(command, sizeof(command),
+             "set -e; d='%s'; n=metalvr-%s-macos-arm64; mkdir -p \"$d/src/$n/bin\" \"$d/src/$n/lib/metalvr\" "
+             "\"$d/src/$n/share\" \"$d/metalvr-runtime/bin\" \"$d/metalvr-runtime/lib/metalvr\" \"$d/metalvr\"; "
+             "for f in metalvrd metalvr; do printf '#!/bin/sh\\n' > \"$d/src/$n/bin/$f\"; "
+             "printf '#!/bin/sh\\n' > \"$d/metalvr-runtime/bin/$f\"; done; "
+             "chmod +x \"$d/src/$n/bin/\"* \"$d/metalvr-runtime/bin/\"*; "
+             "echo 'MetalVR %s (test)' > \"$d/src/$n/lib/metalvr/VERSION\"; echo new > \"$d/src/$n/share/mark\"; "
+             "echo 'MetalVR 0.0.1 (old)' > \"$d/metalvr-runtime/lib/metalvr/VERSION\"; "
+             "echo old > \"$d/metalvr-runtime/leftover\"; tar -czf \"$d/release.tar.gz\" -C \"$d/src\" \"$n\"",
+             home, release, release);
+    assert(system(command) == 0);
+    snprintf(command, sizeof(command), "shasum -a 256 '%s/release.tar.gz' | cut -d' ' -f1", home);
+    assert((pipe = popen(command, "r")) && fgets(sha, sizeof(sha), pipe));
+    pclose(pipe);
+    sha[strcspn(sha, "\n")] = '\0';
+    snprintf(url, sizeof(url), "file://%s/release.tar.gz", home);
+    snprintf(wanted, sizeof(wanted), "MetalVR %s (test)\n", release);
+
+    assert(ms_metalvr_outdated(home));
+    /* an archive that is not the release's: nothing changes */
+    assert(!ms_metalvr_update_from(home, true, url, "0000000000000000000000000000000000000000000000000000000000000000"));
+    text = read_hook_fixture(home, "metalvr-runtime/lib/metalvr/VERSION");
+    assert(text && !strcmp(text, "MetalVR 0.0.1 (old)\n"));
+    free(text);
+    /* marked to keep: not outdated */
+    fixture(home, "metalvr/keep-installed", "");
+    assert(!ms_metalvr_outdated(home));
+    snprintf(command, sizeof(command), "%s/metalvr/keep-installed", home);
+    assert(unlink(command) == 0 && ms_metalvr_outdated(home));
+    /* the update: the new one whole, nothing of the old */
+    assert(ms_metalvr_update_from(home, true, url, sha) && !ms_metalvr_outdated(home));
+    text = read_hook_fixture(home, "metalvr-runtime/lib/metalvr/VERSION");
+    assert(text && !strcmp(text, wanted));
+    free(text);
+    assert(!read_hook_fixture(home, "metalvr-runtime/leftover"));
+    text = read_hook_fixture(home, "metalvr-runtime/share/mark");
+    assert(text && !strcmp(text, "new\n"));
+    free(text);
+    snprintf(command, sizeof(command), "%s/metalvr/update.lock", home);
+    assert(access(command, F_OK) != 0);
+    /* a newer one than MetalSharp's, as a build of one's own: left alone */
+    fixture(home, "metalvr-runtime/lib/metalvr/VERSION", "MetalVR 99.0.0 (own)\n");
+    assert(!ms_metalvr_outdated(home));
+    fixture(home, "metalvr-runtime/lib/metalvr/VERSION", "something else\n");
+    assert(!ms_metalvr_outdated(home));
 }
 
 /* #921: a backend whose own environment already has the route's D3DMetal folder (from an earlier launch) still
@@ -1782,6 +1839,7 @@ int main(int argc, char** argv) {
     test_cs2_d3dmetal_cursor(home);
     test_steam_overlay_off(home);
     test_steamvr_launch_env(home);
+    test_metalvr_update(home);
     test_launch_env_has_d3dmetal_runtime(home);
     test_dune_awakening_rule(home);
     test_rtx_remix_game(home);

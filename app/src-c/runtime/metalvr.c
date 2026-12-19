@@ -307,10 +307,131 @@ static void register_runtimes(const char* home, char* helper) {
     }
 }
 
+/* ---- the release MetalSharp installs, and keeps an installed MetalVR at ---- */
+
+#define METALVR_RELEASE     "0.4.0"
+#define METALVR_RELEASE_SHA "5b054e0bf8cfb85d94c26a371c50ffb9aac23f539840a1b8aa5fc3e7dae5f42f"
+#define METALVR_RELEASE_URL                                                                                            \
+    "https://github.com/metalsharp/MetalVR/releases/download/v" METALVR_RELEASE "/metalvr-" METALVR_RELEASE           \
+    "-macos-arm64.tar.gz"
+
+const char* ms_metalvr_release(void) {
+    return METALVR_RELEASE;
+}
+
+/* "1.2.3" as a number that orders versions; false if text does not start with one */
+static bool version_number(const char* text, unsigned long* number) {
+    unsigned parts[3] = {0, 0, 0};
+    int count = sscanf(text, "%u.%u.%u", &parts[0], &parts[1], &parts[2]);
+    if (count < 1 || parts[0] > 999 || parts[1] > 999 || parts[2] > 999)
+        return false;
+    *number = parts[0] * 1000000ul + parts[1] * 1000ul + parts[2];
+    return true;
+}
+
+/* Whether the installed MetalVR is older than this MetalSharp's release (lib/metalvr/VERSION: "MetalVR 0.3.0 (...").
+ * A newer one, one whose version cannot be read, and one the user marked to keep (~/.metalsharp/metalvr/keep-installed,
+ * for a build of their own) are left alone. */
+bool ms_metalvr_outdated(const char* home) {
+    char path[1024], line[128] = "", server[1024], helper[1024];
+    unsigned long installed, wanted;
+    FILE* file;
+    if (!installed_paths(home, server, sizeof(server), helper, sizeof(helper)))
+        return false;
+    if (path_join(path, sizeof(path), home, "metalvr/keep-installed") && access(path, F_OK) == 0)
+        return false;
+    if (!path_join(path, sizeof(path), home, "metalvr-runtime/lib/metalvr/VERSION") || !(file = fopen(path, "r")))
+        return false;
+    if (!fgets(line, sizeof(line), file))
+        line[0] = '\0';
+    fclose(file);
+    return !strncmp(line, "MetalVR ", 8) && version_number(line + 8, &installed) &&
+           version_number(METALVR_RELEASE, &wanted) && installed < wanted;
+}
+
+/* Replaces an installed MetalVR with this release: downloaded, checked against its SHA-256, and swapped in whole, so
+ * a failed download leaves the old one. Not while the VR server runs. One update at a time (a lock folder, taken for
+ * stale after 30 minutes); a second one waits for the first and then finds nothing to do. */
+static const char update_script[] =
+    "set -eu\n"
+    "T=\"$MS_HOME/metalvr-runtime\"\n"
+    "L=\"$MS_HOME/metalvr/update.lock\"\n"
+    "mkdir -p \"$MS_HOME/metalvr\" \"$MS_HOME/logs\"\n"
+    "exec >>\"$MS_HOME/logs/metalvr-update.log\" 2>&1\n"
+    "find \"$L\" -maxdepth 0 -mmin +30 -exec rmdir {} \\; 2>/dev/null || true\n"
+    "n=0\n"
+    "until mkdir \"$L\" 2>/dev/null; do n=$((n+1)); [ $n -lt 300 ] || exit 4; sleep 1; done\n"
+    "D=$(mktemp -d)\n"
+    "trap 'rmdir \"$L\" 2>/dev/null; rm -rf \"$D\"' EXIT\n"
+    "if grep -q \"^MetalVR $MS_VERSION \" \"$T/lib/metalvr/VERSION\" 2>/dev/null; then exit 0; fi\n"
+    "echo \"$(date '+%Y-%m-%d %H:%M:%S') updating MetalVR to $MS_VERSION\"\n"
+    "curl -fsSL --retry 2 --max-time 600 -o \"$D/metalvr.tar.gz\" \"$MS_URL\"\n"
+    "echo \"$MS_SHA  $D/metalvr.tar.gz\" | shasum -a 256 -c - >/dev/null\n"
+    "tar -xzf \"$D/metalvr.tar.gz\" -C \"$D\"\n"
+    "N=\"$D/metalvr-$MS_VERSION-macos-arm64\"\n"
+    "[ -x \"$N/bin/metalvrd\" ] && [ -x \"$N/bin/metalvr\" ] && [ -d \"$N/lib/metalvr\" ]\n"
+    "xattr -dr com.apple.quarantine \"$N\" 2>/dev/null || true\n"
+    "if pgrep -f \"^$T/bin/metalvrd\" >/dev/null; then echo 'the VR server is running: not updated'; exit 3; fi\n"
+    "rm -rf \"$T.new\" \"$T.old\"\n"
+    "mkdir -p \"$T.new\"\n"
+    "cp -Rp \"$N/bin\" \"$N/lib\" \"$N/share\" \"$T.new/\"\n"
+    "mv \"$T\" \"$T.old\"\n"
+    "mv \"$T.new\" \"$T\"\n"
+    "rm -rf \"$T.old\"\n"
+    "echo \"installed: $(cat \"$T/lib/metalvr/VERSION\")\"\n";
+
+bool ms_metalvr_update_from(const char* home, bool wait, const char* url, const char* sha) {
+    pid_t pid = fork();
+    int status = 0;
+    if (pid == 0) {
+        int null = open("/dev/null", O_RDWR);
+        if (!wait) {
+            pid_t detached = fork(); /* the backend does not wait for the download */
+            if (detached != 0)
+                _exit(detached > 0 ? 0 : 127);
+            setsid();
+        }
+        if (null >= 0) {
+            dup2(null, STDIN_FILENO);
+            dup2(null, STDOUT_FILENO);
+            dup2(null, STDERR_FILENO);
+        }
+        for (int fd = 3; fd < 1024; fd++) /* the backend's socket must not stay bound to it */
+            close(fd);
+        setenv("MS_HOME", home, 1);
+        setenv("MS_VERSION", METALVR_RELEASE, 1);
+        setenv("MS_URL", url, 1);
+        setenv("MS_SHA", sha, 1);
+        execl("/bin/sh", "sh", "-c", update_script, (char*)NULL);
+        _exit(127);
+    }
+    if (pid > 0) {
+        pid_t waited;
+        do {
+            waited = waitpid(pid, &status, 0);
+        } while (waited < 0 && errno == EINTR);
+    }
+    return pid > 0 && WIFEXITED(status) && WEXITSTATUS(status) == 0 && (!wait || !ms_metalvr_outdated(home));
+}
+
+/* An installed MetalVR that is older than this MetalSharp's is updated by itself: in the background the first time
+ * the app asks about the VR server after MetalSharp starts, and before the server starts. */
+static void update_in_background_once(const char* home) {
+    static bool asked;
+    if (asked)
+        return;
+    asked = true;
+    if (ms_metalvr_outdated(home) && !server_listening()) {
+        ms_log_event(home, "MetalVR: updating the installed MetalVR to " METALVR_RELEASE);
+        (void)ms_metalvr_update_from(home, false, METALVR_RELEASE_URL, METALVR_RELEASE_SHA);
+    }
+}
+
 char* ms_metalvr_status_json(const char* home) {
     char server[1024], helper[1024];
     if (!installed_paths(home, server, sizeof(server), helper, sizeof(helper)))
         return reply(home, true, false, "MetalVR is not installed");
+    update_in_background_once(home);
     return reply(home, true, server_listening(), NULL);
 }
 
@@ -325,6 +446,14 @@ char* ms_metalvr_start_json(const char* home, int* status) {
         return reply(home, false, false, "MetalVR is not installed: ~/.metalsharp/metalvr-runtime has no metalvrd");
     }
     if (!server_listening()) {
+        /* an older MetalVR is brought up to date first; if that fails, the installed one still starts */
+        if (ms_metalvr_outdated(home)) {
+            bool updated = ms_metalvr_update_from(home, true, METALVR_RELEASE_URL, METALVR_RELEASE_SHA);
+            ms_log_event(home, updated ? "MetalVR: updated to " METALVR_RELEASE
+                                       : "MetalVR: the update to " METALVR_RELEASE
+                                         " failed (see ~/.metalsharp/logs/metalvr-update.log); starting the "
+                                         "installed one");
+        }
         read_choice(home, &choice);
         if (!start_server(home, server, &choice)) {
             if (status)
@@ -377,9 +506,6 @@ char* ms_metalvr_prepare(const char* home) {
 }
 
 /* ---- the headset (the game settings' Headset tab) ---- */
-
-#define METALVR_RELEASE     "0.4.0"
-#define METALVR_RELEASE_SHA "5b054e0bf8cfb85d94c26a371c50ffb9aac23f539840a1b8aa5fc3e7dae5f42f"
 
 static char* headset_reply(const char* home, const char* error) {
     char server[1024], helper[1024];
@@ -510,9 +636,7 @@ char* ms_metalvr_setup_json(const char* home, const char* body, size_t length, i
     if (!strcmp(step, "install")) {
         snprintf(script, sizeof(script),
                  "cd \"$(mktemp -d)\"\n"
-                 "curl -fL --progress-bar -o metalvr.tar.gz "
-                 "https://github.com/metalsharp/MetalVR/releases/download/v" METALVR_RELEASE
-                 "/metalvr-" METALVR_RELEASE "-macos-arm64.tar.gz\n"
+                 "curl -fL --progress-bar -o metalvr.tar.gz " METALVR_RELEASE_URL "\n"
                  "echo '" METALVR_RELEASE_SHA "  metalvr.tar.gz' | shasum -a 256 -c -\n"
                  "tar -xzf metalvr.tar.gz\n"
                  "metalvr-" METALVR_RELEASE "-macos-arm64/bin/metalvr-rift install");
