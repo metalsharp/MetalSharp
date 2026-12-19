@@ -1,5 +1,38 @@
 # Changelog
 
+## v1.15.0 — 2026-12-19
+
+MetalSharp 1.15.0 runs on [MetalSharp Wine 17.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v17.0) on both runtimes: DOOM Eternal with DLSS and ray tracing, RTX Remix games, Direct3D 9 on Mullion, Metal Reflex and more gamepads. The app can be used with a gamepad and from inside a VR headset, and has new settings for each game.
+
+### Added
+
+- **A gamepad works all of MetalSharp** (#919, #920) — PlayStation, Xbox, Nintendo, 8BitDo and Steam Controller gamepads move a white ring over everything that can be pressed. Text fields open an on-screen keyboard, and files are chosen in MetalSharp's own file chooser.
+- **MetalSharp's window in the VR headset** (#919) — while the VR server runs, the controllers point and click on MetalSharp in the headset's home, so games start without taking the headset off.
+- **Loading animations** (#920) — Play shows the spinning MetalSharp mark and "Loading…" until the game has a window. A light runs along the footer while a game starts or something installs.
+- **Metal Reflex** (#920) — Game Settings > Graphics: Game, On, Boost or Off, where the installed Wine has it.
+- **Mod loader** (#920) — Game Settings > Advanced finds BepInEx, MelonLoader, UE4SS, an ASI loader or a script extender in the game's folder and has the game load it.
+- **Wine tools** (#920) — Game Settings > Advanced: Wine configuration, registry editor, task manager, command prompt, control panel, installed programs and **Run a program…**, each in the game's prefix.
+- **Favorite** (#920) — Game Settings > Presentation puts a game first on its store page.
+- **Three themes** (#920) — Ocean, Honey and Neon.
+- **D3DMetal cache setting for each game** (#916) — Game Settings chooses between the pipeline cache's modes. Game Settings > Storage counts its files, and **Remove Shader Cache** deletes them.
+- **RTX Remix setting for each game** (#917) — off by default. Games with Remix in their folder start the right program, run without Steam's overlay on the FEX runtime, and keep their own DXVK settings.
+- **Quake II RTX** (#918) — dynamic resolution on the VKD3D and DXVK lanes.
+- **Dune: Awakening sets itself up** (#921 by Apo-K, #923) — MetalSharp starts `DuneSandbox.exe` with the game's own `-nobattleye` option, and on D3DMetal turns Nanite and frame generation off in the game's `Engine.ini`.
+
+### Changed
+
+- **MetalSharp Wine 16.0 → 17.0** (#925) — both builds carry and download [MetalSharp Wine 17.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v17.0).
+- **MetalVR 0.3.0 → 0.4.0** (#923), and **an installed MetalVR updates itself** (#924) — an older one is replaced after MetalSharp updates, in the background or when the VR server starts. A file `~/.metalsharp/metalvr/keep-installed` keeps the installed one.
+- **Less memory** (#920) — only the chosen language's texts are read into memory.
+- **A Wine put into `~/.metalsharp/runtime` by hand stays** (#919) when a note beside it names the bundled one it replaced.
+- **Releases upload one file at a time** (#913, #914), each checked and retried, and publish when every file is there.
+
+### Fixed
+
+- **GPTK 3.0's D3DMetal below macOS 27** (#922, #923) — a game that the Steam client started could run on GPTK 4.0 beta 4. `launch.env` now always names D3DMetal's folder.
+- **BattlEye's programs are not taken for a game** (#923) by the executable search.
+- **Quest setup** (#919) — SteamVR's "Fail 461", the toast that asks to trust a headset, and the Screen Recording request, which is gone.
+
 ## v1.14.0 — 2026-12-15
 
 MetalSharp 1.14.0 runs on [MetalSharp Wine 16.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v16.0) on both runtimes. Games no longer hang or crash in CrossArchitecture the way they did in 1.13.0, Diablo II: Resurrected signs in when you start it from MetalSharp, every store's games take launch arguments and a resolution of your own, and an update that was not installed no longer locks you out.

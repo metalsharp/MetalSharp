@@ -73,7 +73,7 @@ Games confirmed playable by users or the developer, grouped by launch route. Man
 | Spider Man: Remastered | 1817070 | |
 | Dragon's Dogma 2 | 2054970 | |
 | Risk of Rain 2 | 632360 | |
-| Dune: Awakening | 1172710 | Single-player. From the release after 1.14.0 MetalSharp sets it up itself: it starts `DuneSandbox.exe` with the game's `-nobattleye` option, and its `Engine.ini` turns Nanite off (with it, rocks and walls break into shards) and asks the engine to keep frame generation off. If the game still turns XeFG on after its first benchmark and runs below 1 fps, turn frame generation off in its menu. On 1.14.0, choose `DuneSandbox.exe` as the launch executable, add the launch argument `-nobattleye` and put `r.Nanite=0` under `[SystemSettings]` in the game's `Engine.ini` yourself. |
+| Dune: Awakening | 1172710 | Single-player. From 1.15.0 MetalSharp sets it up itself: it starts `DuneSandbox.exe` with the game's `-nobattleye` option, and its `Engine.ini` turns Nanite off (with it, rocks and walls break into shards) and asks the engine to keep frame generation off. If the game still turns XeFG on after its first benchmark and runs below 1 fps, turn frame generation off in its menu. On 1.14.0, choose `DuneSandbox.exe` as the launch executable, add the launch argument `-nobattleye` and put `r.Nanite=0` under `[SystemSettings]` in the game's `Engine.ini` yourself. |
 
 
 
