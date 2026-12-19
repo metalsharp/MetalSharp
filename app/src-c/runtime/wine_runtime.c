@@ -263,15 +263,22 @@ bool ms_wine_d3dmetal_cache_native_available(const char* home) {
     return version >= 2702 && version < 2800 && d3dmetal_cache_has(home, "metalsharp: shader cache:");
 }
 
-/* Metal Reflex is in MetalVulkan's MoltenVK (after 13.0), which reads METALSHARP_REFLEX in the game. A game on the
- * Linux engine uses that engine's Vulkan. */
+/* Metal Reflex is in MetalVulkan's MoltenVK (after 13.0) and in Mullion's bridge library, each of which reads
+ * METALSHARP_REFLEX in the game. A game on the Linux engine uses that engine's graphics. */
 bool ms_wine_metal_reflex_available(const char* home) {
+    static const char* const mullion[] = {"runtime/wine/lib/mullion/aarch64-windows/winemetal.dll",
+                                          "runtime/wine/lib/mullion/x86_64-windows/winemetal.dll"};
     if (!home || ms_wine_linuxhost_on(home))
         return false;
-    return wine_file_has(home,
-                         ms_wine_is_fex() ? "runtime/MetalSharp-Wine.app/Contents/lib/libMoltenVK.dylib"
-                                          : "runtime/wine/lib/moltenvk-vkmt/libMoltenVK.dylib",
-                         "METALSHARP_REFLEX");
+    if (wine_file_has(home,
+                      ms_wine_is_fex() ? "runtime/MetalSharp-Wine.app/Contents/lib/libMoltenVK.dylib"
+                                       : "runtime/wine/lib/moltenvk-vkmt/libMoltenVK.dylib",
+                      "METALSHARP_REFLEX"))
+        return true;
+    for (size_t i = 0; i < sizeof(mullion) / sizeof(mullion[0]); i++)
+        if (wine_file_has(home, mullion[i], "METALSHARP_REFLEX"))
+            return true;
+    return false;
 }
 
 bool ms_wine_linuxhost_on(const char* home) {

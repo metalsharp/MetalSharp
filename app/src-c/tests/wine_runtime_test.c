@@ -204,6 +204,19 @@ static void test_metal_reflex(const char* scratch) {
     snprintf(command, sizeof(command), "echo METALSHARP_REFLEX >> '%s/%s/libMoltenVK.dylib'", home, library);
     EXPECT(system(command) == 0);
     EXPECT(ms_wine_metal_reflex_available(home));
+    /* or where its Mullion does */
+    snprintf(home, sizeof(home), "%s/metal-reflex-mullion-home", scratch);
+    setenv("METALSHARP_HOME", home, 1);
+    snprintf(command, sizeof(command),
+             "mkdir -p '%s/runtime/wine/lib/mullion/aarch64-windows' && echo WMTLatency > "
+             "'%s/runtime/wine/lib/mullion/aarch64-windows/winemetal.dll'",
+             home, home);
+    EXPECT(system(command) == 0);
+    EXPECT(!ms_wine_metal_reflex_available(home));
+    snprintf(command, sizeof(command),
+             "echo METALSHARP_REFLEX >> '%s/runtime/wine/lib/mullion/aarch64-windows/winemetal.dll'", home);
+    EXPECT(system(command) == 0);
+    EXPECT(ms_wine_metal_reflex_available(home));
     unsetenv("METALSHARP_HOME");
 }
 

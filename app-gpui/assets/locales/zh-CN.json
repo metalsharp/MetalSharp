@@ -490,7 +490,7 @@
  "Logs folder opened": "日志文件夹已打开",
  "Low Performance Mode disabled": "低性能模式已停用",
  "Low Performance Mode enabled": "低性能模式已启用",
- "Low input latency on MetalVulkan (DXVK, VKD3D-Proton and Vulkan games): each frame starts just                  late enough that it does not wait behind the one the GPU is drawing. Game leaves it to the game's                  own NVIDIA Reflex setting, On paces every game, Boost also asks macOS for exact timers and the                  fastest scheduling. This game only.": "MetalVulkan 上的低输入延迟（DXVK、VKD3D-Proton 和 Vulkan 游戏）：每一帧都恰好推迟到不必排在 GPU 正在绘制的那一帧之后才开始。“游戏”交由游戏自身的 NVIDIA Reflex 设置决定，“开”为每个游戏调整节奏，“增强”还会向 macOS 请求精确的定时器和最快的调度。仅限此游戏。",
+ "Low input latency on Mullion and MetalVulkan: each frame starts just                  late enough that it does not wait behind the one the GPU is drawing. Game leaves it to the game's                  own NVIDIA Reflex setting, On paces every game, Boost also asks macOS for exact timers and the                  fastest scheduling. This game only.": "Mullion 和 MetalVulkan 上的低输入延迟：每一帧都恰好推迟到不必排在 GPU 正在绘制的那一帧之后才开始。“游戏”交由游戏自身的 NVIDIA Reflex 设置决定，“开”为每个游戏调整节奏，“增强”还会向 macOS 请求精确的定时器和最快的调度。仅限此游戏。",
  "Low priority": "低优先级",
  "M E T A L S H A R P  ·  D I A G N O S T I C S": "M E T A L S H A R P  ·  诊 断",
  "METALVR SETUP": "METALVR 设置",

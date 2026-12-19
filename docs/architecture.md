@@ -117,7 +117,7 @@ Play clicked
 
 - The global setting is `retinaMode` in the config. It is off by default.
 - Game Settings > Advanced > Wine tools starts one of Wine's tools, or a program the user picks, in the prefix the game last started in (`POST /game-tuning/tool`; the prefix is recorded at each start in `config/game-tuning/<provider>/<id>.prefix`).
-- `GET /status` says whether the installed runtime's MoltenVK has Metal Reflex (`metal_reflex_available`); the game's choice is the `METALSHARP_REFLEX` variable in its tuning.
+- `GET /status` says whether the installed runtime's MoltenVK or Mullion has Metal Reflex (`metal_reflex_available`); the game's choice is the `METALSHARP_REFLEX` variable in its tuning.
 - Each game has its own setting (Default, On, Off) in Game Settings > Presentation, on every store page. It is stored with the game's tuning (`GET`/`POST /game-tuning`, `~/.metalsharp/config/game-tuning/<launcher>/<id>.json`).
 - At launch, `apply_prefix_retina` (`game_tuning.c`) writes `RetinaMode` and the DPI (192 or 96) to the prefix and notes the value in `<prefix>/.metalsharp-retina`.
 - Wine keeps one Retina mode while it runs in a prefix. A running launcher decides for the games it starts.
