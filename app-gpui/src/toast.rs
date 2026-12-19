@@ -182,7 +182,19 @@ impl Render for ToastHub {
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(rgb(fg))
                     .when(toast.progress.is_some(), |toast| toast.min_w(px(280.0)))
-                    .child(toast.text.clone())
+                    .child(if crate::motion::in_progress(&toast.text) {
+                        // something that takes a while has begun
+                        crate::motion::loading(
+                            ("toast-loading", toast.id),
+                            toast.text.clone(),
+                            15.0,
+                            fg,
+                            crate::motion::reduced(),
+                        )
+                        .into_any_element()
+                    } else {
+                        toast.text.clone().into_any_element()
+                    })
                     .children(toast.progress.map(|progress| {
                         div()
                             .w_full()

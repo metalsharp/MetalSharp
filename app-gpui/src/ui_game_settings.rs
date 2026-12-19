@@ -149,6 +149,83 @@ pub(super) fn macos_major() -> u32 {
 }
 
 impl MetalSharpApp {
+    /// The selected game's folders on the Mac: its own, and its executable's
+    fn game_folders(&self) -> Vec<std::path::PathBuf> {
+        let Some(game) = self.games.get(self.selected_game) else {
+            return Vec::new();
+        };
+        let mut folders: Vec<std::path::PathBuf> = Vec::new();
+        if let Some(dir) = game.game_dir.as_deref().filter(|dir| dir.starts_with('/')) {
+            folders.push(dir.into());
+        }
+        if let Some(parent) = game
+            .executable_path
+            .as_deref()
+            .filter(|exe| exe.starts_with('/'))
+            .and_then(|exe| std::path::Path::new(exe).parent())
+            && !folders.iter().any(|folder| folder == parent)
+        {
+            folders.push(parent.to_path_buf());
+        }
+        folders.retain(|folder| folder.is_dir());
+        folders
+    }
+
+    fn open_game_folder(&mut self, cx: &mut Context<Self>) {
+        match self.game_folders().first() {
+            Some(folder) => {
+                let _ = std::process::Command::new("/usr/bin/open")
+                    .arg(folder)
+                    .status();
+            }
+            None => crate::toast::error(cx, t!("MetalSharp does not know this game's folder.")),
+        }
+    }
+
+    /// Game Settings > Advanced > Mod loader: has the game load the mod loaders that are in its folder.
+    fn use_mod_loader(&mut self, cx: &mut Context<Self>) {
+        let folders = self.game_folders();
+        if folders.is_empty() {
+            crate::toast::error(cx, t!("MetalSharp does not know this game's folder."));
+            return;
+        }
+        let found = crate::mod_loader::detect(&folders);
+        if found.is_empty() {
+            crate::toast::info(
+                cx,
+                t!(
+                    "No mod loader found in the game's folder. Put one there and press Mod loader again."
+                ),
+            );
+            return;
+        }
+        let names: Vec<&str> = found.iter().map(|found| found.name).collect();
+        let names = names.join(", ");
+        if let Some(launcher) = found.iter().find_map(|found| found.launcher.clone()) {
+            crate::toast::info(
+                cx,
+                t!(
+                    "{0} starts the game itself: choose {1} under Runtime > Launch executable.",
+                    names,
+                    launcher
+                ),
+            );
+        }
+        match crate::mod_loader::overrides(&self.live.tuning.dll_overrides, &found) {
+            Some(overrides) => {
+                self.save_game_tuning(
+                    json!({"dllOverrides": overrides}),
+                    Some(tn!("mod loader turned on (it applies at its next start)")),
+                    cx,
+                );
+            }
+            None if found.iter().any(|found| !found.dlls.is_empty()) => {
+                crate::toast::success(cx, t!("{0} is already turned on for this game.", names));
+            }
+            None => {}
+        }
+    }
+
     /// The tabs of the selected game's settings, with Uninstall last for a game that can leave MetalSharp.
     fn game_settings_tabs(&self) -> &'static [GameSettingsTab] {
         let uninstall = self
@@ -1046,6 +1123,23 @@ impl MetalSharpApp {
             );
         }
         rows.push(p.setting_row(
+            t!("Mod loader"),
+            t!("Finds the mod loader in the game's folder (BepInEx, MelonLoader, UE4SS, an ASI loader, a script \
+             extender) and has the game load it. Put the loader in the folder first."),
+            div()
+                .flex()
+                .gap(px(8.0))
+                .child(
+                    p.button("game-mod-loader-folder", t!("Open Folder"), false)
+                        .on_press(cx.listener(|this, _, _, cx| this.open_game_folder(cx))),
+                )
+                .child(
+                    p.button("game-mod-loader", t!("Mod loader"), true)
+                        .on_press(cx.listener(|this, _, _, cx| this.use_mod_loader(cx))),
+                ),
+            narrow,
+        ));
+        rows.push(p.setting_row(
             t!("DLL overrides"),
             t!("For this game's executable: name=n (native), b (builtin), n,b, b,n or d (disabled)."),
             div(),
@@ -1758,7 +1852,17 @@ impl MetalSharpApp {
         let vr = &self.live.vr_headset;
         let mut rows = Vec::new();
         if !vr.loaded {
-            rows.push(p.setting_row(t!("Headset"), t!("Asking MetalVR…"), div(), narrow));
+            rows.push(p.setting_row(
+                t!("Headset"),
+                t!("Asking MetalVR…"),
+                crate::motion::spinner(
+                    "vr-headset-loading",
+                    18.0,
+                    p.accent,
+                    crate::motion::reduced(),
+                ),
+                narrow,
+            ));
             return rows;
         }
         let current = vr.model(&vr.headset);

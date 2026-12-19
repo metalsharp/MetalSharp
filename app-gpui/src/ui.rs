@@ -225,10 +225,13 @@ enum PreviewTheme {
     Dragonfruit,
     Lava,
     Space,
+    Ocean,
+    Honey,
+    Neon,
 }
 
 impl PreviewTheme {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 10] = [
         Self::Dark,
         Self::Light,
         Self::Forest,
@@ -236,6 +239,9 @@ impl PreviewTheme {
         Self::Dragonfruit,
         Self::Lava,
         Self::Space,
+        Self::Ocean,
+        Self::Honey,
+        Self::Neon,
     ];
 
     fn label(self) -> &'static str {
@@ -247,6 +253,9 @@ impl PreviewTheme {
             Self::Dragonfruit => t!("Dragonfruit"),
             Self::Lava => t!("Lava"),
             Self::Space => t!("Space"),
+            Self::Ocean => t!("Ocean"),
+            Self::Honey => t!("Honey"),
+            Self::Neon => t!("Neon"),
         }
     }
 
@@ -258,6 +267,9 @@ impl PreviewTheme {
             Self::OrangePeel => Some("theme-orange.svg"),
             Self::Dragonfruit => Some("theme-dragonfruit.svg"),
             Self::Space => Some("theme-galaxy.svg"),
+            Self::Ocean => Some("theme-ocean.svg"),
+            Self::Honey => Some("theme-honey.svg"),
+            Self::Neon => Some("icon-bolt.svg"),
             Self::Lava => None,
         };
         if let Some(asset) = asset {
@@ -313,6 +325,9 @@ impl PreviewTheme {
             // a calm, slightly bright cabernet
             Self::Lava => 0xb0394d,
             Self::Space => 0xb48cff,
+            Self::Ocean => 0x4ea8ff,
+            Self::Honey => 0xf2c14e,
+            Self::Neon => 0x19f0ff,
         }
     }
 
@@ -327,6 +342,9 @@ impl PreviewTheme {
             Self::Lava => 0xc8455c,
             // Purple underglow beneath the dock's cards.
             Self::Space => 0x8a3dff,
+            Self::Ocean => 0x1f7bff,
+            Self::Honey => 0xffb020,
+            Self::Neon => 0xff2bd6,
         }
     }
 
@@ -339,6 +357,9 @@ impl PreviewTheme {
             Self::Dragonfruit => 0x2c182a,
             Self::Lava => 0x22090e,
             Self::Space => 0x120d24,
+            Self::Ocean => 0x0c1826,
+            Self::Honey => 0x221b0c,
+            Self::Neon => 0x0a0b14,
         }
     }
 
@@ -351,6 +372,9 @@ impl PreviewTheme {
             Self::Dragonfruit => 0x361e33,
             Self::Lava => 0x320f16,
             Self::Space => 0x1c1535,
+            Self::Ocean => 0x122236,
+            Self::Honey => 0x2e2410,
+            Self::Neon => 0x14162a,
         }
     }
 
@@ -362,6 +386,9 @@ impl PreviewTheme {
             Self::Dragonfruit => 0xf8e4f0,
             Self::Lava => 0xfbeef0,
             Self::Space => 0xece6ff,
+            Self::Ocean => 0xe2eefb,
+            Self::Honey => 0xf6ecd2,
+            Self::Neon => 0xe8fbff,
             Self::Dark => 0xffffff,
         }
     }
@@ -375,6 +402,9 @@ impl PreviewTheme {
             Self::Dragonfruit => 0x70405e,
             Self::Lava => 0x6a2a35,
             Self::Space => 0x4a3a78,
+            Self::Ocean => 0x2f547a,
+            Self::Honey => 0x6b5626,
+            Self::Neon => 0x2a5d78,
         }
     }
 
@@ -389,6 +419,9 @@ impl PreviewTheme {
                 Self::Dragonfruit => 0xffaad23d,
                 Self::Lava => 0xd0607a4d,
                 Self::Space => 0xb48cff3d,
+                Self::Ocean => 0x78b4ff3d,
+                Self::Honey => 0xf2c14e3d,
+                Self::Neon => 0x19f0ff4d,
             },
             control_bg: self.control_bg(),
             control_text: self.control_text(),
@@ -418,6 +451,14 @@ impl PreviewTheme {
                 rgb(crate::page_palette::tc(0xe36bff)).into(),
             ];
         }
+        // Neon: electric cyan → violet → hot magenta.
+        if self == Self::Neon {
+            return [
+                rgb(crate::page_palette::tc(0x19f0ff)).into(),
+                rgb(crate::page_palette::tc(0x7a5cff)).into(),
+                rgb(crate::page_palette::tc(0xff2bd6)).into(),
+            ];
+        }
         let base: gpui::Hsla = rgb(self.accent()).into();
         let shift = |hue: f32, lightness: f32| gpui::Hsla {
             h: (base.h + hue).rem_euclid(1.0),
@@ -434,6 +475,9 @@ impl PreviewTheme {
             Self::Dark => 0x000000,
             Self::Light => 0xffffff,
             Self::Space => 0x0a0818,
+            Self::Ocean => 0x08111c,
+            Self::Honey => 0x15120a,
+            Self::Neon => 0x05060c,
             _ => 0x111416,
         }
     }
@@ -444,6 +488,9 @@ impl PreviewTheme {
             Self::Dark => 0x0b0b0b,
             Self::Light => 0xf4f4f4,
             Self::Space => 0x140f2a,
+            Self::Ocean => 0x0f1d2e,
+            Self::Honey => 0x211b0e,
+            Self::Neon => 0x0d0f1f,
             _ => 0x1a1d20,
         }
     }
@@ -454,6 +501,9 @@ impl PreviewTheme {
             Self::Dark => (0x080808, 0x000000),
             Self::Light => (0xf7f7f7, 0xffffff),
             Self::Space => (0x110c26, 0x07051a),
+            Self::Ocean => (0x0b1726, 0x050b14),
+            Self::Honey => (0x1a150a, 0x0d0a05),
+            Self::Neon => (0x0b0c1a, 0x030309),
             _ => (0x0d1018, 0x07080d),
         }
     }
@@ -465,6 +515,8 @@ impl PreviewTheme {
             Self::Dark => 0xffffff,
             Self::Light => 0x000000,
             Self::Space => 0xe4dcff,
+            Self::Ocean => 0xdcecff,
+            Self::Neon => 0xe8fbff,
             _ => 0xefcf9d,
         }
     }
@@ -488,6 +540,9 @@ impl PreviewTheme {
             Self::Dragonfruit => "dragonfruit",
             Self::Lava => "lava",
             Self::Space => "space",
+            Self::Ocean => "ocean",
+            Self::Honey => "honey",
+            Self::Neon => "neon",
         }
     }
 }
@@ -987,8 +1042,14 @@ impl MetalSharpApp {
             )
             .child(
                 div()
+                    .flex()
+                    .items_center()
+                    .gap(px(10.0))
                     .text_size(px(20.0))
                     .font_weight(FontWeight::SEMIBOLD)
+                    .children(crate::motion::in_progress(&title).then(|| {
+                        crate::motion::spinner("status-loading", 20.0, TEXT, self.low_performance)
+                    }))
                     .child(title),
             )
             .child(
@@ -1432,6 +1493,7 @@ impl Render for MetalSharpApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Dark and Light are black and white UIs: the fixed colors painted this frame follow the theme
         crate::page_palette::set_tone(self.theme.tone());
+        crate::motion::set_reduced(self.low_performance);
         self.ensure_inputs(cx);
         // The window in the VR headset (vr_panel.rs): the same app, without what AppKit adds to the Mac's
         let headset = crate::vr_panel::begin_drawing(window);
@@ -3642,9 +3704,10 @@ impl MetalSharpApp {
             .then(|| gpui::deferred(self.render_art_menu(&game, layout, cx)).with_priority(20));
         let mut card_art_menu = (self.art_menu == Some(ArtMenuAnchor::Card))
             .then(|| gpui::deferred(self.render_art_menu(&game, layout, cx)).with_priority(20));
-        let launching = self.live.launching == Some(game.appid)
+        let launching = self.is_loading(game.appid)
             || self.live.deck_busy.contains(&game.appid)
             || install_progress.is_some();
+        let reduced = self.low_performance;
         // Graphics apply to Steam and the launchers' games (Epic Games' too), to GOG's, and to Windows
         // Programs that run on an engine. Every game has its settings (the gear).
         let bottle_settings = game.external_id.is_none();
@@ -3832,7 +3895,7 @@ impl MetalSharpApp {
                                                 999.0,
                                             ))
                                     })
-                                    .opacity(if launching { 0.6 } else { 1.0 })
+                                    .opacity(if launching { 0.82 } else { 1.0 })
                                     .text_size(px(layout.scaled(15.0)))
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(rgb(if is_running {
@@ -3849,7 +3912,14 @@ impl MetalSharpApp {
                                     .on_press(cx.listener(move |this, _, _, cx| {
                                         this.launch_game(play_game.clone(), cx);
                                     }))
-                                    .child(if is_running {
+                                    .child(if launching && install_progress.is_none() {
+                                        crate::motion::spinner(
+                                            "hero-play-loading",
+                                            layout.scaled(20.0),
+                                            ink_on(accent),
+                                            reduced,
+                                        )
+                                    } else if is_running {
                                         div()
                                             .size(px(layout.scaled(13.0)))
                                             .rounded(px(2.0))
@@ -3870,7 +3940,7 @@ impl MetalSharpApp {
                                     .child(if let Some(percent) = install_progress {
                                         t!("Installing {0}%", format!("{percent:.0}"))
                                     } else if launching {
-                                        t!("Launching").to_owned()
+                                        t!("Loading…").to_owned()
                                     } else if is_running {
                                         t!("Stop").to_owned()
                                     } else if game.needs_install {
@@ -4094,6 +4164,15 @@ impl MetalSharpApp {
                                                 .on_press(cx.listener(|this, _, _, cx| {
                                                     this.toggle_vr_server(cx)
                                                 }))
+                                                .gap(px(layout.scaled(8.0)))
+                                                .children(self.live.vr_server_busy.then(|| {
+                                                    crate::motion::spinner(
+                                                        "vr-server-loading",
+                                                        layout.scaled(15.0),
+                                                        crate::page_palette::tc(0xf0f0ee),
+                                                        reduced,
+                                                    )
+                                                }))
                                                 .child(label)
                                         },
                                     )),
@@ -4153,7 +4232,7 @@ impl MetalSharpApp {
             };
             let hovered = self.hovered_card == Some(index);
             let running = self.is_running(card_game.appid);
-            let launching = self.live.launching == Some(card_game.appid);
+            let launching = self.is_loading(card_game.appid);
             let gog_card = card_game.page() == LibraryPage::Gog;
             let card = div()
                 .id(("showcase-card", index))
@@ -4389,9 +4468,20 @@ impl MetalSharpApp {
                                             cx.stop_propagation();
                                             this.launch_game(action_game.clone(), cx);
                                         }))
-                                        .child(if running { "■" } else { "▶" })
                                         .child(if launching {
-                                            t!("Launching")
+                                            crate::motion::spinner(
+                                                ("showcase-play-loading", index),
+                                                layout.scaled(13.0),
+                                                0x171819,
+                                                self.low_performance,
+                                            )
+                                        } else if running {
+                                            "■".into_any_element()
+                                        } else {
+                                            "▶".into_any_element()
+                                        })
+                                        .child(if launching {
+                                            t!("Loading…")
                                         } else if running {
                                             t!("Stop")
                                         } else {
@@ -5792,7 +5882,7 @@ impl MetalSharpApp {
         for index in matches.iter().copied().filter(|_| !uninstalled_view) {
             let game = self.games[index].clone();
             let running = self.is_running(game.appid);
-            let launching = self.live.launching == Some(game.appid);
+            let launching = self.is_loading(game.appid);
             let saving = self.live.collection_saving.contains(&game.appid);
             let art = self.art_path(&game, false, cx);
             let pipeline = library_model::effective_pipeline(&game);
@@ -5989,7 +6079,17 @@ impl MetalSharpApp {
                                                 this.launch_game(play_game.clone(), cx);
                                                 cx.notify();
                                             }))
-                                            .child(if running {
+                                            .children(launching.then(|| {
+                                                crate::motion::spinner(
+                                                    ("collection-play-loading", index),
+                                                    layout.scaled(11.0),
+                                                    control_bg,
+                                                    self.low_performance,
+                                                )
+                                            }))
+                                            .child(if launching {
+                                                t!("Loading…")
+                                            } else if running {
                                                 t!("■ Stop")
                                             } else {
                                                 t!("▶ Play")
@@ -6221,6 +6321,14 @@ impl MetalSharpApp {
                 .text_size(px(12.5))
                 .font_weight(FontWeight::SEMIBOLD)
                 .cursor_pointer()
+                .children(crate::motion::in_progress(label).then(|| {
+                    crate::motion::spinner(
+                        (id, 1usize),
+                        13.0,
+                        if primary { 0x10201d } else { 0xe2e4e3 },
+                        crate::motion::reduced(),
+                    )
+                }))
                 .child(label)
         };
         let state_label = if live && status.is_none() {
