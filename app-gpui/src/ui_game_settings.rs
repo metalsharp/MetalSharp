@@ -1950,6 +1950,16 @@ impl MetalSharpApp {
                 narrow,
             ));
         }
+        let favorite = self.live.favorite_games.contains(&game.hide_key());
+        let target = game.clone();
+        rows.push(p.setting_row(
+            t!("Favorite"),
+            t!("Puts this game first on its store page."),
+            p.switch("game-setting-favorite", favorite).on_press(
+                cx.listener(move |this, _, _, cx| this.set_game_favorite(&target, !favorite, cx)),
+            ),
+            narrow,
+        ));
         let hidden = self.live.hidden_games.contains(&game.hide_key());
         let target = game.clone();
         rows.push(p.setting_row(

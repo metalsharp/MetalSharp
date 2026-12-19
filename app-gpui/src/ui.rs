@@ -7674,6 +7674,24 @@ mod tests {
         assert!(!app.is_hidden(&game));
     }
 
+    // A favorite goes first on its page, the others keep their order
+    #[test]
+    fn favorites_come_first_and_keep_their_order() {
+        let app = MetalSharpApp::new();
+        let games = app.games.clone();
+        assert!(games.len() >= 3);
+        use std::collections::HashSet;
+        let names =
+            |games: &[crate::ui::LibGame]| games.iter().map(|g| g.name.clone()).collect::<Vec<_>>();
+        let same = super::live_impl::favorites_first(games.clone(), &HashSet::new());
+        assert_eq!(names(&same), names(&games));
+        let favorites: HashSet<String> = [games[2].hide_key()].into_iter().collect();
+        let sorted = super::live_impl::favorites_first(games.clone(), &favorites);
+        assert_eq!(sorted[0].name, games[2].name);
+        assert_eq!(sorted[1].name, games[0].name);
+        assert_eq!(sorted[2].name, games[1].name);
+    }
+
     // Discord shows the game started last, with its art; a hidden game never, even while Settings lists hidden games
     #[test]
     fn discord_shows_the_latest_game_that_is_not_hidden() {

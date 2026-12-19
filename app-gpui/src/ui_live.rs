@@ -191,6 +191,8 @@ pub(super) struct LiveState {
     pub card_order: HashMap<String, Vec<u64>>,
     /// Games hidden from their pages (`LibGame::hide_key`), from Game Settings > Presentation.
     pub hidden_games: HashSet<String>,
+    /// The games marked as favorites in their settings (by `hide_key`): first on their pages.
+    pub favorite_games: HashSet<String>,
     watch_in_flight: bool,
     health_started: bool,
     steamapps_signature: Option<Vec<(String, u64)>>,
@@ -472,6 +474,7 @@ impl Default for LiveState {
             play_history: HashMap::new(),
             card_order: HashMap::new(),
             hidden_games: HashSet::new(),
+            favorite_games: HashSet::new(),
             watch_in_flight: false,
             health_started: false,
             steamapps_signature: None,
@@ -506,6 +509,18 @@ fn query_escape(value: &str) -> String {
 
 fn ui_state_path(home: &std::path::Path) -> std::path::PathBuf {
     home.join("gpui-ui-state.json")
+}
+
+/// The favorites first, each group in the order it had.
+pub(super) fn favorites_first(games: Vec<LibGame>, favorites: &HashSet<String>) -> Vec<LibGame> {
+    if favorites.is_empty() {
+        return games;
+    }
+    let (mut first, rest): (Vec<LibGame>, Vec<LibGame>) = games
+        .into_iter()
+        .partition(|game| favorites.contains(&game.hide_key()));
+    first.extend(rest);
+    first
 }
 
 impl MetalSharpApp {
@@ -650,6 +665,12 @@ impl MetalSharpApp {
                 .filter_map(|key| key.as_str().map(str::to_owned))
                 .collect();
         }
+        if let Some(favorites) = value.get("favoriteGames").and_then(Value::as_array) {
+            self.live.favorite_games = favorites
+                .iter()
+                .filter_map(|key| key.as_str().map(str::to_owned))
+                .collect();
+        }
         self.show_hidden_games = value
             .get("showHiddenGames")
             .and_then(Value::as_bool)
@@ -678,7 +699,10 @@ impl MetalSharpApp {
         let Some(live) = Live::get(cx) else { return };
         let mut hidden_games: Vec<&String> = self.live.hidden_games.iter().collect();
         hidden_games.sort();
+        let mut favorite_games: Vec<&String> = self.live.favorite_games.iter().collect();
+        favorite_games.sort();
         let state = json!({
+            "favoriteGames": favorite_games,
             "playHistory": self.live.play_history,
             "cardOrder": self.live.card_order,
             "hiddenGames": hidden_games,
@@ -1641,6 +1665,26 @@ impl MetalSharpApp {
         self.apply_hidden_games(cx);
     }
 
+    /// Game Settings > Presentation > Favorite: the game goes first on its page.
+    pub(super) fn set_game_favorite(
+        &mut self,
+        game: &LibGame,
+        favorite: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let key = game.hide_key();
+        let changed = if favorite {
+            self.live.favorite_games.insert(key)
+        } else {
+            self.live.favorite_games.remove(&key)
+        };
+        if changed {
+            self.save_ui_state(cx);
+            self.rebuild_display_games(cx);
+            cx.notify();
+        }
+    }
+
     /// Settings > General > Show hidden games.
     pub(super) fn set_show_hidden_games(&mut self, show: bool, cx: &mut Context<Self>) {
         self.show_hidden_games = show;
@@ -1696,7 +1740,7 @@ impl MetalSharpApp {
                 .unwrap_or_default(),
         );
         let previous = self.selected_key();
-        self.games = games;
+        self.games = favorites_first(games, &self.live.favorite_games);
         if let Some(key) = previous {
             if let Some(index) = self.games.iter().position(|g| g.key() == key) {
                 self.selected_game = index;
