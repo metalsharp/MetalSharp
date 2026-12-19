@@ -7,11 +7,13 @@ fn main() {
     println!("cargo:rerun-if-changed=sparkle/MSSparkleBridge.m");
     println!("cargo:rerun-if-changed=glass/MSGlass.swift");
     println!("cargo:rerun-if-changed=vr/MSVRPanel.m");
+    println!("cargo:rerun-if-changed=pad/MSPad.m");
     println!("cargo:rerun-if-env-changed=SPARKLE_FRAMEWORK_DIR");
     let macos = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos");
     if macos {
         build_glass();
         build_vr_panel();
+        build_pad();
     }
     if !macos || std::env::var_os("CARGO_FEATURE_SPARKLE").is_none() {
         return;
@@ -51,6 +53,17 @@ fn build_vr_panel() {
     for framework in ["AppKit", "IOSurface", "Metal", "QuartzCore"] {
         println!("cargo:rustc-link-lib=framework={framework}");
     }
+}
+
+/// Gamepads (pad/MSPad.m), read with macOS's GameController.
+fn build_pad() {
+    cc::Build::new()
+        .file("pad/MSPad.m")
+        .flag("-fobjc-arc")
+        .flag("-mmacosx-version-min=13.0")
+        .warnings(true)
+        .compile("ms_pad");
+    println!("cargo:rustc-link-lib=framework=GameController");
 }
 
 /// Liquid Glass (glass/MSGlass.swift): AppKit's glass views under GPUI's, compiled with swiftc into a static library.

@@ -547,12 +547,12 @@ impl MetalSharpApp {
                 .child(label)
         };
         let action = if running {
-            button(("uninstalled-cancel", index), t!("Cancel"), false).on_click(
+            button(("uninstalled-cancel", index), t!("Cancel"), false).on_press(
                 cx.listener(move |this, _, _, cx| this.cancel_steamcmd_install(appid, cx)),
             )
         } else {
             let install_name = name.clone();
-            button(("uninstalled-install", index), t!("⤓ Install"), true).on_click(cx.listener(
+            button(("uninstalled-install", index), t!("⤓ Install"), true).on_press(cx.listener(
                 move |this, _, _, cx| this.begin_steamcmd_install(appid, install_name.clone(), cx),
             ))
         };
@@ -745,7 +745,7 @@ impl MetalSharpApp {
                 }
                 let primary = if wants_code {
                     button("steamcmd-code-submit", t!("Submit code").into(), true)
-                        .on_click(cx.listener(|this, _, _, cx| this.submit_steamcmd_code(cx)))
+                        .on_press(cx.listener(|this, _, _, cx| this.submit_steamcmd_code(cx)))
                 } else {
                     button(
                         "steamcmd-sign-in",
@@ -758,7 +758,7 @@ impl MetalSharpApp {
                         true,
                     )
                     .opacity(if busy { 0.6 } else { 1.0 })
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_press(cx.listener(move |this, _, _, cx| {
                         if !busy {
                             this.submit_steamcmd_sign_in(cx);
                         }
@@ -770,7 +770,7 @@ impl MetalSharpApp {
                         .justify_end()
                         .gap(px(8.0))
                         .child(
-                            button("steamcmd-cancel", t!("Cancel").into(), false).on_click(
+                            button("steamcmd-cancel", t!("Cancel").into(), false).on_press(
                                 cx.listener(|this, _, _, cx| this.close_steamcmd_modal(cx)),
                             ),
                         )
@@ -852,7 +852,7 @@ impl MetalSharpApp {
                                     .when(available, |row| {
                                         row.cursor_pointer()
                                             .hover(|s| s.bg(rgb(crate::page_palette::tc(0x262b2e))))
-                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                            .on_press(cx.listener(move |this, _, _, cx| {
                                                 this.start_steamcmd_install(
                                                     appid,
                                                     install_name.clone(),
@@ -880,7 +880,7 @@ impl MetalSharpApp {
                 body = body.child(
                     div().flex().justify_end().child(
                         button("steamcmd-library-cancel", t!("Cancel").into(), false)
-                            .on_click(cx.listener(|this, _, _, cx| this.close_steamcmd_modal(cx))),
+                            .on_press(cx.listener(|this, _, _, cx| this.close_steamcmd_modal(cx))),
                     ),
                 );
             }
@@ -900,7 +900,9 @@ impl MetalSharpApp {
             .child(
                 div()
                     .id("steamcmd-modal")
-                    .occlude()
+                    .pad_panel_closed_by(
+                        cx.listener(|this, _, _, cx| this.close_steamcmd_modal(cx)),
+                    )
                     .on_click(|_, _, cx| cx.stop_propagation())
                     .w(px(460.0))
                     .p(px(22.0))

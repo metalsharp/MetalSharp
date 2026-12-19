@@ -2,6 +2,7 @@
 // Includes Unicode selection, clipboard editing, and macOS input-method support.
 use std::ops::Range;
 
+use crate::pad::Pad as _;
 use gpui::{
     App, Bounds, ClipboardItem, Context, CursorStyle, ElementId, ElementInputHandler, Entity,
     EntityInputHandler, FocusHandle, Focusable, GlobalElementId, KeyBinding, LayoutId, MouseButton,
@@ -625,6 +626,7 @@ impl Element for TextElement {
         );
         if focus_handle.is_focused(window) {
             crate::vr_panel::field_drawn(window, bounds);
+            crate::pad::field_drawn(window, bounds);
         }
         if let Some(selection) = prepaint.selection.take() {
             window.paint_quad(selection)
@@ -659,6 +661,7 @@ impl Render for SearchInput {
             .key_context("SearchInput")
             .track_focus(&self.focus_handle(cx))
             .cursor(CursorStyle::IBeam)
+            .pad_field(self.focus_handle(cx))
             .on_action(cx.listener(Self::backspace))
             .on_action(cx.listener(Self::delete))
             .on_action(cx.listener(Self::left))

@@ -9,6 +9,7 @@ MetalSharp runs Windows games and programs on an Apple Silicon Mac. This guide c
 - [Install](#install)
 - [Switch runtime](#switch-runtime)
 - [Find your way around](#find-your-way-around)
+- [Use a gamepad](#use-a-gamepad)
 - [Play a Steam game](#play-a-steam-game)
 - [Graphics lanes](#graphics-lanes)
 - [Play games from other stores](#play-games-from-other-stores)
@@ -92,6 +93,26 @@ The card shortcuts work in the Steam Deck layout.
 
 The selected card's **[...]** menu sets its card art and hero art, moves the card left or right, and resets the order.
 
+## Use a gamepad
+
+All of MetalSharp works with a PlayStation, Xbox or other controller that macOS knows as a gamepad, over USB or Bluetooth. A white ring shows where you are. It appears at the first press and goes when you use the mouse or the keyboard.
+
+| PlayStation | Xbox | Action |
+| --- | --- | --- |
+| D-pad or left stick | D-pad or left stick | Move the ring; left and right turn the selected game's cards and move sliders |
+| Right stick | Right stick | Scroll |
+| Cross | A | Select; on the selected game's card, play |
+| Circle | B | Back: closes what is open |
+| L1 / R1 | LB / RB | Previous or next page, or tab in the settings |
+| Square | X | The selected game's settings |
+| Triangle | Y | Switch between the Steam Deck layout and the collection |
+| Options | Menu | Open Settings |
+| Create / Share | View | Show or hide the sidebar |
+
+In a text field, Cross or A opens a keyboard on the screen. There Square or X deletes, Triangle or Y is the space bar, L1 or R1 is shift, and Circle or B closes it.
+
+While a game runs, the gamepad is the game's. In a VR headset's home, press both sticks to use it in MetalSharp, and again to give it back. Signing in to a store on its web page still needs a keyboard.
+
 ## Play a Steam game
 
 1. Open the **Steam** page and click **Start Steam**.
@@ -106,7 +127,8 @@ Other things you can do:
 - **Play without the Steam client.** Turn on **Game Settings > Runtime > Steam emulator**. It puts Goldberg's Steam API in the game's folder, for that game only.
 - **Play a game with Easy Anti-Cheat (FEX runtime).** Start Steam and stay signed in. Turn on **Game Settings > Runtime > EAC**, then click **Play**. The game runs on MetalSharp Wine's Linux engine. The first launch takes a minute or two. This only helps games whose anti-cheat supports Linux.
 - **Play in VR.** Pick the **MetalVR** lane. The game's settings then have a **Headset** tab with a guided **Setup**. Click **Start VR Server** on the hero before you click **Play**.
-- **Start games from inside the headset.** While the VR server runs and no VR game does, the headset shows MetalSharp. Point a controller at it and pull the trigger to click, push the thumbstick to scroll, press B or Y to go back. Games on the other lanes play on the Mac's screen.
+- **Start games from inside the headset.** While the VR server runs and no VR game does, the headset shows MetalSharp. Point a controller at it and pull the trigger to click, push the thumbstick to scroll, press B or Y to go back. A [gamepad](#use-a-gamepad) works too.
+- **Play other games in the headset.** Steam's window and a game that is not for VR get a screen of their own beside MetalSharp's. Pull the trigger on the glowing bar under a screen and move it to another place; the others make room. Play with a gamepad, or the Mac's mouse and keyboard. This needs a MetalSharp Wine newer than 16.0.
 - **Fix Steam.** Click the gear beside **Start Steam** and choose **Fix Steam**.
 
 ## Graphics lanes

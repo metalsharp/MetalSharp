@@ -2065,19 +2065,19 @@ impl MetalSharpApp {
             return;
         };
         cx.spawn(async move |this, cx| {
-            let Some(file) = rfd::AsyncFileDialog::new()
-                .set_title(if hero {
-                    t!("Choose hero art for {0}", game.name)
-                } else {
-                    t!("Choose card art for {0}", game.name)
-                })
-                .add_filter(t!("Image"), &["png", "jpg", "jpeg", "webp", "gif"])
-                .pick_file()
+            let title = if hero {
+                t!("Choose hero art for {0}", game.name)
+            } else {
+                t!("Choose card art for {0}", game.name)
+            };
+            let Some(file) = crate::file_picker::Ask::new(crate::file_picker::What::File, title)
+                .files(t!("Image"), &["png", "jpg", "jpeg", "webp", "gif"])
+                .one(cx)
                 .await
             else {
                 return;
             };
-            let picked = file.path().to_string_lossy().into_owned();
+            let picked = file.to_string_lossy().into_owned();
             let _ = this.update(cx, move |this, cx| {
                 let path = match Live::get(cx) {
                     Some(live) => keep_custom_art(&live.home(), &key, hero, &picked),
@@ -3486,16 +3486,18 @@ impl MetalSharpApp {
             }
         });
         cx.spawn(async move |this, cx| {
-            let mut dialog = rfd::AsyncFileDialog::new()
-                .set_title(t!("Choose game executable"))
-                .add_filter(t!("Windows executable"), &["exe"]);
-            if let Some(dir) = default_dir.filter(|d| d.is_dir()) {
-                dialog = dialog.set_directory(dir);
-            }
-            let Some(file) = dialog.pick_file().await else {
+            let Some(file) = crate::file_picker::Ask::new(
+                crate::file_picker::What::File,
+                t!("Choose game executable"),
+            )
+            .files(t!("Windows executable"), &["exe"])
+            .from(default_dir)
+            .one(cx)
+            .await
+            else {
                 return;
             };
-            let selected = file.path().to_string_lossy().into_owned();
+            let selected = file.to_string_lossy().into_owned();
             let _ = this.update(cx, move |_, cx| {
                 let (endpoint, body) = game.save_executable_request(&selected);
                 live::call(

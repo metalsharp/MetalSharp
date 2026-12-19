@@ -5,6 +5,7 @@
 //! is never on the Mac's screen: GPUI draws it into pictures shared with MetalVR (vr/MSVRPanel.m). A thread of its own
 //! talks to the server over MetalVR's protocol (protocol/metalvr_protocol.h there): it names the newest picture and gets
 //! what the controllers did, which the main thread gives the window as a mouse's events.
+use crate::pad::type_press;
 use crate::ui::MetalSharpApp;
 use crate::vr_keyboard::{Keyboard, Press};
 use futures::StreamExt;
@@ -13,7 +14,7 @@ use gpui::{
     AnyWindowHandle, App, AppContext, AsyncApp, Bounds, Context, Pixels, Point, Render, WeakEntity,
     Window, WindowBounds, WindowHandle, WindowOptions, div, point, prelude::*, px, size,
 };
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpStream};
@@ -47,6 +48,9 @@ thread_local! {
     /// When something was last pressed in the headset
     static PRESSED: Cell<Option<Instant>> = const { Cell::new(None) };
     static WATCHED: Cell<Option<MacWindows>> = const { Cell::new(None) };
+    static ROOT: RefCell<WeakEntity<VrPanel>> = RefCell::new(WeakEntity::new_invalid());
+    /// The headset shows the home, and the window in it
+    static SEEN: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Counts MetalSharp's windows on the Mac for a moment after a press in the headset
@@ -69,9 +73,43 @@ pub fn drawing() -> bool {
 
 /// A text field with the focus was drawn at `bounds`
 pub fn field_drawn(window: &Window, bounds: Bounds<Pixels>) {
-    if PANEL.get() == Some(window.window_handle()) {
+    if is_panel(window) {
         FIELD.set(Some(bounds));
     }
+}
+
+pub fn is_panel(window: &Window) -> bool {
+    PANEL.get() == Some(window.window_handle())
+}
+
+/// The headset's window, while it is seen
+pub fn visible() -> Option<AnyWindowHandle> {
+    PANEL.get().filter(|_| SEEN.get())
+}
+
+/// A game has a screen in the headset, also one that MetalSharp did not start, like one played from Steam's window
+pub fn game_open() -> bool {
+    GAME_OPEN.load(Ordering::Relaxed)
+}
+
+/// The keyboard in the headset's window, when it shows
+pub fn with_keyboard<R>(cx: &mut App, f: impl FnOnce(&mut Keyboard) -> R) -> Option<R> {
+    let root = ROOT.with_borrow(Clone::clone);
+    root.update(cx, |panel, cx| {
+        cx.notify();
+        panel.keyboard.as_mut().map(f)
+    })
+    .ok()
+    .flatten()
+}
+
+/// Something in the headset's window was pressed
+pub fn pressed() {
+    PRESSED.set(Some(Instant::now()));
+    WATCHED.set(Some(MacWindows {
+        before: unsafe { ms_vr_panel_mac_windows() },
+        until: Instant::now() + Duration::from_millis(2500),
+    }));
 }
 
 /// What is being done now was asked for in the headset
@@ -156,15 +194,7 @@ fn named(key: &str) -> gpui::Keystroke {
 
 /// What a key of the headset's keyboard does
 fn press(window: WindowHandle<VrPanel>, press: Press, cx: &mut AsyncApp) {
-    let _ = AnyWindowHandle::from(window).update(cx, |_, window, cx| match press {
-        Press::Type(key) => {
-            window.dispatch_keystroke(key, cx);
-        }
-        Press::Done => {
-            window.dispatch_keystroke(named("enter"), cx);
-            window.blur();
-        }
-    });
+    let _ = AnyWindowHandle::from(window).update(cx, |_, window, cx| type_press(press, window, cx));
 }
 
 /// Gives the headset's window one event
@@ -228,11 +258,7 @@ fn apply(panel: &Panel, event: Event, cx: &mut AsyncApp) {
                 })
                 .unwrap_or(None);
             if down == Some(false) {
-                PRESSED.set(Some(Instant::now()));
-                WATCHED.set(Some(MacWindows {
-                    before: unsafe { ms_vr_panel_mac_windows() },
-                    until: Instant::now() + Duration::from_millis(2500),
-                }));
+                pressed();
                 mouse(UP, x, y);
             }
         }
@@ -250,7 +276,7 @@ fn apply(panel: &Panel, event: Event, cx: &mut AsyncApp) {
                     .is_ok_and(|panel| panel.read(cx).keyboard.is_some());
                 if typing {
                     window.blur();
-                } else {
+                } else if !crate::pad::close_panel(window, cx) {
                     window.dispatch_keystroke(named("escape"), cx);
                 }
             });
@@ -339,12 +365,14 @@ fn open_panel(app: &WeakEntity<MetalSharpApp>, cx: &mut AsyncApp) -> Option<Pane
             cx.open_window(options, |window, cx| {
                 // before its first picture, which is drawn right away
                 PANEL.set(Some(window.window_handle()));
-                cx.new(|_| VrPanel {
+                let panel = cx.new(|_| VrPanel {
                     app,
                     keyboard: None,
                     field: None,
                     down: None,
-                })
+                });
+                ROOT.set(panel.downgrade());
+                panel
             })
         })
         .ok()?
@@ -365,6 +393,7 @@ fn open_panel(app: &WeakEntity<MetalSharpApp>, cx: &mut AsyncApp) -> Option<Pane
     let Some(view) = view.filter(|_| attached) else {
         eprintln!("VR panel: no pictures to share with MetalVR");
         PANEL.set(None);
+        ROOT.set(WeakEntity::new_invalid());
         let _ = window.update(cx, |_, window, _| window.remove_window());
         return None;
     };
@@ -424,6 +453,7 @@ pub fn install(app: WeakEntity<MetalSharpApp>, cx: &mut App) {
                 }
                 Message::Visible(visible) => {
                     unsafe { ms_vr_panel_keep_awake(visible) };
+                    SEEN.set(visible);
                     if let Some(panel) = &panel {
                         apply(panel, Event::Leave, cx);
                         if visible {
@@ -453,6 +483,7 @@ fn serve(sender: &Sender, shared: &Shared) {
             if let Err(error) = talk(stream, sender, shared, &shown) {
                 eprintln!("VR panel: {error}");
             }
+            GAME_OPEN.store(false, Ordering::Relaxed);
             if shown.load(Ordering::Relaxed) & VISIBLE != 0
                 && sender.unbounded_send(Message::Visible(false)).is_err()
             {
@@ -470,6 +501,7 @@ fn serve(sender: &Sender, shared: &Shared) {
     }
 }
 
+static GAME_OPEN: AtomicBool = AtomicBool::new(false);
 const VISIBLE: u32 = 1;
 const OPENED: u32 = 2;
 
@@ -502,6 +534,7 @@ fn talk(
         let response = wire::exchange(&mut stream, wire::PANEL_POLL, &request)?;
         wire::check(&response)?;
         let (now_visible, events) = wire::events(&response)?;
+        GAME_OPEN.store(wire::game_open(&response), Ordering::Relaxed);
         waiting.extend(events);
         if now_visible != visible {
             visible = now_visible;
@@ -609,6 +642,10 @@ mod wire {
         [image.to_le_bytes(), serial.to_le_bytes()].concat()
     }
 
+    pub fn game_open(response: &[u8]) -> bool {
+        word(response, 4).is_some_and(|flags| flags & 2 != 0)
+    }
+
     /// Whether the headset shows the home, and what the controllers did
     pub fn events(response: &[u8]) -> Result<(bool, Vec<Event>)> {
         let short = || Error::other("MetalVR's answer is cut short");
@@ -698,6 +735,7 @@ mod tests {
     #[test]
     fn a_broken_answer_is_an_error_and_not_a_click() {
         let whole = response(1, &[(2, [10.0, 20.0, 0.0, 0.0])]);
+        assert!(!wire::game_open(&whole) && wire::game_open(&response(3, &[])));
         assert!(wire::events(&whole[..whole.len() - 12]).is_err());
         assert!(wire::events(&response(1, &[(2, [f32::NAN, 0.0, 0.0, 0.0])])).is_err());
         assert!(wire::check(&5u32.to_le_bytes()).is_err());

@@ -49,6 +49,8 @@ pub struct Keyboard {
     held: Option<(Key, Instant)>,
     /// Over the field's window at its top, as the field is in its lower half
     top: bool,
+    /// The key a gamepad is on, by its place in [`keys`]
+    chosen: Option<usize>,
 }
 
 pub fn keys() -> Vec<(Key, Bounds<Pixels>)> {
@@ -135,6 +137,39 @@ impl Keyboard {
         self.press(key)
     }
 
+    /// A gamepad goes to the next key that way. It starts at G, in the middle.
+    pub fn step(&mut self, dir: crate::pad::Dir) {
+        let keys = keys();
+        let Some(at) = self.chosen else {
+            self.chosen = keys.iter().position(|(key, _)| *key == Key::Char('g', 'G'));
+            return;
+        };
+        let from = keys[at].1;
+        let next = keys
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| *index != at)
+            .filter_map(|(index, (_, to))| {
+                crate::pad::distance(&from, to, dir).map(|far| (far, index))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((_, index)) = next {
+            self.chosen = Some(index);
+        }
+    }
+
+    pub fn press_chosen(&mut self) -> Option<Press> {
+        let Some(at) = self.chosen else {
+            self.step(crate::pad::Dir::Down);
+            return None;
+        };
+        self.press(keys()[at].0)
+    }
+
+    pub fn shift(&mut self) -> Option<Press> {
+        self.press(Key::Shift)
+    }
+
     fn press(&mut self, key: Key) -> Option<Press> {
         let named = |name: &str| Keystroke {
             key: name.to_owned(),
@@ -186,8 +221,9 @@ impl Keyboard {
             .border_color(rgba(0xffffff26))
             .bg(rgb(0x15161a))
             .shadow_lg()
-            .children(keys().into_iter().map(|(key, at)| {
-                let lit = self.hovered == Some(key);
+            .children(keys().into_iter().enumerate().map(|(index, (key, at))| {
+                let chosen = self.chosen == Some(index);
+                let lit = self.hovered == Some(key) || chosen;
                 let strong = match key {
                     Key::Done => true,
                     Key::Shift => self.shift,
@@ -203,6 +239,7 @@ impl Keyboard {
                     .items_center()
                     .justify_center()
                     .rounded(px(9.0))
+                    .when(chosen, |key| key.border_3().border_color(rgb(0xffffff)))
                     .bg(rgb(match (strong, lit) {
                         (true, true) => 0x8a80ff,
                         (true, false) => 0x6c5ff5,

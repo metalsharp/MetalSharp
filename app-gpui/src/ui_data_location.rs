@@ -204,7 +204,7 @@ impl MetalSharpApp {
                 DataPrompt::Choose(drives) => {
                     let mut buttons = vec![
                         data_button("data-this-mac", t!("Keep it on this Mac").into(), true)
-                            .on_click(
+                            .on_press(
                                 cx.listener(|this, _, _, cx| this.choose_data_location(None, cx)),
                             ),
                     ];
@@ -218,7 +218,7 @@ impl MetalSharpApp {
                                 data_location::format_size(drive.free)
                             )
                         };
-                        buttons.push(data_button(("data-drive", index), label, false).on_click(
+                        buttons.push(data_button(("data-drive", index), label, false).on_press(
                             cx.listener(move |this, _, _, cx| {
                                 this.choose_data_location(Some(drive.clone()), cx)
                             }),
@@ -241,7 +241,7 @@ impl MetalSharpApp {
                         name
                     ),
                     vec![
-                        data_button("data-retry", t!("Try Again").into(), true).on_click(
+                        data_button("data-retry", t!("Try Again").into(), true).on_press(
                             cx.listener(|this, _, _, cx| this.boot_or_ask_data_location(cx)),
                         ),
                     ],
@@ -250,11 +250,11 @@ impl MetalSharpApp {
                     t!("MetalSharp couldn't use that drive").into(),
                     error,
                     vec![
-                        data_button("data-back", t!("Choose Again").into(), true).on_click(
+                        data_button("data-back", t!("Choose Again").into(), true).on_press(
                             cx.listener(|this, _, _, cx| this.boot_or_ask_data_location(cx)),
                         ),
                         data_button("data-this-mac", t!("Keep it on this Mac").into(), false)
-                            .on_click(
+                            .on_press(
                                 cx.listener(|this, _, _, cx| this.choose_data_location(None, cx)),
                             ),
                     ],

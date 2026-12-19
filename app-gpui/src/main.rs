@@ -10,6 +10,7 @@ mod data_location;
 mod diagnostics;
 mod discord;
 mod env_text;
+mod file_picker;
 mod host_actions;
 mod hotkeys;
 mod intro_video;
@@ -23,6 +24,7 @@ mod markdown;
 mod mini_browser;
 mod motion;
 mod mullion_switches;
+mod pad;
 mod page_palette;
 mod problem_report;
 mod process_manager;
@@ -309,6 +311,7 @@ fn main() -> Result<()> {
                     })
                     .expect("failed to open MetalSharp");
                 show_in_headset(window, cx);
+                use_gamepads(window, cx);
             } else {
                 let window = cx
                     .open_window(options, move |window, cx| {
@@ -340,6 +343,7 @@ fn main() -> Result<()> {
                 if std::env::var_os("METALVR_PORT").is_some() {
                     show_in_headset(window, cx);
                 }
+                use_gamepads(window, cx);
             }
             cx.activate(true);
         });
@@ -350,6 +354,13 @@ fn main() -> Result<()> {
 fn show_in_headset(window: gpui::WindowHandle<ui::MetalSharpApp>, cx: &mut App) {
     if let Ok(app) = window.entity(cx) {
         vr_panel::install(app.downgrade(), cx);
+    }
+}
+
+/// Every page can be used with a gamepad (pad.rs).
+fn use_gamepads(window: gpui::WindowHandle<ui::MetalSharpApp>, cx: &mut App) {
+    if let Ok(app) = window.entity(cx) {
+        pad::install(app.downgrade(), cx);
     }
 }
 

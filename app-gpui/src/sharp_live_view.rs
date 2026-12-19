@@ -62,7 +62,7 @@ impl SharpPreview {
                         true,
                         true,
                     )
-                    .on_click(cx.listener(|this, _, _, cx| this.install_exe(cx))),
+                    .on_press(cx.listener(|this, _, _, cx| this.install_exe(cx))),
                 );
             }
             SharpSource::Gog => {
@@ -80,7 +80,7 @@ impl SharpPreview {
                 };
                 let enabled = !login_busy && initialized;
                 controls = controls.child(
-                    button(self, "sharp-gog-auth", label, true, enabled).on_click(cx.listener(
+                    button(self, "sharp-gog-auth", label, true, enabled).on_press(cx.listener(
                         move |this, _, _, cx| {
                             if enabled {
                                 this.gog_auth_button(cx);
@@ -98,7 +98,7 @@ impl SharpPreview {
                         false,
                         true,
                     )
-                    .on_click(cx.listener(|this, _, _, cx| this.choose_gamejolt_storage(cx))),
+                    .on_press(cx.listener(|this, _, _, cx| this.choose_gamejolt_storage(cx))),
                 );
             }
         }
@@ -122,7 +122,7 @@ impl SharpPreview {
             _ => (t!("↻  Refresh"), false),
         };
         controls.child(
-            button(self, "sharp-refresh", label.into(), false, !busy).on_click(cx.listener(
+            button(self, "sharp-refresh", label.into(), false, !busy).on_press(cx.listener(
                 move |this, _, _, cx| {
                     if !busy {
                         this.refresh_current_source(cx);
@@ -209,7 +209,7 @@ impl SharpPreview {
                         .flex_none()
                         .text_color(rgb(crate::page_palette::tc(0xf0f0ee))),
                 )
-                .on_click(cx.listener(move |this, _, _, cx| {
+                .on_press(cx.listener(move |this, _, _, cx| {
                     let live = this.live.as_mut().unwrap();
                     live.engine_menu = if live.engine_menu.as_deref() == Some(toggle_key.as_str()) {
                         None
@@ -222,7 +222,10 @@ impl SharpPreview {
         if open {
             let mut menu = div()
                 .id(gpui::SharedString::from(format!("engine-menu-{key}")))
-                .occlude()
+                .pad_panel_closed_by(cx.listener(|this, _, _, cx| {
+                    this.live.as_mut().unwrap().engine_menu = None;
+                    cx.notify();
+                }))
                 .absolute()
                 .top(gpui::relative(1.0))
                 .left_0()
@@ -248,7 +251,7 @@ impl SharpPreview {
                         .w_full()
                         .justify_start()
                         .border_0()
-                        .on_click(cx.listener(move |this, _, _, cx| {
+                        .on_press(cx.listener(move |this, _, _, cx| {
                             this.live.as_mut().unwrap().engine_menu = None;
                             on_select(this, id.clone(), cx);
                             cx.notify();
@@ -397,7 +400,7 @@ impl SharpPreview {
                 .bg(gpui::rgba((self.palette.control_bg << 8) | 0xd8))
                 .cursor_pointer()
                 .hover(|style| style.opacity(0.85))
-                .on_click(cx.listener(move |_, _, _, cx| {
+                .on_press(cx.listener(move |_, _, _, cx| {
                     cx.stop_propagation();
                     cx.emit(SharpPreviewEvent::OpenGameSettings {
                         source,
@@ -633,7 +636,7 @@ impl SharpPreview {
                             false,
                             true,
                         )
-                        .on_click(cx.listener(move |this, _, _, cx| {
+                        .on_press(cx.listener(move |this, _, _, cx| {
                             let running = this
                                 .live
                                 .as_ref()
@@ -658,7 +661,7 @@ impl SharpPreview {
                             false,
                             true,
                         )
-                        .on_click(cx.listener(move |this, _, _, cx| {
+                        .on_press(cx.listener(move |this, _, _, cx| {
                             let live = this.live.as_mut().unwrap();
                             if !live.open_bottle.remove(&tools_id) {
                                 live.open_bottle.insert(tools_id.clone());
@@ -693,7 +696,7 @@ impl SharpPreview {
                                     .cursor_pointer()
                                     .hover(|style| style.underline())
                                     .child(t!("Open launch log"))
-                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                    .on_press(cx.listener(move |this, _, _, cx| {
                                         this.open_bottle_launch_log(executable.clone(), cx)
                                     })),
                             );
@@ -732,7 +735,7 @@ impl SharpPreview {
                                             true,
                                         )
                                         .flex_1()
-                                        .on_click(
+                                        .on_press(
                                             cx.listener(move |this, _, _, cx| {
                                                 this.set_app_cover(cover_id.clone(), cx)
                                             }),
@@ -747,7 +750,7 @@ impl SharpPreview {
                                             !running,
                                         )
                                         .flex_1()
-                                        .on_click(
+                                        .on_press(
                                             cx.listener(move |this, _, _, cx| {
                                                 this.add_app_asset(&asset_app, cx)
                                             }),
@@ -769,7 +772,7 @@ impl SharpPreview {
                                 !running,
                             )
                             .w_full()
-                            .on_click(cx.listener(
+                            .on_press(cx.listener(
                                 move |this, _, _, cx| {
                                     this.live.as_mut().unwrap().confirm =
                                         Some(SharpConfirm::UninstallApp(
@@ -850,7 +853,7 @@ impl SharpPreview {
                     let primary = if running {
                         let busy = live.gog_loading.contains(&format!("{id}:stop"));
                         self.action(format!("gog-stop-{id}"), t!("Stop"), true, false, !busy)
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                            .on_press(cx.listener(move |this, _, _, cx| {
                                 if !this
                                     .live
                                     .as_ref()
@@ -864,7 +867,7 @@ impl SharpPreview {
                     } else if installed {
                         let busy = live.gog_loading.contains(&format!("{id}:play"));
                         self.action(format!("gog-play-{id}"), t!("Play"), true, false, !busy)
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                            .on_press(cx.listener(move |this, _, _, cx| {
                                 if !this
                                     .live
                                     .as_ref()
@@ -889,7 +892,7 @@ impl SharpPreview {
                             false,
                             !busy,
                         )
-                        .on_click(cx.listener(move |this, _, _, cx| {
+                        .on_press(cx.listener(move |this, _, _, cx| {
                             if !busy {
                                 this.install_gog_game(g.clone(), cx);
                             }
@@ -979,7 +982,7 @@ impl SharpPreview {
                             false,
                             true,
                         )
-                        .on_click(cx.listener(move |this, _, _, cx| {
+                        .on_press(cx.listener(move |this, _, _, cx| {
                             let running = this
                                 .live
                                 .as_ref()
@@ -1004,7 +1007,7 @@ impl SharpPreview {
                             true,
                             !running,
                         )
-                        .on_click(cx.listener(move |this, _, _, cx| {
+                        .on_press(cx.listener(move |this, _, _, cx| {
                             let running = this
                                 .live
                                 .as_ref()
@@ -1074,7 +1077,10 @@ impl SharpPreview {
         let muted = if self.palette.light { 0x64717a } else { MUTED };
         let dialog = div()
             .id("sharp-live-dialog")
-            .occlude()
+            .pad_panel_closed_by(cx.listener(|this, _, _, cx| {
+                this.live.as_mut().unwrap().confirm = None;
+                cx.notify();
+            }))
             .on_click(|_, _, cx| cx.stop_propagation())
             .w(px(440.0))
             .max_w(px(f32::from(viewport.width) - 48.0))
@@ -1108,7 +1114,7 @@ impl SharpPreview {
                     .child(
                         self.palette
                             .button("sharp-live-cancel", t!("Cancel"), false)
-                            .on_click(cx.listener(|this, _, _, cx| {
+                            .on_press(cx.listener(|this, _, _, cx| {
                                 this.live.as_mut().unwrap().confirm = None;
                                 cx.notify();
                             })),
@@ -1116,7 +1122,7 @@ impl SharpPreview {
                     .child(
                         self.palette
                             .button("sharp-live-confirm", confirm, true)
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                            .on_press(cx.listener(move |this, _, _, cx| {
                                 this.run_confirm(action.clone(), cx);
                             })),
                     ),

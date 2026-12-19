@@ -2,6 +2,7 @@ use crate::library_model::{self, LibGame, LibraryPage};
 use crate::sharp_preview::sharp_deck::GateStep;
 #[path = "library_layout.rs"]
 mod library_layout;
+use crate::pad::Pad as _;
 use gpui::{
     App, AppContext, ClickEvent, Context, Focusable, FontWeight, ObjectFit, Render, Window, div,
     img, linear_color_stop, linear_gradient, prelude::*, px, relative, rgb, rgba,
@@ -1012,7 +1013,7 @@ impl MetalSharpApp {
                     .text_color(rgb(crate::page_palette::tc(0x14161a)))
                     .font_weight(FontWeight::BOLD)
                     .cursor_pointer()
-                    .on_click(cx.listener(|this, _, _, cx| this.retry_boot(cx)))
+                    .on_press(cx.listener(|this, _, _, cx| this.retry_boot(cx)))
                     .child(t!("Retry"))
             }))
     }
@@ -1093,7 +1094,7 @@ impl MetalSharpApp {
                             .text_color(rgb(crate::page_palette::tc(0x14161a)))
                             .font_weight(FontWeight::BOLD)
                             .cursor_pointer()
-                            .on_click(
+                            .on_press(
                                 cx.listener(|this, _, _, cx| this.restart_after_migration(cx)),
                             )
                             .child(t!("Restart MetalSharp"))
@@ -1175,7 +1176,7 @@ impl MetalSharpApp {
                             div()
                                 .id("update-notes-scroll")
                                 .max_h(px(420.0))
-                                .overflow_y_scroll()
+                                .scrolls()
                                 .pr(px(6.0))
                                 .flex()
                                 .flex_col()
@@ -1186,13 +1187,13 @@ impl MetalSharpApp {
                             buttons()
                                 .child(
                                     button("update-notes-close", t!("Close").into(), false)
-                                        .on_click(
+                                        .on_press(
                                             cx.listener(move |this, _, _, cx| close(this, cx)),
                                         ),
                                 )
                                 .children(self.update_available().then(|| {
                                     button("update-notes-update", t!("Update…").into(), true)
-                                        .on_click(
+                                        .on_press(
                                             cx.listener(|this, _, _, cx| this.open_update(cx)),
                                         )
                                 })),
@@ -1254,7 +1255,7 @@ impl MetalSharpApp {
                                     .text_color(rgb(crate::page_palette::tc(0x9aa09e)))
                                     .child(detail),
                             )
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                            .on_press(cx.listener(move |this, _, _, cx| {
                                 this.start_update_download(variant, cx)
                             }))
                     };
@@ -1310,10 +1311,10 @@ impl MetalSharpApp {
                         ))
                         .child(
                             buttons()
-                                .child(button("update-choose-notes", t!("What's new").into(), false).on_click(
+                                .child(button("update-choose-notes", t!("What's new").into(), false).on_press(
                                     cx.listener(|this, _, _, cx| this.open_whats_new(cx)),
                                 ))
-                                .child(button("update-choose-cancel", t!("Cancel").into(), false).on_click(cx.listener(
+                                .child(button("update-choose-cancel", t!("Cancel").into(), false).on_press(cx.listener(
                                     move |this, _, _, cx| close(this, cx),
                                 ))),
                         ),
@@ -1346,16 +1347,16 @@ impl MetalSharpApp {
                         .child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(status))
                         .child(
                             buttons()
-                                .child(button("update-arm-back", t!("Back").into(), false).on_click(cx.listener(
+                                .child(button("update-arm-back", t!("Back").into(), false).on_press(cx.listener(
                                     |this, _, _, cx| {
                                         this.live.update_dialog = Some(UpdateDialog::Choose);
                                         cx.notify();
                                     },
                                 )))
-                                .child(button("update-arm-regular", t!("Use x86_64 instead").into(), false).on_click(
+                                .child(button("update-arm-regular", t!("Use x86_64 instead").into(), false).on_press(
                                     cx.listener(|this, _, _, cx| this.start_update_download("regular", cx)),
                                 ))
-                                .child(button("update-arm-continue", t!("Continue with Arm64").into(), true).on_click(
+                                .child(button("update-arm-continue", t!("Continue with Arm64").into(), true).on_press(
                                     cx.listener(|this, _, _, cx| {
                                         this.live.update_dialog = Some(UpdateDialog::Confirm("fex"));
                                         cx.notify();
@@ -1388,9 +1389,9 @@ impl MetalSharpApp {
                         buttons()
                             .child(
                                 button("update-confirm-cancel", t!("Cancel").into(), false)
-                                    .on_click(cx.listener(move |this, _, _, cx| close(this, cx))),
+                                    .on_press(cx.listener(move |this, _, _, cx| close(this, cx))),
                             )
-                            .child(button("update-confirm-ok", t!("Ok").into(), true).on_click(
+                            .child(button("update-confirm-ok", t!("Ok").into(), true).on_press(
                                 cx.listener(move |this, _, _, cx| {
                                     this.begin_update_download(variant, cx)
                                 }),
@@ -1413,7 +1414,7 @@ impl MetalSharpApp {
             .child(
                 div()
                     .id("update-dialog")
-                    .occlude()
+                    .pad_panel_closed_by(cx.listener(move |this, _, _, cx| close(this, cx)))
                     .on_click(|_, _, cx| cx.stop_propagation())
                     .w(px(width))
                     .p(px(22.0))
@@ -1434,6 +1435,7 @@ impl Render for MetalSharpApp {
         self.ensure_inputs(cx);
         // The window in the VR headset (vr_panel.rs): the same app, without what AppKit adds to the Mac's
         let headset = crate::vr_panel::begin_drawing(window);
+        crate::pad::begin(window);
         // Liquid Glass: the desktop shows through the window, blurred, under the translucent page.
         // Liquid Glass: AppKit's glass under GPUI's view (liquid_glass.rs, glass/MSGlass.swift), which GPUI leaves
         // clear wherever there is glass.
@@ -1453,6 +1455,8 @@ impl Render for MetalSharpApp {
             self.show_startup_video(window, cx);
         }
         let toasts = crate::toast::hub(cx);
+        let picker = crate::file_picker::picker(cx);
+        let picker = picker.read(cx).is_open().then_some(picker);
         let library_visible = !(self.live.enabled && self.live.booting)
             && self.live.boot_error.is_none()
             && self.live.data_prompt.is_none()
@@ -1564,7 +1568,16 @@ impl Render for MetalSharpApp {
                     .is_some()
                     .then(|| gpui::deferred(self.render_steamcmd_modal(cx)).with_priority(310)),
             )
+            .children(picker.map(|picker| gpui::deferred(picker).with_priority(350)))
             .children(toasts.map(|hub| gpui::deferred(hub).with_priority(400)))
+            .child(crate::pad::overlay(
+                window,
+                cx.listener(move |this, button, window, cx| {
+                    if library_visible {
+                        this.pad_button(button, window, cx);
+                    }
+                }),
+            ))
     }
 }
 
@@ -1577,6 +1590,64 @@ impl MetalSharpApp {
         if let Some(logs) = &self.logs_preview {
             logs.update(cx, |logs, cx| logs.set_active(false, cx));
         }
+    }
+
+    /// A game is running or starting, so a gamepad is the game's
+    pub(crate) fn playing(&self) -> bool {
+        !self.live.running.is_empty()
+            || !self.live.deck_running.is_empty()
+            || self.live.launching.is_some()
+    }
+
+    /// What the gamepad's buttons do that are not about the place the ring is on (pad.rs)
+    fn pad_button(
+        &mut self,
+        button: &crate::pad::Button,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::pad::Button;
+        match button {
+            Button::Back => {
+                if self.sidebar_is_overlay && self.sidebar_open {
+                    self.toggle_sidebar(cx);
+                } else if matches!(
+                    self.active_tab,
+                    LibraryTab::Collection | LibraryTab::SharpLibrary
+                ) {
+                    self.set_page_collection(false, cx);
+                }
+            }
+            Button::Previous | Button::Next => {
+                let mut pages = LibraryPage::LAUNCHERS.to_vec();
+                pages.push(LibraryPage::Logs);
+                let at = pages
+                    .iter()
+                    .position(|page| *page == self.page)
+                    .unwrap_or(0);
+                let next = match button {
+                    Button::Next => at + 1,
+                    _ => at.wrapping_sub(1),
+                };
+                if let Some(page) = pages.get(next) {
+                    self.set_page(*page, cx);
+                }
+            }
+            Button::Menu => self.open_settings_preview(window, cx),
+            Button::View => self.toggle_sidebar(cx),
+            Button::Switch => {
+                if self.page != LibraryPage::Logs {
+                    self.set_page_collection(self.active_tab == LibraryTab::Play, cx);
+                }
+            }
+            Button::Options => {
+                if self.active_tab == LibraryTab::Play {
+                    self.open_game_settings(cx);
+                }
+            }
+            Button::Go(_) | Button::Press => {}
+        }
+        cx.notify();
     }
 
     fn retry_boot(&mut self, cx: &mut Context<Self>) {
@@ -1929,6 +2000,11 @@ impl MetalSharpApp {
         let mut steam_menu = None;
         if self.theme_menu_open {
             let mut menu = div()
+                .id("theme_menu")
+                .pad_panel_closed_by(cx.listener(|this, _, _, cx| {
+                    this.theme_menu_open = false;
+                    cx.notify();
+                }))
                 .absolute()
                 .top(px(layout.control_height + layout.scaled(6.0)))
                 .right(px(0.0))
@@ -1962,7 +2038,7 @@ impl MetalSharpApp {
                             let fill = self.menu_item_fill(true);
                             move |style| style.bg(fill)
                         })
-                        .on_click(cx.listener(move |this, _, _, cx| {
+                        .on_press(cx.listener(move |this, _, _, cx| {
                             this.theme = option;
                             this.theme_menu_open = false;
                             this.save_ui_state(cx);
@@ -1999,7 +2075,7 @@ impl MetalSharpApp {
                             let fill = self.menu_item_fill(true);
                             move |style| style.bg(fill)
                         })
-                        .on_click(cx.listener(|this, _, _, cx| {
+                        .on_press(cx.listener(|this, _, _, cx| {
                             this.language_menu_open = !this.language_menu_open;
                             cx.notify();
                         }))
@@ -2017,7 +2093,7 @@ impl MetalSharpApp {
                 let mut languages = div()
                     .id("library-language-list")
                     .max_h(px(layout.scaled(236.0)))
-                    .overflow_y_scroll()
+                    .scrolls()
                     .flex()
                     .flex_col()
                     .gap(px(2.0));
@@ -2039,7 +2115,7 @@ impl MetalSharpApp {
                                 let fill = self.menu_item_fill(true);
                                 move |style| style.bg(fill)
                             })
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                            .on_press(cx.listener(move |this, _, _, cx| {
                                 this.change_language(code, cx);
                                 this.close_library_menus();
                                 cx.notify();
@@ -2049,7 +2125,7 @@ impl MetalSharpApp {
                 }
                 menu = menu.child(languages);
             }
-            theme_menu = Some(gpui::deferred(menu.id("theme_menu").occlude()).with_priority(10));
+            theme_menu = Some(gpui::deferred(menu).with_priority(10));
         }
 
         if self.steam_options_open && self.page_has_options() {
@@ -2062,6 +2138,11 @@ impl MetalSharpApp {
                 (t!("Fix Steam").to_owned(), false)
             };
             let menu = div()
+                .id("steam_menu")
+                .pad_panel_closed_by(cx.listener(|this, _, _, cx| {
+                    this.steam_options_open = false;
+                    cx.notify();
+                }))
                 .absolute()
                 .top(px(layout.control_height + layout.scaled(6.0)))
                 .left(px(0.0))
@@ -2099,7 +2180,7 @@ impl MetalSharpApp {
                             let fill = self.menu_item_fill(true);
                             move |style| style.bg(fill)
                         })
-                        .on_click(cx.listener(move |this, _, _, cx| {
+                        .on_press(cx.listener(move |this, _, _, cx| {
                             this.steam_options_open = false;
                             if steam {
                                 this.run_steam_fix(cx);
@@ -2111,7 +2192,7 @@ impl MetalSharpApp {
                         }))
                         .child(label),
                 );
-            steam_menu = Some(gpui::deferred(menu.id("steam_menu").occlude()).with_priority(10));
+            steam_menu = Some(gpui::deferred(menu).with_priority(10));
         }
 
         // The header has no fill or divider: the sidebar toggle, search and the theme
@@ -2145,7 +2226,7 @@ impl MetalSharpApp {
         };
         let header = div()
             .id("library-header")
-            .occlude()
+            .pad_strip()
             .absolute()
             .top(px(0.0))
             .left(px(0.0))
@@ -2182,7 +2263,7 @@ impl MetalSharpApp {
                     .child(
                         plain_icon("library-sidebar-toggle")
                             .flex_none()
-                            .on_click(cx.listener(|this, _, _, cx| {
+                            .on_press(cx.listener(|this, _, _, cx| {
                                 this.close_library_menus();
                                 this.toggle_sidebar(cx);
                             }))
@@ -2239,7 +2320,7 @@ impl MetalSharpApp {
                             .text_size(px(layout.scaled(14.0)))
                             .text_color(rgb(crate::page_palette::tc(0xaaaaaa)))
                             .cursor(gpui::CursorStyle::IBeam)
-                            .on_click(cx.listener(|this, _, window, cx| {
+                            .on_press(cx.listener(|this, _, window, cx| {
                                 if let Some(input) = &this.search_input {
                                     window.focus(&input.read(cx).focus_handle(cx));
                                 }
@@ -2263,7 +2344,7 @@ impl MetalSharpApp {
                     .flex_none()
                     .child(
                         plain_icon("library-theme-toggle")
-                            .on_click(cx.listener(|this, _, _, cx| {
+                            .on_press(cx.listener(|this, _, _, cx| {
                                 let open = !this.theme_menu_open;
                                 this.close_library_menus();
                                 this.theme_menu_open = open;
@@ -2275,7 +2356,7 @@ impl MetalSharpApp {
             )
             .child(
                 plain_icon("library-settings-toggle")
-                    .on_click(cx.listener(|this, _, window, cx| {
+                    .on_press(cx.listener(|this, _, window, cx| {
                         this.open_settings_preview(window, cx);
                     }))
                     .child(control_icon(
@@ -2737,7 +2818,7 @@ impl MetalSharpApp {
                 .when(selected, |d| d.bg(rgba((accent << 8) | 0x2e)))
                 .cursor_pointer()
                 .hover(|style| style.bg(rgba(crate::page_palette::tca(0xffffff14))))
-                .on_click(cx.listener(move |this, _, _, cx| this.set_page(page, cx)))
+                .on_press(cx.listener(move |this, _, _, cx| this.set_page(page, cx)))
                 .child(
                     div()
                         .absolute()
@@ -2771,7 +2852,7 @@ impl MetalSharpApp {
         // the hero's Play button in narrow windows).
         div()
             .id("library-sidebar")
-            .occlude()
+            .pad_cover()
             .relative()
             .flex_none()
             .w(px(width))
@@ -2861,7 +2942,7 @@ impl MetalSharpApp {
                                 style.bg(rgba(if glass { 0xffffff24 } else { 0x1a1e22d0 }))
                             })
                         })
-                        .on_click(cx.listener(move |this, _, _, cx| {
+                        .on_press(cx.listener(move |this, _, _, cx| {
                             if !busy {
                                 this.run_launcher_action(action, cx);
                             }
@@ -2889,7 +2970,7 @@ impl MetalSharpApp {
                         .hover(move |style| {
                             style.bg(rgba(if glass { 0xffffff24 } else { 0x1a1e22d0 }))
                         })
-                        .on_click(cx.listener(|this, _, _, cx| {
+                        .on_press(cx.listener(|this, _, _, cx| {
                             let open = !this.steam_options_open;
                             this.close_library_menus();
                             this.steam_options_open = open;
@@ -2990,14 +3071,14 @@ impl MetalSharpApp {
                 }))
                 .children((!downloading).then(|| {
                     button("update-banner-notes", t!("What's new"), false)
-                        .on_click(cx.listener(|this, _, _, cx| this.open_whats_new(cx)))
+                        .on_press(cx.listener(|this, _, _, cx| this.open_whats_new(cx)))
                 }))
                 .children((!downloading).then(|| {
                     button("update-banner-install", t!("Download & Install"), true)
-                        .on_click(cx.listener(|this, _, _, cx| this.open_update(cx)))
+                        .on_press(cx.listener(|this, _, _, cx| this.open_update(cx)))
                 }))
                 .children((!downloading).then(|| {
-                    button("update-banner-close", "×", false).on_click(cx.listener(
+                    button("update-banner-close", "×", false).on_press(cx.listener(
                         |this, _, _, cx| {
                             this.live.update_dismissed = true;
                             cx.notify();
@@ -3169,7 +3250,7 @@ impl MetalSharpApp {
                             .border_color(stream_hue.opacity(0.45))
                             .bg(stream_hue.opacity(0.06))
                     })
-                    .on_click(cx.listener(|this, _, _, cx| this.open_streaming_panel(cx)))
+                    .on_press(cx.listener(|this, _, _, cx| this.open_streaming_panel(cx)))
                     .child(
                         div()
                             .relative()
@@ -3251,7 +3332,7 @@ impl MetalSharpApp {
                                 0x777d7b
                             }))
                             .when(available && !downloading, |button| button.cursor_pointer())
-                            .on_click(cx.listener(|this, _, _, cx| {
+                            .on_press(cx.listener(|this, _, _, cx| {
                                 if this.update_available() && !this.live.update_downloading {
                                     this.open_update(cx);
                                 }
@@ -3407,7 +3488,7 @@ impl MetalSharpApp {
             let step = gate.step;
             let busy = gate.busy;
             Some(
-                button("library-empty-gate", gate.button, self.page.icon(), busy).on_click(
+                button("library-empty-gate", gate.button, self.page.icon(), busy).on_press(
                     cx.listener(move |this, _, _, cx| {
                         if busy {
                             return;
@@ -3425,7 +3506,7 @@ impl MetalSharpApp {
             )
         } else if let Some((action, label, icon, busy)) = self.page_launcher(cx) {
             Some(
-                button("library-empty-launcher", label, icon, busy).on_click(cx.listener(
+                button("library-empty-launcher", label, icon, busy).on_press(cx.listener(
                     move |this, _, _, cx| {
                         if !busy {
                             this.run_launcher_action(action, cx);
@@ -3441,7 +3522,7 @@ impl MetalSharpApp {
                     self.page.icon(),
                     false,
                 )
-                .on_click(cx.listener(|this, _, _, cx| this.set_page_collection(true, cx))),
+                .on_press(cx.listener(|this, _, _, cx| this.set_page_collection(true, cx))),
             )
         } else {
             None
@@ -3450,7 +3531,7 @@ impl MetalSharpApp {
             .id("library-empty-scroll")
             .flex_1()
             .min_h_0()
-            .overflow_y_scroll()
+            .scrolls()
             .when(!self.glass(), |page| page.bg(rgb(self.theme.page_bg())))
             // under Liquid Glass the page is a pane of glass, as the library's shelf is, so Glass Transparency
             // reaches a launcher's page with no games (it had no glass, and the slider changed nothing there)
@@ -3765,7 +3846,7 @@ impl MetalSharpApp {
                                             .bg(rgb(if is_running { 0xbb3c3c } else { accent }))
                                             .opacity(0.92)
                                     })
-                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                    .on_press(cx.listener(move |this, _, _, cx| {
                                         this.launch_game(play_game.clone(), cx);
                                     }))
                                     .child(if is_running {
@@ -3829,7 +3910,7 @@ impl MetalSharpApp {
                                                         )
                                                     })
                                                     .cursor_pointer()
-                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                    .on_press(cx.listener(|this, _, _, cx| {
                                                         let open = this.art_menu
                                                             != Some(ArtMenuAnchor::Hero);
                                                         this.close_library_menus();
@@ -3869,7 +3950,7 @@ impl MetalSharpApp {
                                             .text_size(px(layout.scaled(16.0)))
                                             .text_color(rgb(crate::page_palette::tc(0xf0f0ee)))
                                             .cursor_pointer()
-                                            .on_click(cx.listener(|this, _, _, cx| {
+                                            .on_press(cx.listener(|this, _, _, cx| {
                                                 this.open_steam_art_manager(cx)
                                             }))
                                             .child(control_icon(
@@ -3908,7 +3989,7 @@ impl MetalSharpApp {
                                                         0xf0f0ee,
                                                     )))
                                                     .cursor_pointer()
-                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                    .on_press(cx.listener(|this, _, _, cx| {
                                                         if this.live.pipeline_saving {
                                                             return;
                                                         }
@@ -3957,7 +4038,7 @@ impl MetalSharpApp {
                                                 .text_size(px(layout.scaled(17.0)))
                                                 .text_color(rgb(crate::page_palette::tc(0xf0f0ee)))
                                                 .cursor_pointer()
-                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                .on_press(cx.listener(|this, _, _, cx| {
                                                     let open = !this.game_settings_open;
                                                     this.close_library_menus();
                                                     if open {
@@ -4010,7 +4091,7 @@ impl MetalSharpApp {
                                                 .text_size(px(layout.scaled(13.0)))
                                                 .text_color(rgb(crate::page_palette::tc(0xf0f0ee)))
                                                 .cursor_pointer()
-                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                .on_press(cx.listener(|this, _, _, cx| {
                                                     this.toggle_vr_server(cx)
                                                 }))
                                                 .child(label)
@@ -4096,6 +4177,30 @@ impl MetalSharpApp {
                     this.select_game(index, cx);
                     cx.notify();
                 }))
+                // A gamepad goes through the cards on the selected one, as the arrow keys do, and plays it.
+                .when(selected_card, |card| {
+                    let (turned, pressed) = (cx.weak_entity(), cx.weak_entity());
+                    card.pad_dial(
+                        "play-cards",
+                        move |dir, _, cx| {
+                            let by = if dir == crate::pad::Dir::Left { -1 } else { 1 };
+                            turned
+                                .update(cx, |this, cx| {
+                                    let before = this.selected_game;
+                                    this.step_selection(by, cx);
+                                    this.selected_game != before
+                                })
+                                .unwrap_or_default()
+                        },
+                        Some(std::rc::Rc::new(move |_, cx| {
+                            let enter = gpui::Keystroke {
+                                key: "enter".into(),
+                                ..Default::default()
+                            };
+                            let _ = pressed.update(cx, |this, cx| this.play_key(&enter, cx));
+                        })),
+                    )
+                })
                 // [...] on the selected card: its place in the dock, and a Sharp Library entry's own art.
                 .children(selected_card.then(|| {
                     div()
@@ -4123,7 +4228,7 @@ impl MetalSharpApp {
                                     )
                                 })
                                 .cursor_pointer()
-                                .on_click(cx.listener(|this, _, _, cx| {
+                                .on_press(cx.listener(|this, _, _, cx| {
                                     cx.stop_propagation();
                                     let open = this.art_menu != Some(ArtMenuAnchor::Card);
                                     this.close_library_menus();
@@ -4280,7 +4385,7 @@ impl MetalSharpApp {
                                         .text_size(px(layout.scaled(12.0)))
                                         .font_weight(FontWeight::BOLD)
                                         .text_color(rgb(if running { 0xffffff } else { 0x171819 }))
-                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                        .on_press(cx.listener(move |this, _, _, cx| {
                                             cx.stop_propagation();
                                             this.launch_game(action_game.clone(), cx);
                                         }))
@@ -4401,7 +4506,7 @@ impl MetalSharpApp {
                             .text_color(rgb(crate::page_palette::tc(0xbfc8d7)))
                             .cursor_pointer()
                             .hover(|style| style.text_color(rgb(crate::page_palette::tc(0xffffff))))
-                            .on_click(cx.listener(|this, _, _, cx| {
+                            .on_press(cx.listener(|this, _, _, cx| {
                                 this.set_page_collection(true, cx);
                             }))
                             .child(t!("View collection  →")),
@@ -4456,7 +4561,7 @@ impl MetalSharpApp {
                             .text_size(px(layout.scaled(20.0)))
                             .text_color(rgb(crate::page_palette::tc(0xffffff)))
                             .cursor_pointer()
-                            .on_click(cx.listener(|this, _, _, cx| {
+                            .on_press(cx.listener(|this, _, _, cx| {
                                 this.scroll_dock(-1, cx);
                                 cx.notify();
                             }))
@@ -4501,7 +4606,7 @@ impl MetalSharpApp {
                             .text_size(px(layout.scaled(20.0)))
                             .text_color(rgb(crate::page_palette::tc(0xffffff)))
                             .cursor_pointer()
-                            .on_click(cx.listener(|this, _, _, cx| {
+                            .on_press(cx.listener(|this, _, _, cx| {
                                 this.scroll_dock(1, cx);
                                 cx.notify();
                             }))
@@ -4571,7 +4676,7 @@ impl MetalSharpApp {
             .relative()
             .flex_1()
             .min_h_0()
-            .overflow_y_scroll()
+            .scrolls()
             .when(!glass, |page| page.bg(rgb(page_bg)))
             .flex()
             .flex_col()
@@ -5046,9 +5151,12 @@ impl MetalSharpApp {
             .children(self.menu_glass("art-menu"))
             .shadow_lg()
             .p(px(5.0))
-            .occlude()
+            .pad_panel_closed_by(cx.listener(|this, _, _, cx| {
+                this.art_menu = None;
+                cx.notify();
+            }))
             .children(art.then(|| {
-                item("art-menu-card", t!("Set card art…")).on_click(cx.listener(
+                item("art-menu-card", t!("Set card art…")).on_press(cx.listener(
                     move |this, _, _, cx| {
                         this.art_menu = None;
                         this.pick_custom_art(card_game.clone(), false, cx);
@@ -5056,7 +5164,7 @@ impl MetalSharpApp {
                 ))
             }))
             .children(art.then(|| {
-                item("art-menu-hero", t!("Set hero art…")).on_click(cx.listener(
+                item("art-menu-hero", t!("Set hero art…")).on_press(cx.listener(
                     move |this, _, _, cx| {
                         this.art_menu = None;
                         this.pick_custom_art(hero_game.clone(), true, cx);
@@ -5064,7 +5172,7 @@ impl MetalSharpApp {
                 ))
             }))
             .children(custom.then(|| {
-                item("art-menu-reset", t!("Use original art")).on_click(cx.listener(
+                item("art-menu-reset", t!("Use original art")).on_press(cx.listener(
                     move |this, _, _, cx| {
                         this.art_menu = None;
                         this.reset_custom_art(&reset_game, cx);
@@ -5072,7 +5180,7 @@ impl MetalSharpApp {
                 ))
             }))
             .children(art.then(|| {
-                item("art-menu-collection", t!("Settings in Collection…")).on_click(cx.listener(
+                item("art-menu-collection", t!("Settings in Collection…")).on_press(cx.listener(
                     |this, _, _, cx| {
                         this.art_menu = None;
                         this.set_page_collection(true, cx);
@@ -5080,7 +5188,7 @@ impl MetalSharpApp {
                 ))
             }))
             .children(uninstall_game.map(|game| {
-                item("art-menu-uninstall", uninstall_label).on_click(cx.listener(
+                item("art-menu-uninstall", uninstall_label).on_press(cx.listener(
                     move |this, _, _, cx| {
                         this.art_menu = None;
                         this.game_uninstall_prompt = Some(game.clone());
@@ -5089,7 +5197,7 @@ impl MetalSharpApp {
                 ))
             }))
             .child(
-                order_item("art-menu-move-left", t!("Move left"), left).on_click(cx.listener(
+                order_item("art-menu-move-left", t!("Move left"), left).on_press(cx.listener(
                     move |this, _, _, cx| {
                         if left {
                             this.move_card(-1, cx);
@@ -5098,7 +5206,7 @@ impl MetalSharpApp {
                 )),
             )
             .child(
-                order_item("art-menu-move-right", t!("Move right"), right).on_click(cx.listener(
+                order_item("art-menu-move-right", t!("Move right"), right).on_press(cx.listener(
                     move |this, _, _, cx| {
                         if right {
                             this.move_card(1, cx);
@@ -5107,7 +5215,7 @@ impl MetalSharpApp {
                 )),
             )
             .children(ordered.then(|| {
-                item("art-menu-reset-order", t!("Reset order")).on_click(cx.listener(
+                item("art-menu-reset-order", t!("Reset order")).on_press(cx.listener(
                     |this, _, _, cx| {
                         this.art_menu = None;
                         this.reset_card_order(cx);
@@ -5191,7 +5299,10 @@ impl MetalSharpApp {
         let panel =
             div()
                 .id("game-uninstall-prompt")
-                .occlude()
+                .pad_panel_closed_by(cx.listener(|this, _, _, cx| {
+                    this.game_uninstall_prompt = None;
+                    cx.notify();
+                }))
                 .w(px(layout.scaled(440.0)))
                 .flex()
                 .flex_col()
@@ -5222,14 +5333,14 @@ impl MetalSharpApp {
                         .justify_end()
                         .gap(px(layout.scaled(8.0)))
                         .child(
-                            button("game-uninstall-cancel", t!("Cancel"), false).on_click(
+                            button("game-uninstall-cancel", t!("Cancel"), false).on_press(
                                 cx.listener(|this, _, _, cx| {
                                     this.game_uninstall_prompt = None;
                                     cx.notify();
                                 }),
                             ),
                         )
-                        .child(button("game-uninstall-confirm", action, true).on_click(
+                        .child(button("game-uninstall-confirm", action, true).on_press(
                             cx.listener(move |this, _, _, cx| {
                                 this.game_uninstall_prompt = None;
                                 let (Some(id), Some(sharp)) =
@@ -5292,7 +5403,10 @@ impl MetalSharpApp {
     ) -> gpui::Stateful<gpui::Div> {
         let mut menu = div()
             .id("pipeline-menu")
-            .occlude()
+            .pad_panel_closed_by(cx.listener(|this, _, _, cx| {
+                this.pipeline_menu_open = false;
+                cx.notify();
+            }))
             .absolute()
             .top(px(50.0))
             .right(px(0.0))
@@ -5332,7 +5446,7 @@ impl MetalSharpApp {
                     })
                     .child(label)
                     .child(if active { "✓" } else { "" })
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_press(cx.listener(move |this, _, _, cx| {
                         this.pipeline_menu_open = false;
                         if this.live.enabled {
                             this.save_pipeline(game.clone(), id.clone(), false, cx);
@@ -5536,7 +5650,10 @@ impl MetalSharpApp {
         let current = library_model::effective_pipeline(game);
         let mut menu = div()
             .id(("collection-pipeline-menu", game.appid as usize))
-            .occlude()
+            .pad_panel_closed_by(cx.listener(|this, _, _, cx| {
+                this.collection_menu = None;
+                cx.notify();
+            }))
             .absolute()
             .bottom(px(30.0))
             .left(px(0.0))
@@ -5576,7 +5693,7 @@ impl MetalSharpApp {
                     })
                     .child(label)
                     .child(if active { "✓" } else { "" })
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_press(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
                         this.collection_menu = None;
                         this.save_pipeline(game.clone(), id.clone(), true, cx);
@@ -5623,7 +5740,7 @@ impl MetalSharpApp {
                     t!("Installed  {0}", installed),
                     !uninstalled_view,
                 )
-                .on_click(cx.listener(|this, _, _, cx| {
+                .on_press(cx.listener(|this, _, _, cx| {
                     this.collection_view = CollectionView::Installed;
                     cx.notify();
                 })),
@@ -5634,7 +5751,7 @@ impl MetalSharpApp {
                     t!("Uninstalled  {0}", uninstalled),
                     uninstalled_view,
                 )
-                .on_click(cx.listener(|this, _, _, cx| this.show_uninstalled(cx))),
+                .on_press(cx.listener(|this, _, _, cx| this.show_uninstalled(cx))),
             )
     }
 
@@ -5759,7 +5876,7 @@ impl MetalSharpApp {
                             .bg(rgba(control_bg << 8 | 0xd8))
                             .cursor_pointer()
                             .hover(|style| style.opacity(0.85))
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                            .on_press(cx.listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
                                 this.select_game(index, cx);
                                 this.open_game_settings(cx);
@@ -5819,7 +5936,7 @@ impl MetalSharpApp {
                                                     .text_color(rgb(self.theme.control_text()))
                                                     .opacity(if saving { 0.5 } else { 1.0 })
                                                     .cursor_pointer()
-                                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                                    .on_press(cx.listener(move |this, _, _, cx| {
                                                         cx.stop_propagation();
                                                         if this
                                                             .live
@@ -5863,7 +5980,7 @@ impl MetalSharpApp {
                                                 control_bg
                                             }))
                                             .cursor_pointer()
-                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                            .on_press(cx.listener(move |this, _, _, cx| {
                                                 let running = this.is_running(play_game.appid);
                                                 this.select_game(index, cx);
                                                 if !running {
@@ -5903,8 +6020,7 @@ impl MetalSharpApp {
             .min_h_0()
             .flex()
             .flex_col()
-            .overflow_y_scroll()
-            .track_scroll(&self.collection_scroll)
+            .scrolls_with(&self.collection_scroll)
             .on_scroll_wheel(crate::scrollbar::refresh_on_scroll)
             .when(!self.glass(), |page| page.bg(rgb(self.theme.page_bg())))
             .px(px(layout.page_padding))
@@ -5984,7 +6100,7 @@ impl MetalSharpApp {
                             .text_size(px(layout.scaled(13.0)))
                             .text_color(rgb(crate::page_palette::tc(0xe1e3e2)))
                             .cursor_pointer()
-                            .on_click(cx.listener(|this, _, _, cx| {
+                            .on_press(cx.listener(|this, _, _, cx| {
                                 this.active_tab = LibraryTab::Play;
                                 cx.notify();
                             }))
@@ -6166,7 +6282,7 @@ impl MetalSharpApp {
                     },
                     true,
                 )
-                .on_click(cx.listener(|this, _, _, cx| {
+                .on_press(cx.listener(|this, _, _, cx| {
                     if this.live.enabled {
                         this.streaming_install(cx);
                     } else {
@@ -6186,7 +6302,7 @@ impl MetalSharpApp {
                     },
                     true,
                 )
-                .on_click(cx.listener(|this, _, _, cx| {
+                .on_press(cx.listener(|this, _, _, cx| {
                     if this.live.enabled {
                         this.streaming_launch(cx);
                     } else {
@@ -6198,7 +6314,7 @@ impl MetalSharpApp {
         } else if running {
             actions = actions
                 .child(
-                    button("stream-stop", t!("■  Stop"), false).on_click(cx.listener(
+                    button("stream-stop", t!("■  Stop"), false).on_press(cx.listener(
                         |this, _, _, cx| {
                             if this.live.enabled {
                                 this.streaming_stop(cx);
@@ -6210,7 +6326,7 @@ impl MetalSharpApp {
                     )),
                 )
                 .child(
-                    button("stream-web", t!("↗  Sunshine Web UI"), false).on_click(cx.listener(
+                    button("stream-web", t!("↗  Sunshine Web UI"), false).on_press(cx.listener(
                         |this, _, _, cx| {
                             let url = this
                                 .live
@@ -6297,12 +6413,12 @@ impl MetalSharpApp {
                         div()
                             .flex()
                             .gap(px(9.))
-                            .child(button("stream-app-store", "↗ App Store", false).on_click(cx.listener(
+                            .child(button("stream-app-store", "↗ App Store", false).on_press(cx.listener(
                                 |_, _, _, cx| {
                                     cx.open_url("https://apps.apple.com/app/moonlight-game-streaming/id1000551566")
                                 },
                             )))
-                            .child(button("stream-play-store", "↗ Google Play", false).on_click(cx.listener(
+                            .child(button("stream-play-store", "↗ Google Play", false).on_press(cx.listener(
                                 |_, _, _, cx| {
                                     cx.open_url("https://play.google.com/store/apps/details?id=com.limelight")
                                 },
@@ -6320,7 +6436,7 @@ impl MetalSharpApp {
                         true,
                     )
                     .opacity(if ready_to_pair { 1.0 } else { 0.5 })
-                    .on_click(cx.listener(|this, _, _, cx| {
+                    .on_press(cx.listener(|this, _, _, cx| {
                         let ready = this
                             .live
                             .streaming
@@ -6375,7 +6491,7 @@ impl MetalSharpApp {
                 .mt(px(12.0))
                 .text_color(rgb(crate::page_palette::tc(0xff9d9d)))
                 .border_color(rgba(crate::page_palette::tca(0xff7a7a4d)))
-                .on_click(cx.listener(|this, _, _, cx| {
+                .on_press(cx.listener(|this, _, _, cx| {
                     if this.streaming_unpair_confirm
                         && this
                             .streaming_unpair_deadline
@@ -6395,7 +6511,7 @@ impl MetalSharpApp {
                 notes = notes.child(
                     button("stream-unpair-cancel", t!("Cancel unpair"), false)
                         .mt(px(8.))
-                        .on_click(cx.listener(|this, _, _, cx| {
+                        .on_press(cx.listener(|this, _, _, cx| {
                             this.streaming_unpair_confirm = false;
                             cx.notify();
                         })),
@@ -6418,7 +6534,9 @@ impl MetalSharpApp {
             .child(
                 div()
                     .id("streaming-panel")
-                    .occlude()
+                    .pad_panel_closed_by(
+                        cx.listener(|this, _, _, cx| this.close_streaming_panel(cx)),
+                    )
                     .w(px(680.0))
                     .max_w_full()
                     .h(px((f32::from(viewport.height) * 0.86).min(680.0)))
@@ -6499,7 +6617,7 @@ impl MetalSharpApp {
                                     .text_color(rgba(crate::page_palette::tca(0xffffff99)))
                                     .cursor_pointer()
                                     .child("×")
-                                    .on_click(cx.listener(|this, _, _, cx| this.close_streaming_panel(cx))),
+                                    .on_press(cx.listener(|this, _, _, cx| this.close_streaming_panel(cx))),
                             ),
                     )
                     .child(
@@ -6507,7 +6625,7 @@ impl MetalSharpApp {
                             .id("streaming-body")
                             .min_h_0()
                             .flex_1()
-                            .overflow_y_scroll()
+                            .scrolls()
                             .flex()
                             .flex_col()
                             .gap(px(14.0))
@@ -6557,7 +6675,7 @@ impl MetalSharpApp {
                     .text_color(rgb(crate::page_palette::tc(0xc5c5c1)))
                     .cursor_pointer()
                     .hover(|style| style.bg(rgb(crate::page_palette::tc(0x25282b))))
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    .on_press(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.language_menu_open = !this.language_menu_open;
                         cx.notify();
                     }))
@@ -6573,7 +6691,7 @@ impl MetalSharpApp {
                 .mt(px(6.0))
                 .w(px(194.0))
                 .max_h(px(310.0))
-                .overflow_y_scroll()
+                .scrolls()
                 .rounded(px(8.0))
                 .border_1()
                 .border_color(rgb(crate::page_palette::tc(0x343638)))
@@ -6594,7 +6712,7 @@ impl MetalSharpApp {
                         .bg(rgb(if is_selected { 0x2b2d2e } else { 0x101316 }))
                         .cursor_pointer()
                         .hover(|style| style.bg(rgb(crate::page_palette::tc(0x303336))))
-                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        .on_press(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             this.change_language(code, cx);
                             this.language_menu_open = false;
                             cx.notify();
@@ -6634,7 +6752,7 @@ impl MetalSharpApp {
                     .text_color(rgb(crate::page_palette::tc(0x14161a)))
                     .cursor_pointer()
                     .hover(|style| style.bg(rgb(crate::page_palette::tc(0xf7efdf))))
-                    .on_click(cx.listener(|this, _, _, cx| {
+                    .on_press(cx.listener(|this, _, _, cx| {
                         this.step = 1;
                         cx.notify();
                     }))
@@ -6663,7 +6781,7 @@ impl MetalSharpApp {
                         .text_color(rgb(crate::page_palette::tc(0xd8d5cc)))
                         .cursor_pointer()
                         .hover(|style| style.bg(rgb(crate::page_palette::tc(0x222528))))
-                        .on_click(cx.listener(|this, _, _, cx| {
+                        .on_press(cx.listener(|this, _, _, cx| {
                             this.step = 0;
                             cx.notify();
                         }))
@@ -6685,7 +6803,7 @@ impl MetalSharpApp {
                         .text_color(rgb(crate::page_palette::tc(0x14161a)))
                         .cursor_pointer()
                         .hover(|style| style.bg(rgb(crate::page_palette::tc(0xf7efdf))))
-                        .on_click(cx.listener(|this, _, _, cx| {
+                        .on_press(cx.listener(|this, _, _, cx| {
                             if this.live.enabled {
                                 this.setup_go_to_done(cx);
                             } else {
@@ -6712,7 +6830,7 @@ impl MetalSharpApp {
                     .text_color(rgb(crate::page_palette::tc(0x14161a)))
                     .cursor_pointer()
                     .hover(|style| style.bg(rgb(crate::page_palette::tc(0xf7efdf))))
-                    .on_click(cx.listener(|this, _, _, cx| {
+                    .on_press(cx.listener(|this, _, _, cx| {
                         if this.live.enabled {
                             this.setup_finish(cx);
                         } else {
@@ -6775,7 +6893,7 @@ impl MetalSharpApp {
                     .id("setup-content-scroll")
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
+                    .scrolls()
                     .child(page_body),
             )
             .child(page_actions)
@@ -6796,7 +6914,7 @@ impl MetalSharpApp {
                     .bg(rgb(crate::page_palette::tc(0x1a1d20)))
                     .text_color(rgb(crate::page_palette::tc(0xc5c5c1)))
                     .cursor_pointer()
-                    .on_click(cx.listener(|this, _, _, cx| this.setup_close(cx)))
+                    .on_press(cx.listener(|this, _, _, cx| this.setup_close(cx)))
                     .child("✕")
             }))
     }
@@ -6907,7 +7025,7 @@ impl MetalSharpApp {
                                     runtime_progress,
                                     !runtime_installing && !runtime_ready,
                                 )
-                                .on_click(cx.listener(
+                                .on_press(cx.listener(
                                     |this, _, _, cx| {
                                         this.start_runtime_install(cx);
                                     },
@@ -6935,7 +7053,7 @@ impl MetalSharpApp {
                                         0xcfd2cf
                                     }))
                                     .cursor_pointer()
-                                    .on_click(cx.listener(|this, _, _, cx| {
+                                    .on_press(cx.listener(|this, _, _, cx| {
                                         this.live.setup.log_open = !this.live.setup.log_open;
                                         cx.notify();
                                     }))
@@ -6961,7 +7079,7 @@ impl MetalSharpApp {
                                     0,
                                     runtime_ready && !steam_installing && !steam_installed,
                                 )
-                                .on_click(cx.listener(
+                                .on_press(cx.listener(
                                     |this, _, _, cx| {
                                         this.start_steam_install(cx);
                                     },
@@ -6982,7 +7100,7 @@ impl MetalSharpApp {
                     .id("setup-install-log")
                     .mt(px(14.0))
                     .max_h(px(160.0))
-                    .overflow_y_scroll()
+                    .scrolls()
                     .rounded(px(10.0))
                     .border_1()
                     .border_color(rgb(crate::page_palette::tc(0x292b2d)))
@@ -7250,7 +7368,7 @@ fn render_done_form_group(
                 .text_size(px(11.5))
                 .text_color(rgb(crate::page_palette::tc(0x838987)))
                 .when(help.is_some(), |style| style.cursor_pointer().underline())
-                .on_click(move |_, _, cx| {
+                .on_press(move |_, _, cx| {
                     if let Some((purpose, url)) = help {
                         open_help(purpose, url, cx);
                     }
@@ -7839,6 +7957,272 @@ mod tests {
         assert!(app.matching_games().is_empty());
         app.search_query.clear();
         assert_eq!(app.matching_games().len(), super::LIBRARY_GAMES.len());
+    }
+
+    /// The preview's app in a test window, plain instead of in glass, which needs a native window
+    fn pad_window(
+        cx: &mut gpui::TestAppContext,
+        size: (f32, f32),
+    ) -> (gpui::Entity<MetalSharpApp>, &mut gpui::VisualTestContext) {
+        let (view, cx) = cx.add_window_view(|_, _| {
+            let mut app = MetalSharpApp::new();
+            app.liquid_glass = false;
+            app.window_glass = Some(false);
+            app.low_performance = true;
+            app
+        });
+        cx.simulate_resize(gpui::size(gpui::px(size.0), gpui::px(size.1)));
+        cx.run_until_parked();
+        (view, cx)
+    }
+
+    fn pad_press(cx: &mut gpui::VisualTestContext, button: crate::pad::Button) {
+        cx.update(|window, cx| crate::pad::button(button, window, cx));
+        cx.run_until_parked();
+    }
+
+    fn pad_on(cx: &mut gpui::VisualTestContext) -> String {
+        cx.update(|window, _| crate::pad::testing::on(window))
+            .unwrap_or_default()
+    }
+
+    // On every page, tab, menu and dialog, the D-pad gets to everything that can be pressed there.
+    #[gpui::test]
+    fn a_gamepad_gets_to_everything(cx: &mut gpui::TestAppContext) {
+        use super::live_impl::UpdateDialog;
+        use crate::library_model::LibraryPage;
+        use crate::pad::Button;
+        let mut all = Vec::new();
+        // the headset's window, the smallest and a usual one
+        for size in [(1120.0, 720.0), (720.0, 640.0), (1440.0, 864.0)] {
+            let (view, cx) = pad_window(cx, size);
+            let mut check = |cx: &mut gpui::VisualTestContext, what: &str, least: usize| {
+                let (count, lost) = cx.update(|window, _| crate::pad::testing::lost(window));
+                if count < least {
+                    all.push(format!("{size:?} {what}: only {count} places"));
+                }
+                all.extend(lost.iter().map(|lost| format!("{size:?} {what}: {lost}")));
+            };
+            pad_press(cx, Button::Press);
+            for menu in ["theme", "language", "steam", "art", "pipeline"] {
+                view.update(cx, |app, cx| {
+                    app.close_library_menus();
+                    match menu {
+                        "theme" => app.theme_menu_open = true,
+                        "language" => {
+                            app.theme_menu_open = true;
+                            app.language_menu_open = true;
+                        }
+                        "steam" => app.steam_options_open = true,
+                        "art" => app.art_menu = Some(super::ArtMenuAnchor::Card),
+                        _ => app.pipeline_menu_open = true,
+                    }
+                    cx.notify();
+                });
+                cx.run_until_parked();
+                check(cx, &format!("{menu} menu"), 1);
+                pad_press(cx, Button::Back);
+                view.update(cx, |app, _| {
+                    assert!(
+                        !app.theme_menu_open
+                            && !app.steam_options_open
+                            && app.art_menu.is_none()
+                            && !app.pipeline_menu_open,
+                        "Back closes the {menu} menu"
+                    );
+                });
+                assert_eq!(pad_on(cx), "play-cards", "after the {menu} menu");
+            }
+            pad_press(cx, Button::Menu);
+            for tab in 0..5 {
+                check(cx, &format!("settings {tab}"), 6);
+                pad_press(cx, Button::Next);
+            }
+            pad_press(cx, Button::Back);
+            view.update(cx, |app, _| assert!(!app.settings_open));
+            pad_press(cx, Button::Options);
+            view.update(cx, |app, _| assert!(app.game_settings_open));
+            for tab in 0..6 {
+                check(cx, &format!("game settings {tab}"), 6);
+                pad_press(cx, Button::Next);
+            }
+            pad_press(cx, Button::Back);
+            view.update(cx, |app, _| assert!(!app.game_settings_open));
+            for dialog in [
+                "vr",
+                "streaming",
+                "new",
+                "choose",
+                "notice",
+                "welcome",
+                "uninstall",
+                "game",
+            ] {
+                view.update(cx, |app, cx| {
+                    match dialog {
+                        "vr" => {
+                            app.live.vr_headset = super::live_impl::VrHeadset {
+                                loaded: true,
+                                headset: "quest-3s".into(),
+                                installed: true,
+                                models: vec![super::live_impl::VrHeadsetModel {
+                                    key: "quest-3s".into(),
+                                    name: "Meta Quest 3S".into(),
+                                    driver: "alvr".into(),
+                                    streamed: true,
+                                    display: false,
+                                }],
+                                ..Default::default()
+                            };
+                            app.game_settings_open = true;
+                            app.vr_setup_open = true;
+                        }
+                        "streaming" => app.streaming_open = true,
+                        "new" => app.live.update_dialog = Some(UpdateDialog::WhatsNew),
+                        "choose" => app.live.update_dialog = Some(UpdateDialog::Choose),
+                        "notice" => app.live.update_dialog = Some(UpdateDialog::ArmNotice),
+                        "welcome" => app.live.fex_welcome_page = Some(1),
+                        "uninstall" => {
+                            app.uninstall_prompt = Some(super::drive_impl::UninstallPrompt {
+                                page: LibraryPage::Ubisoft,
+                                folder: Some("/Volumes/Games".into()),
+                                delete_games: false,
+                                busy: false,
+                            })
+                        }
+                        _ => app.game_uninstall_prompt = app.featured_game(),
+                    }
+                    cx.notify();
+                });
+                cx.run_until_parked();
+                check(cx, dialog, 1);
+                pad_press(cx, Button::Back);
+                if dialog == "vr" {
+                    assert!(
+                        pad_on(cx).starts_with("game-settings-tab"),
+                        "under the headset's setup"
+                    );
+                    pad_press(cx, Button::Back);
+                }
+                view.update(cx, |app, _| {
+                    assert!(
+                        !app.vr_setup_open
+                            && !app.streaming_open
+                            && app.live.update_dialog.is_none()
+                            && app.live.fex_welcome_page.is_none()
+                            && app.uninstall_prompt.is_none()
+                            && app.game_uninstall_prompt.is_none(),
+                        "Back closes {dialog}"
+                    );
+                });
+                assert_eq!(pad_on(cx), "play-cards", "after {dialog}");
+            }
+            // another page leaves the preview without its sample games
+            let mut pages = LibraryPage::LAUNCHERS.to_vec();
+            pages.push(LibraryPage::Logs);
+            for page in pages {
+                for collection in [false, true] {
+                    view.update(cx, |app, cx| {
+                        app.set_page(page, cx);
+                        if collection && page != LibraryPage::Logs {
+                            app.set_page_collection(true, cx);
+                        }
+                    });
+                    cx.run_until_parked();
+                    cx.update(|window, _| crate::pad::testing::start_over(window));
+                    check(cx, &format!("{} collection {collection}", page.label()), 3);
+                }
+            }
+            for step in 0..3 {
+                view.update(cx, |app, cx| {
+                    app.show_setup = true;
+                    app.step = step;
+                    cx.notify();
+                });
+                cx.run_until_parked();
+                check(cx, &format!("setup {step}"), 1);
+            }
+        }
+        assert!(all.is_empty(), "{:#?}", all);
+    }
+
+    // The cards turn with left and right, a field is typed in with the keyboard on the screen, and a file is chosen in
+    // MetalSharp's own window.
+    #[gpui::test]
+    fn a_gamepad_plays_types_and_chooses_files(cx: &mut gpui::TestAppContext) {
+        use crate::pad::{Button, Dir};
+        cx.update(crate::search_input::register_keys);
+        let (view, cx) = pad_window(cx, (1120.0, 720.0));
+        pad_press(cx, Button::Press);
+        assert_eq!(pad_on(cx), "play-cards");
+        assert!(
+            view.update(cx, |app, _| !app.playing()),
+            "the first press only wakes it"
+        );
+        let before = view.update(cx, |app, _| app.selected_game);
+        pad_press(cx, Button::Go(Dir::Right));
+        assert_eq!(view.update(cx, |app, _| app.selected_game), before + 1);
+        assert_eq!(pad_on(cx), "play-cards");
+        pad_press(cx, Button::Go(Dir::Left));
+        assert_eq!(view.update(cx, |app, _| app.selected_game), before);
+
+        for _ in 0..12 {
+            if pad_on(cx).contains("search") {
+                break;
+            }
+            pad_press(cx, Button::Go(Dir::Up));
+        }
+        assert!(pad_on(cx).contains("search"), "{}", pad_on(cx));
+        pad_press(cx, Button::Press);
+        cx.run_until_parked();
+        // the first step only shows the key it is on, G
+        for button in [
+            Button::Go(Dir::Right),
+            Button::Press,
+            Button::Go(Dir::Right),
+            Button::Press,
+            Button::Press,
+            Button::Options,
+            Button::Switch,
+        ] {
+            pad_press(cx, button);
+        }
+        assert_eq!(view.update(cx, |app, _| app.search_query.clone()), "gh ");
+        for _ in 0..3 {
+            pad_press(cx, Button::Options);
+        }
+        pad_press(cx, Button::Back);
+        assert_eq!(view.update(cx, |app, _| app.search_query.clone()), "");
+        assert!(
+            pad_on(cx).contains("search"),
+            "typing is over: {}",
+            pad_on(cx)
+        );
+
+        let dir = std::env::temp_dir().join(format!("metalsharp-pad-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("game.exe"), b"").unwrap();
+        cx.executor().allow_parking();
+        for (buttons, chosen) in [
+            (vec![Button::Back], None),
+            (
+                vec![Button::Go(Dir::Down), Button::Press],
+                Some(dir.join("game.exe")),
+            ),
+        ] {
+            let ask = crate::file_picker::Ask::new(crate::file_picker::What::File, "A game")
+                .files("exe", &["exe"])
+                .from(Some(dir.clone()));
+            let answer = cx.update(|_, cx| cx.spawn(async move |cx| ask.one(cx).await));
+            cx.run_until_parked();
+            assert_eq!(pad_on(cx), "pick-up-0");
+            for button in buttons {
+                pad_press(cx, button);
+            }
+            assert_eq!(cx.executor().block_test(answer), chosen);
+            assert!(pad_on(cx).contains("search"), "{}", pad_on(cx));
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

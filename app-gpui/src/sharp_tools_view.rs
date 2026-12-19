@@ -11,7 +11,7 @@ fn b(value: &Value, key: &str) -> bool {
     value.get(key).and_then(Value::as_bool) == Some(true)
 }
 
-fn cover_axis(app: &Value, key: &str) -> f32 {
+pub(super) fn cover_axis(app: &Value, key: &str) -> f32 {
     app.get(key)
         .and_then(Value::as_f64)
         .unwrap_or(50.0)
@@ -87,14 +87,14 @@ impl SharpPreview {
                     .child(
                         self.tool_button(format!("app-name-save-{id}"), "✓")
                             .opacity(if saving { 0.45 } else { 1.0 })
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                            .on_press(cx.listener(move |this, _, _, cx| {
                                 this.save_app_name(save_id.clone(), cx)
                             })),
                     )
                     .child(
                         self.tool_button(format!("app-name-cancel-{id}"), "✕")
                             .opacity(if saving { 0.45 } else { 1.0 })
-                            .on_click(cx.listener(|this, _, _, cx| this.cancel_name_edit(cx))),
+                            .on_press(cx.listener(|this, _, _, cx| this.cancel_name_edit(cx))),
                     );
             }
             return row.into_any_element();
@@ -118,7 +118,7 @@ impl SharpPreview {
                     .hover(|style| style.text_color(rgb(TEXT)))
                     .child("✎")
                     .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_click(cx.listener(move |this, _, window, cx| {
+                    .on_press(cx.listener(move |this, _, window, cx| {
                         this.begin_name_edit(
                             gamejolt,
                             edit_id.clone(),
@@ -218,7 +218,7 @@ impl SharpPreview {
                     .text_color(rgb(crate::page_palette::tc(0xffffff)))
                     .cursor_pointer()
                     .child("✕")
-                    .on_click(cx.listener(move |this, _, _, cx| this.stop_app(app.clone(), cx))),
+                    .on_press(cx.listener(move |this, _, _, cx| this.stop_app(app.clone(), cx))),
             );
         }
         banner.into_any_element()
@@ -242,6 +242,20 @@ impl SharpPreview {
             let drag_id = id.clone();
             let track = div()
                 .id(gpui::SharedString::from(format!("cover-{key}")))
+                .pad_dial(
+                    gpui::SharedString::from(format!("cover-{key}")),
+                    {
+                        let this = cx.weak_entity();
+                        let id = id.clone();
+                        move |dir, _, cx| {
+                            let _ = this.update(cx, |this, cx| {
+                                this.turn_cover_position(&id, horizontal, dir, cx)
+                            });
+                            true
+                        }
+                    },
+                    None,
+                )
                 .relative()
                 .flex_1()
                 .h(px(16.0))
@@ -415,7 +429,7 @@ impl SharpPreview {
                                 crate::i18n::text(label),
                             )
                             .flex_none()
-                            .on_click(cx.listener(
+                            .on_press(cx.listener(
                                 move |this, _, _, cx| {
                                     this.run_doctor_action(app.clone(), check.clone(), cx)
                                 },
@@ -506,17 +520,17 @@ impl SharpPreview {
                                 format!("diag-shader-{id}"),
                                 t!("Clear All Shader Caches"),
                             )
-                            .on_click(cx.listener(
+                            .on_press(cx.listener(
                                 move |this, _, _, cx| this.clear_shader_cache(name.clone(), cx),
                             )),
                         )
                         .child(
                             self.tool_button(format!("diag-logs-{id}"), t!("Open Logs"))
-                                .on_click(cx.listener(|this, _, _, cx| this.open_log_folder(cx))),
+                                .on_press(cx.listener(|this, _, _, cx| this.open_log_folder(cx))),
                         )
                         .child(
                             self.tool_button(format!("diag-bundle-{id}"), t!("Copy Bundle"))
-                                .on_click(cx.listener(move |this, _, _, cx| {
+                                .on_press(cx.listener(move |this, _, _, cx| {
                                     this.copy_diagnostic_bundle(&bundle_app, cx)
                                 })),
                         ),
@@ -564,7 +578,7 @@ impl SharpPreview {
                         div()
                             .id(gpui::SharedString::from(format!("diag-log-{id}")))
                             .max_h(px(160.0))
-                            .overflow_y_scroll()
+                            .scrolls()
                             .p(px(6.0))
                             .rounded(px(4.0))
                             .bg(rgb(crate::page_palette::tc(0x0c0e10)))
