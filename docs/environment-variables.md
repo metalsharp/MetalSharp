@@ -3,7 +3,7 @@
 
 Environment variables change how one game runs: its graphics lane, the FEX emulator, Wine, and what goes in the logs. Every variable here is optional. Most games need none.
 
-This page covers MetalSharp Wine 16.0. Variables can change between releases.
+This page covers MetalSharp Wine 17.0. Variables can change between releases.
 
 - [Set a variable](#set-a-variable)
 - [Common fixes](#common-fixes)

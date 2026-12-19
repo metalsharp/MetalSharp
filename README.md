@@ -27,7 +27,7 @@
 
 ## Quick start: 
 
-MetalSharp 1.12.0 ships two different runtimes, both [MetalSharp Wine 16.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v16.0) and both using the same graphics engines; 
+MetalSharp 1.12.0 ships two different runtimes, both [MetalSharp Wine 17.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v17.0) and both using the same graphics engines; 
 
 - X86_64 Wine 12.0-rc1 under Rosetta 2, for MacOS 15+
 - Arm64/Arm64EC/Linux Wine 12.0-rc1 with FEX, for MacOS 27+
