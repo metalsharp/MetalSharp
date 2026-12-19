@@ -315,6 +315,14 @@ static void test_routes_and_launch(const char* home) {
         char* last = ms_game_tuning_last_prefix(home, "steam", "620");
         assert(last && !strcmp(last, prefix));
         free(last);
+        /* A program to run there: an existing Windows program, by its full path. */
+        assert(ms_game_tuning_runnable_program(exe) && !ms_game_tuning_runnable_program("Game.exe"));
+        assert(!ms_game_tuning_runnable_program(game) && !ms_game_tuning_runnable_program("/bin/sh"));
+        assert(!ms_game_tuning_runnable_program("/nowhere/tool.exe") && !ms_game_tuning_runnable_program(NULL));
+        body = "{\"provider\":\"steam\",\"id\":620,\"tool\":\"run\",\"path\":\"/bin/sh\"}";
+        out = ms_game_tuning_tool_json(home, body, strlen(body), &status);
+        assert(status == 400 && strstr(out, "Pick an"));
+        free(out);
         body = "{\"provider\":\"steam\",\"id\":620,\"tool\":\"regedit\"}";
         out = ms_game_tuning_tool_json(home, body, strlen(body), &status);
         assert(status == 409);

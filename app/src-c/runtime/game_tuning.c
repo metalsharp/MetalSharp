@@ -1455,8 +1455,30 @@ bool ms_game_tuning_tool_command(const char* tool, const char* command[3]) {
     return false;
 }
 
-/* Starts a Wine tool in the prefix and leaves it running; the backend does not wait for it. */
+/* A Windows program on this Mac's disk that Game Settings may start in a game's prefix: a mod manager, a trainer, a
+ * configuration tool. An absolute path to an existing .exe, .msi, .bat or .cmd file. */
+bool ms_game_tuning_runnable_program(const char* path) {
+    struct stat st;
+    const char* dot = path ? strrchr(path, '.') : NULL;
+    if (!path || path[0] != '/' || !dot || strchr(dot, '/'))
+        return false;
+    if (strcasecmp(dot, ".exe") && strcasecmp(dot, ".msi") && strcasecmp(dot, ".bat") && strcasecmp(dot, ".cmd"))
+        return false;
+    return stat(path, &st) == 0 && S_ISREG(st.st_mode);
+}
+
+/* Starts a Wine tool in the prefix and leaves it running; the backend does not wait for it. With a directory, the
+ * tool starts there (a program expects its own folder). */
+static bool spawn_prefix_tool_in(const char* home, const char* prefix, const char* const command[4],
+                                 const char* directory);
+
 static bool spawn_prefix_tool(const char* home, const char* prefix, const char* const command[3]) {
+    const char* full[4] = {command[0], command[1], NULL, NULL};
+    return spawn_prefix_tool_in(home, prefix, full, NULL);
+}
+
+static bool spawn_prefix_tool_in(const char* home, const char* prefix, const char* const command[4],
+                                 const char* directory) {
     char* wine = join(home, "runtime/wine/bin/metalsharp-wine");
     pid_t child;
     int status = 0;
@@ -1482,6 +1504,8 @@ static bool spawn_prefix_tool(const char* home, const char* prefix, const char* 
                 close(null_fd);
             }
             (void)setsid();
+            if (directory && chdir(directory) != 0)
+                _exit(126);
             setenv("WINEPREFIX", prefix, 1);
             setenv("METALSHARP_HOME", home, 1);
             ms_steam_apply_launch_preferences(home);
@@ -1491,7 +1515,7 @@ static bool spawn_prefix_tool(const char* home, const char* prefix, const char* 
             snprintf(library_env, sizeof(library_env), "%s/runtime/wine/lib:%s/runtime/wine/lib/wine/x86_64-unix", home,
                      home);
             setenv("DYLD_FALLBACK_LIBRARY_PATH", library_env, 1);
-            execl(wine, wine, command[0], command[1], (char*)NULL);
+            execl(wine, wine, command[0], command[1], command[1] ? command[2] : NULL, (char*)NULL);
             _exit(127);
         }
         _exit(tool > 0 ? 0 : 1);
@@ -1824,8 +1848,9 @@ static char* request_id(const ms_json* request) {
 char* ms_game_tuning_tool_json(const char* home, const char* body, size_t length, int* status) {
     char parse_error[96];
     ms_json* request = ms_json_parse(body ? body : "", body ? length : 0, parse_error, sizeof(parse_error));
-    char *provider = NULL, *id = NULL, *tool = NULL, *prefix = NULL, *user_reg = NULL, *out = NULL;
+    char *provider = NULL, *id = NULL, *tool = NULL, *prefix = NULL, *user_reg = NULL, *out = NULL, *program = NULL;
     const char* command[3];
+    bool run = false;
     if (status)
         *status = 400;
     if (!request || ms_json_type_of(request) != MS_JSON_OBJECT ||
@@ -1834,7 +1859,19 @@ char* ms_game_tuning_tool_json(const char* home, const char* body, size_t length
         out = error_json("provider and id required");
         goto done;
     }
-    if (!ms_json_as_string(ms_json_object_get(request, "tool"), &tool) || !ms_game_tuning_tool_command(tool, command)) {
+    if (!ms_json_as_string(ms_json_object_get(request, "tool"), &tool)) {
+        out = error_json("Unknown tool");
+        goto done;
+    }
+    /* "run" with a path: a program of the user's choosing. */
+    run = !strcmp(tool, "run");
+    if (run) {
+        if (!ms_json_as_string(ms_json_object_get(request, "path"), &program) ||
+            !ms_game_tuning_runnable_program(program)) {
+            out = error_json("Pick an .exe, .msi, .bat or .cmd file");
+            goto done;
+        }
+    } else if (!ms_game_tuning_tool_command(tool, command)) {
         out = error_json("Unknown tool");
         goto done;
     }
@@ -1846,7 +1883,19 @@ char* ms_game_tuning_tool_json(const char* home, const char* body, size_t length
         out = error_json("Start the game once first: its Wine prefix is made then.");
         goto done;
     }
-    if (!spawn_prefix_tool(home, prefix, command)) {
+    if (run) {
+        /* `start /unix` takes the Mac path and picks the right opener (msiexec for an .msi, cmd for a script). */
+        const char* start[4] = {"start", "/unix", program, NULL};
+        char* directory = parent_dir(program);
+        bool started = spawn_prefix_tool_in(home, prefix, start, directory);
+        free(directory);
+        if (!started) {
+            if (status)
+                *status = 500;
+            out = error_json("Could not start the program");
+            goto done;
+        }
+    } else if (!spawn_prefix_tool(home, prefix, command)) {
         if (status)
             *status = 500;
         out = error_json("Could not start the tool");
@@ -1869,6 +1918,7 @@ done:
     free(provider);
     free(id);
     free(tool);
+    free(program);
     free(prefix);
     free(user_reg);
     ms_json_free(request);

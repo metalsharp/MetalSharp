@@ -25,7 +25,8 @@ pub(super) const RESOLUTIONS: [(&str, &str); 5] = [
 ];
 
 /// Game Settings > Runtime > Wine tools: what each button says, and the tool's name for `POST /game-tuning/tool`.
-const WINE_TOOLS: [(&str, &str); 6] = [
+const WINE_TOOLS: [(&str, &str); 7] = [
+    (tn!("Run a program…"), "run"),
     (tn!("Wine configuration"), "winecfg"),
     (tn!("Registry editor"), "regedit"),
     (tn!("Task manager"), "taskmgr"),
@@ -204,12 +205,40 @@ impl MetalSharpApp {
         let Some((provider, id)) = self.live.tuning.key.clone() else {
             return;
         };
+        if tool == "run" {
+            // A program of the user's own: a mod manager, a trainer, a configuration tool.
+            cx.spawn(async move |this, cx| {
+                let Some(file) = crate::file_picker::Ask::new(
+                    crate::file_picker::What::File,
+                    t!("Choose a Windows program to run"),
+                )
+                .files(t!("Windows program"), &["exe", "msi", "bat", "cmd"])
+                .one(cx)
+                .await
+                else {
+                    return;
+                };
+                let path = file.to_string_lossy().into_owned();
+                let _ = this.update(cx, move |this, cx| {
+                    this.start_wine_tool(
+                        json!({"provider": provider, "id": id, "tool": "run", "path": path}),
+                        cx,
+                    )
+                });
+            })
+            .detach();
+            return;
+        }
+        self.start_wine_tool(json!({"provider": provider, "id": id, "tool": tool}), cx);
+    }
+
+    fn start_wine_tool(&mut self, body: serde_json::Value, cx: &mut Context<Self>) {
         crate::toast::info(cx, t!("Opening…"));
         crate::live::call(
             cx,
             "POST",
             "/game-tuning/tool",
-            Some(json!({"provider": provider, "id": id, "tool": tool})),
+            Some(body),
             crate::live::DEFAULT_TIMEOUT,
             move |_, result, cx| {
                 if !result.as_ref().is_some_and(crate::live::is_ok) {
@@ -1208,7 +1237,8 @@ impl MetalSharpApp {
         rows.push(p.setting_row(
             t!("Wine tools"),
             t!("Wine's own tools, opened in the Wine prefix this game last started in: its configuration, the \
-             registry, the task manager, a command prompt, the control panel and the list of installed programs."),
+             registry, the task manager, a command prompt, the control panel and the list of installed programs. \
+             Run a program starts one of your own there, such as a mod manager."),
             div(),
             narrow,
         ));

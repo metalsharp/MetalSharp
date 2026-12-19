@@ -232,6 +232,13 @@ To change a program:
 | Change its cover | **Tools > Change Image** on its Collection card (JPEG, PNG or WebP) |
 | Take it off the page | **Game Settings > Uninstall > Remove from Library**. Its files stay on disk. |
 
+### HoYoPlay and other launchers without a page of their own
+
+A launcher that has no page in MetalSharp installs like any Windows program: download its Windows installer (HoYoPlay's, for one) and pick it with **Install Program**. The launcher is then on the **Windows Programs** page, and installs and starts its games itself.
+
+- MetalSharp does not get around a game's anti-cheat. A game whose anti-cheat refuses Wine does not start this way either.
+- A mod manager for such a game (XXMI Launcher, for one) has to run in the same Wine prefix as the game. Start the launcher once, then use **Game Settings > Advanced > Wine tools > Run a program…** on the launcher's entry and pick the mod manager's `.exe`. Mods are against some games' terms: that is between you and the game.
+
 ## Where games go
 
 When you install a launcher or set up GOG, MetalSharp asks whether games go on this Mac or on an external drive. Each launcher gets its own folder.
@@ -335,6 +342,18 @@ Some rows only show for certain games, stores or runtimes.
 | CPU cores | How many processor cores the game sees, where MetalSharp starts the game itself. |
 | Low priority | Runs the game at a lower priority so the Mac stays responsive. |
 | Display log | Adds window, fullscreen, focus and display mode changes to the game's launch log. |
+
+**Wine tools** opens Wine's own tools in the Wine prefix the game last started in. The game has to have been started once.
+
+| Button | Opens |
+| --- | --- |
+| **Run a program…** | A Windows program of yours (`.exe`, `.msi`, `.bat`, `.cmd`) in that prefix: a mod manager, a trainer, a configuration tool |
+| **Wine configuration** | `winecfg`: Windows version, libraries, drives, audio |
+| **Registry editor** | `regedit` |
+| **Task manager** | The prefix's running programs, to end one that hangs |
+| **Command prompt** | `cmd` in a console window |
+| **Control panel** | Game controllers, internet settings |
+| **Installed programs** | Wine's uninstaller: remove what an installer added |
 
 ### Presentation
 

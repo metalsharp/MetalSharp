@@ -134,6 +134,8 @@ char* ms_game_tuning_save_json(const char* home, const char* body, size_t length
  * argument for a tool's name, the prefix a game last started in (malloc'd, or NULL before its first start), and the
  * route that starts a tool there. */
 bool ms_game_tuning_tool_command(const char* tool, const char* command[3]);
+/* The tool "run" starts the program at "path" there instead: a mod manager, a trainer. */
+bool ms_game_tuning_runnable_program(const char* path);
 char* ms_game_tuning_last_prefix(const char* home, const char* provider, const char* id);
 char* ms_game_tuning_tool_json(const char* home, const char* body, size_t length, int* status);
 
