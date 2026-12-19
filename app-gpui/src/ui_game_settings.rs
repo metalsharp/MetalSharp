@@ -230,16 +230,19 @@ impl MetalSharpApp {
         for (index, item) in tabs.iter().copied().enumerate() {
             navigation = navigation.child(
                 p.nav_item(("game-settings-tab", index), item.label(), item == tab)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.game_settings_tab = item;
-                        this.hud_metrics_open = false;
-                        if item == GameSettingsTab::Storage {
-                            this.load_game_caches(cx);
-                        }
-                        this.game_settings_scroll
-                            .set_offset(gpui::point(px(0.0), px(0.0)));
-                        cx.notify();
-                    })),
+                    .on_press_tab(
+                        item == tab,
+                        cx.listener(move |this, _, _, cx| {
+                            this.game_settings_tab = item;
+                            this.hud_metrics_open = false;
+                            if item == GameSettingsTab::Storage {
+                                this.load_game_caches(cx);
+                            }
+                            this.game_settings_scroll
+                                .set_offset(gpui::point(px(0.0), px(0.0)));
+                            cx.notify();
+                        }),
+                    ),
             );
         }
 
@@ -292,8 +295,7 @@ impl MetalSharpApp {
                     .flex_1()
                     .min_w_0()
                     .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.game_settings_scroll)
+                    .scrolls_with(&self.game_settings_scroll)
                     .on_scroll_wheel(crate::scrollbar::refresh_on_scroll)
                     .px(px(if narrow { 16.0 } else { 26.0 }))
                     .py(px(20.0))
@@ -357,14 +359,17 @@ impl MetalSharpApp {
                         18.0,
                         p.control_text,
                     ))
-                    .on_click(cx.listener(|this, _, _, cx| {
+                    .on_press(cx.listener(|this, _, _, cx| {
                         this.game_settings_open = false;
                         cx.notify();
                     })),
             );
         let panel = div()
             .id("game-settings-popover")
-            .occlude()
+            .pad_panel_closed_by(cx.listener(|this, _, _, cx| {
+                this.game_settings_open = false;
+                cx.notify();
+            }))
             .on_click(|_, _, cx| cx.stop_propagation())
             .flex()
             .flex_col()
@@ -447,7 +452,7 @@ impl MetalSharpApp {
             let pick = on_pick.clone();
             row = row.child(
                 p.choice((id, index), crate::i18n::text(label), active)
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_press(cx.listener(move |this, _, _, cx| {
                         if enabled && !active {
                             pick(this, value, cx);
                         }
@@ -496,7 +501,7 @@ impl MetalSharpApp {
                     .border_color(rgba(p.control_border))
                     .bg(rgb(theme.page_bg_raised()))
                     .cursor(gpui::CursorStyle::IBeam)
-                    .on_click(move |_, window, cx| {
+                    .on_press(move |_, window, cx| {
                         window.focus(&focus_input.read(cx).focus_handle(cx));
                     })
                     .child(div().flex_1().min_w_0().child(input.clone())),
@@ -522,7 +527,7 @@ impl MetalSharpApp {
             p.switch(switch.id, on)
                 .debug_selector(|| switch.id.into())
                 .opacity(if enabled { 1.0 } else { 0.5 })
-                .on_click(cx.listener(move |this, _, _, cx| {
+                .on_press(cx.listener(move |this, _, _, cx| {
                     let env = switch.turned(&this.live.tuning.env, !on);
                     this.save_game_tuning(json!({"env": env}), Some(crate::i18n::text(saved)), cx)
                 })),
@@ -544,7 +549,7 @@ impl MetalSharpApp {
             "msync",
             t!("Shared-memory synchronization, faster than Wine's own in most games. For every game."),
             p.switch("game-setting-msync", msync)
-                .on_click(cx.listener(move |this, _, _, cx| this.set_msync(!msync, cx))),
+                .on_press(cx.listener(move |this, _, _, cx| this.set_msync(!msync, cx))),
             narrow,
         ));
         rows.push(p.setting_row(
@@ -572,7 +577,7 @@ impl MetalSharpApp {
                 t!("x87 acceleration"),
                 t!("Rosetta's x87 sidecar, which speeds up old x87 floating point. For every game."),
                 p.switch("game-setting-x87", x87)
-                    .on_click(cx.listener(move |this, _, _, cx| this.set_x87(!x87, cx))),
+                    .on_press(cx.listener(move |this, _, _, cx| this.set_x87(!x87, cx))),
                 narrow,
             ));
         }
@@ -582,7 +587,7 @@ impl MetalSharpApp {
                 t!("MoltenVK ray tracing"),
                 t!("MoltenVK's ray tracing pipelines on the VKD3D-Proton lane: DXR 1.1 and feature level 12_2. \
                  MoltenVK calls them experimental. For every game."),
-                p.switch("game-setting-ray-tracing", ray_tracing).on_click(cx.listener(
+                p.switch("game-setting-ray-tracing", ray_tracing).on_press(cx.listener(
                     move |this, _, _, cx| this.set_ray_tracing(!ray_tracing, cx),
                 )),
                 narrow,
@@ -704,7 +709,7 @@ impl MetalSharpApp {
                         p.switch(switch.id, on)
                             .debug_selector(|| switch.id.into())
                             .opacity(if enabled { 1.0 } else { 0.5 })
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                            .on_press(cx.listener(move |this, _, _, cx| {
                                 let switch = &crate::mullion_switches::SWITCHES[index];
                                 let env = switch.turned(&this.live.tuning.env, !on);
                                 this.save_game_tuning(
@@ -753,12 +758,12 @@ impl MetalSharpApp {
                         format!("{summary} {}", if open { "▴" } else { "▾" }),
                         open,
                     )
-                    .on_click(cx.listener(|this, _, _, cx| {
+                    .on_press(cx.listener(|this, _, _, cx| {
                         this.hud_metrics_open = !this.hud_metrics_open;
                         cx.notify();
                     })),
                 )
-                .child(p.switch("game-setting-metal-hud", metal_hud).on_click(
+                .child(p.switch("game-setting-metal-hud", metal_hud).on_press(
                     cx.listener(move |this, _, _, cx| this.set_metal_hud(!metal_hud, cx)),
                 ));
         let mut rows = vec![p.setting_row(
@@ -789,7 +794,7 @@ impl MetalSharpApp {
                             ),
                             on,
                         )
-                        .on_click(cx.listener(move |this, _, _, cx| {
+                        .on_press(cx.listener(move |this, _, _, cx| {
                             this.toggle_metal_hud_element(element, cx)
                         })),
                     );
@@ -837,7 +842,7 @@ impl MetalSharpApp {
                         .to_owned(),
                     },
                     p.button("choose-game-executable", t!("Choose EXE"), false)
-                        .on_click(
+                        .on_press(
                             cx.listener(|this, _, _, cx| this.choose_featured_executable(cx)),
                         ),
                     narrow,
@@ -853,7 +858,7 @@ impl MetalSharpApp {
                 t!("Goldberg's Steam API in the game's folder, so it starts without the Steam client. This game only."),
                 p.switch("game-setting-steam-emu", active)
                     .opacity(if enabled { 1.0 } else { 0.5 })
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_press(cx.listener(move |this, _, _, cx| {
                         if enabled {
                             this.set_steam_emu(!active, cx)
                         }
@@ -885,7 +890,7 @@ impl MetalSharpApp {
                 p.switch("game-setting-eac", eac)
                     .debug_selector(|| "game-setting-eac".into())
                     .opacity(if enabled { 1.0 } else { 0.5 })
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_press(cx.listener(move |this, _, _, cx| {
                         this.save_game_tuning(
                             json!({"eac": !eac}),
                             Some(if eac {
@@ -963,7 +968,7 @@ impl MetalSharpApp {
              attach to an issue. Nothing is sent."),
             p.button("game-report-problem", t!("Make report"), false)
                 .debug_selector(|| "game-report-problem".into())
-                .on_click(cx.listener(|this, _, _, cx| this.make_problem_report(cx))),
+                .on_press(cx.listener(|this, _, _, cx| this.make_problem_report(cx))),
             narrow,
         ));
         // A Windows program's own launch arguments.
@@ -977,7 +982,7 @@ impl MetalSharpApp {
                     "sharp-setting-args",
                     &inputs.args,
                     p.button("sharp-setting-args-save", t!("Save"), false)
-                        .on_click(cx.listener(|this, _, _, cx| this.save_sharp_launch_args(cx))),
+                        .on_press(cx.listener(|this, _, _, cx| this.save_sharp_launch_args(cx))),
                     cx,
                 )
                 .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
@@ -1026,7 +1031,7 @@ impl MetalSharpApp {
                         p.button("game-tuning-save-args", t!("Save"), false)
                             .debug_selector(|| "game-tuning-save-args".into())
                             .opacity(if enabled { 1.0 } else { 0.5 })
-                            .on_click(cx.listener(|this, _, _, cx| this.save_launch_args(cx))),
+                            .on_press(cx.listener(|this, _, _, cx| this.save_launch_args(cx))),
                         cx,
                     )
                     .on_key_down(cx.listener(
@@ -1052,7 +1057,7 @@ impl MetalSharpApp {
                     "game-tuning-dlls",
                     &inputs[1],
                     p.button("game-tuning-save-dlls", t!("Save"), false)
-                        .on_click(cx.listener(|this, _, _, cx| this.save_dll_overrides(cx))),
+                        .on_press(cx.listener(|this, _, _, cx| this.save_dll_overrides(cx))),
                     cx,
                 ),
             ),
@@ -1110,7 +1115,7 @@ impl MetalSharpApp {
                 t!("Runs the game at a lower scheduling priority, so the Mac stays responsive."),
                 p.switch("game-tuning-priority", low)
                     .opacity(if enabled { 1.0 } else { 0.5 })
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_press(cx.listener(move |this, _, _, cx| {
                         this.save_game_tuning(json!({"lowPriority": !low}), None, cx)
                     })),
                 narrow,
@@ -1124,7 +1129,7 @@ impl MetalSharpApp {
                 p.switch(crate::mullion_switches::DISPLAY_LOG.id, display_log)
                     .debug_selector(|| crate::mullion_switches::DISPLAY_LOG.id.into())
                     .opacity(if enabled { 1.0 } else { 0.5 })
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_press(cx.listener(move |this, _, _, cx| {
                         let env = crate::mullion_switches::DISPLAY_LOG
                             .turned(&this.live.tuning.env, !display_log);
                         this.save_game_tuning(
@@ -1161,7 +1166,7 @@ impl MetalSharpApp {
             div().when(!entries.is_empty(), |d| {
                 d.child(
                     p.button("game-env-copy", t!("Copy all"), false)
-                        .on_click(cx.listener(|this, _, _, cx| {
+                        .on_press(cx.listener(|this, _, _, cx| {
                             cx.write_to_clipboard(gpui::ClipboardItem::new_string(
                                 this.live.tuning.env.clone(),
                             ));
@@ -1190,12 +1195,12 @@ impl MetalSharpApp {
                     .child(
                         p.button("game-env-edit-save", t!("Save"), false)
                             .opacity(opacity)
-                            .on_click(cx.listener(|this, _, _, cx| this.save_env_edit(cx))),
+                            .on_press(cx.listener(|this, _, _, cx| this.save_env_edit(cx))),
                     )
                     .child(
                         p.button("game-env-edit-cancel", t!("Cancel"), false)
                             .debug_selector(|| "game-env-edit-cancel".into())
-                            .on_click(cx.listener(|this, _, _, cx| {
+                            .on_press(cx.listener(|this, _, _, cx| {
                                 this.env_edit = None;
                                 cx.notify();
                             })),
@@ -1247,7 +1252,7 @@ impl MetalSharpApp {
                     .child(
                         p.button(("game-env-edit", index), t!("Edit"), false)
                             .debug_selector(move || format!("game-env-edit-{index}"))
-                            .on_click(cx.listener(move |this, _, window, cx| {
+                            .on_press(cx.listener(move |this, _, window, cx| {
                                 this.edit_env(&entry, window, cx)
                             })),
                     )
@@ -1255,7 +1260,7 @@ impl MetalSharpApp {
                         p.button(("game-env-remove", index), t!("Remove"), false)
                             .debug_selector(move || format!("game-env-remove-{index}"))
                             .opacity(opacity)
-                            .on_click(
+                            .on_press(
                                 cx.listener(move |this, _, _, cx| this.remove_env(&name, cx)),
                             ),
                     ),
@@ -1269,7 +1274,7 @@ impl MetalSharpApp {
                     p.button("game-env-add", t!("Add"), false)
                         .debug_selector(|| "game-env-add".into())
                         .opacity(opacity)
-                        .on_click(cx.listener(|this, _, _, cx| this.add_env(cx))),
+                        .on_press(cx.listener(|this, _, _, cx| this.add_env(cx))),
                     cx,
                 )
                 .on_key_down(cx.listener(
@@ -1384,12 +1389,12 @@ impl MetalSharpApp {
                     },
                     false,
                 )
-                .on_click(cx.listener(|this, _, _, cx| this.pack_featured_app(cx))),
+                .on_press(cx.listener(|this, _, _, cx| this.pack_featured_app(cx))),
             );
         if packed.is_some() {
             buttons = buttons.child(
                 p.button("remove-game-app", t!("Remove .app"), false)
-                    .on_click(cx.listener(|this, _, _, cx| this.remove_featured_app(cx))),
+                    .on_press(cx.listener(|this, _, _, cx| this.remove_featured_app(cx))),
             );
         }
         Some(p.setting_row(t!("Standalone app"), detail, buttons, narrow))
@@ -1434,7 +1439,7 @@ impl MetalSharpApp {
                     )
                     .debug_selector(move || format!("game-cache-{lane}"))
                     .opacity(if enabled { 1.0 } else { 0.5 })
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_press(cx.listener(move |this, _, _, cx| {
                         if enabled {
                             this.remove_game_cache(lane, name, cx);
                         }
@@ -1498,7 +1503,7 @@ impl MetalSharpApp {
                 p.button("game-settings-uninstall", label, false)
                     .text_color(rgb(crate::page_palette::tc(0xff8585)))
                     .border_color(rgba(crate::page_palette::tca(0xff5c5c55)))
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_press(cx.listener(move |this, _, _, cx| {
                         this.game_settings_open = false;
                         this.game_uninstall_prompt = Some(target.clone());
                         cx.notify();
@@ -1527,7 +1532,7 @@ impl MetalSharpApp {
                     &input,
                     p.button("game-setting-custom-resolution-save", t!("Save"), false)
                         .debug_selector(|| "game-setting-custom-resolution-save".into())
-                        .on_click(cx.listener(|this, _, _, cx| this.save_custom_resolution(cx))),
+                        .on_press(cx.listener(|this, _, _, cx| this.save_custom_resolution(cx))),
                     cx,
                 )
                 .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
@@ -1566,7 +1571,7 @@ impl MetalSharpApp {
                         "sharp-setting-name",
                         &inputs.name,
                         p.button("sharp-setting-name-save", t!("Rename"), false)
-                            .on_click(cx.listener(|this, _, _, cx| this.save_sharp_name(cx))),
+                            .on_press(cx.listener(|this, _, _, cx| this.save_sharp_name(cx))),
                         cx,
                     )
                     .on_key_down(cx.listener(
@@ -1738,7 +1743,7 @@ impl MetalSharpApp {
             t!("Hide from library"),
             t!("Takes this game off its store page. Settings > General > Show hidden games lists hidden games again."),
             p.switch("game-setting-hidden", hidden)
-                .on_click(cx.listener(move |this, _, _, cx| {
+                .on_press(cx.listener(move |this, _, _, cx| {
                     this.set_game_hidden(&target, !hidden, cx)
                 })),
             narrow,
@@ -1782,7 +1787,7 @@ impl MetalSharpApp {
                     open,
                 )
                 .opacity(if vr.busy { 0.5 } else { 1.0 })
-                .on_click(cx.listener(|this, _, _, cx| {
+                .on_press(cx.listener(|this, _, _, cx| {
                     this.headset_menu_open = !this.headset_menu_open;
                     cx.notify();
                 })),
@@ -1806,7 +1811,7 @@ impl MetalSharpApp {
                         model.name.clone(),
                         model.key == vr.headset,
                     )
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_press(cx.listener(move |this, _, _, cx| {
                         this.headset_menu_open = false;
                         if this.live.vr_headset.headset != key {
                             this.save_vr_headset(key.clone(), None, cx);
@@ -1829,7 +1834,7 @@ impl MetalSharpApp {
                 },
                 p.button("vr-headset-setup", t!("Setup"), true)
                     .opacity(if current.is_some() { 1.0 } else { 0.5 })
-                    .on_click(cx.listener(|this, _, _, cx| this.open_vr_setup(cx))),
+                    .on_press(cx.listener(|this, _, _, cx| this.open_vr_setup(cx))),
                 narrow,
             ),
         );
@@ -2020,7 +2025,7 @@ impl MetalSharpApp {
             let control: gpui::AnyElement = match action {
                 Action::Step(label, step) => p
                     .button(("vr-setup-step", index), label, false)
-                    .on_click(cx.listener(move |this, _, _, cx| this.run_vr_setup_step(step, cx)))
+                    .on_press(cx.listener(move |this, _, _, cx| this.run_vr_setup_step(step, cx)))
                     .into_any_element(),
                 Action::Trust => match self.vr_trust_input.as_ref() {
                     Some(input) => self
@@ -2028,7 +2033,7 @@ impl MetalSharpApp {
                             "vr-setup-trust",
                             input,
                             p.button("vr-setup-trust-save", t!("Trust"), false)
-                                .on_click(cx.listener(|this, _, _, cx| this.save_vr_trust(cx))),
+                                .on_press(cx.listener(|this, _, _, cx| this.save_vr_trust(cx))),
                             cx,
                         )
                         .w(px(300.0))
@@ -2083,7 +2088,10 @@ impl MetalSharpApp {
         }
         let panel = div()
             .id("vr-setup-panel")
-            .occlude()
+            .pad_panel_closed_by(cx.listener(|this, _, _, cx| {
+                this.vr_setup_open = false;
+                cx.notify();
+            }))
             .on_click(|_, _, cx| cx.stop_propagation())
             .flex()
             .flex_col()
@@ -2142,7 +2150,7 @@ impl MetalSharpApp {
                     )
                     .child(
                         p.button("vr-setup-done", t!("Done"), true)
-                            .on_click(cx.listener(|this, _, _, cx| {
+                            .on_press(cx.listener(|this, _, _, cx| {
                                 this.vr_setup_open = false;
                                 this.load_vr_headset(cx);
                                 cx.notify();
@@ -2154,7 +2162,7 @@ impl MetalSharpApp {
                     .id("vr-setup-scroll")
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
+                    .scrolls()
                     .px(px(24.0))
                     .pb(px(16.0))
                     .child(list),

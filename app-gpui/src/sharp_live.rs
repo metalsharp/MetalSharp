@@ -426,14 +426,14 @@ impl SharpPreview {
 
     pub(super) fn install_exe(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
-            let Some(file) = rfd::AsyncFileDialog::new()
-                .add_filter(t!("Windows installer"), &["exe", "msi"])
-                .pick_file()
+            let Some(file) = crate::file_picker::Ask::new(crate::file_picker::What::File, t!("Windows installer"))
+                .files(t!("Windows installer"), &["exe", "msi"])
+                .one(cx)
                 .await
             else {
                 return;
             };
-            let path = file.path().to_string_lossy().into_owned();
+            let path = file.to_string_lossy().into_owned();
             let _ = this.update(cx, move |_, cx| {
                 toast::info(cx, t!("Installing application..."));
                 live::call(
@@ -571,14 +571,15 @@ impl SharpPreview {
 
     pub(super) fn set_app_cover(&mut self, id: String, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
-            let Some(file) = rfd::AsyncFileDialog::new()
-                .add_filter(t!("Image"), &["jpg", "jpeg", "png", "webp"])
-                .pick_file()
-                .await
+            let Some(file) =
+                crate::file_picker::Ask::new(crate::file_picker::What::File, t!("Image"))
+                    .files(t!("Image"), &["jpg", "jpeg", "png", "webp"])
+                    .one(cx)
+                    .await
             else {
                 return;
             };
-            let path = file.path().to_string_lossy().into_owned();
+            let path = file.to_string_lossy().into_owned();
             let _ = this.update(cx, move |_, cx| {
                 live::call(
                     cx,
@@ -1044,14 +1045,16 @@ impl SharpPreview {
         then: impl FnOnce(&mut Self, String, &mut Context<Self>) + 'static,
     ) {
         cx.spawn(async move |this, cx| {
-            let Some(folder) = rfd::AsyncFileDialog::new()
-                .set_title(t!("Choose install folder for {0}", title))
-                .pick_folder()
-                .await
+            let Some(folder) = crate::file_picker::Ask::new(
+                crate::file_picker::What::Folder,
+                t!("Choose install folder for {0}", title),
+            )
+            .one(cx)
+            .await
             else {
                 return;
             };
-            let path = folder.path().to_string_lossy().into_owned();
+            let path = folder.to_string_lossy().into_owned();
             let _ = this.update(cx, move |this, cx| then(this, path, cx));
         })
         .detach();
@@ -1380,14 +1383,16 @@ impl SharpPreview {
 
     pub(super) fn choose_gamejolt_storage(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
-            let Some(folder) = rfd::AsyncFileDialog::new()
-                .set_title(t!("Choose the parent folder for Game Jolt games"))
-                .pick_folder()
-                .await
+            let Some(folder) = crate::file_picker::Ask::new(
+                crate::file_picker::What::Folder,
+                t!("Choose the parent folder for Game Jolt games"),
+            )
+            .one(cx)
+            .await
             else {
                 return;
             };
-            let root = folder.path().to_string_lossy().into_owned();
+            let root = folder.to_string_lossy().into_owned();
             let _ = this.update(cx, move |_, cx| {
                 live::call(
                     cx,

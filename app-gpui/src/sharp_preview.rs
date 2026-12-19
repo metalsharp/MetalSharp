@@ -1,3 +1,4 @@
+use crate::pad::Pad as _;
 use crate::page_palette::PagePalette;
 use gpui::{Context, FontWeight, ObjectFit, Render, Window, div, img, prelude::*, px, rgb};
 use std::{
@@ -255,12 +256,12 @@ impl SharpPreview {
             head.to_owned()
         };
         let muted = if self.palette.light { 0x64717a } else { MUTED };
-        let dialog = div().id("sharp-preview-dialog").occlude().on_click(|_,_,cx|cx.stop_propagation()).w(px(440.0)).max_w(px(f32::from(viewport.width)-48.0)).max_h(px(f32::from(viewport.height)-120.0)).overflow_y_scroll().rounded(px(16.0)).border_1().border_color(gpui::rgba(self.palette.control_border)).bg(rgb(self.palette.menu_bg)).p(px(22.0)).flex().flex_col().gap(px(14.0))
+        let dialog = div().id("sharp-preview-dialog").pad_panel_closed_by(cx.listener(|this,_,_,cx| {this.state.dialog=None;cx.notify();})).on_click(|_,_,cx|cx.stop_propagation()).w(px(440.0)).max_w(px(f32::from(viewport.width)-48.0)).max_h(px(f32::from(viewport.height)-120.0)).scrolls().rounded(px(16.0)).border_1().border_color(gpui::rgba(self.palette.control_border)).bg(rgb(self.palette.menu_bg)).p(px(22.0)).flex().flex_col().gap(px(14.0))
             .child(div().text_size(px(17.0)).text_color(rgb(self.palette.control_text)).font_weight(FontWeight::BOLD).child(head))
             .child(div().text_size(px(12.0)).line_height(px(18.0)).text_color(rgb(muted)).child(desc))
             .child(div().rounded(px(8.0)).bg(gpui::rgba((self.palette.accent<<8)|0x14)).p(px(10.0)).text_size(px(10.0)).line_height(px(15.0)).text_color(rgb(muted)).child(t!("Safe preview: no credentials, executables, network, or disk changes. All values are synthetic.")))
-            .child(div().flex().justify_end().gap(px(8.0)).child(self.small_button("dialog-cancel",t!("Cancel"),false).on_click(cx.listener(|this,_,_,cx| {this.state.dialog=None;cx.notify();})))
-                .child(self.small_button("dialog-confirm",confirm,true).on_click(cx.listener(move |this,_,_,cx| {
+            .child(div().flex().justify_end().gap(px(8.0)).child(self.small_button("dialog-cancel",t!("Cancel"),false).on_press(cx.listener(|this,_,_,cx| {this.state.dialog=None;cx.notify();})))
+                .child(self.small_button("dialog-confirm",confirm,true).on_press(cx.listener(move |this,_,_,cx| {
                     this.state.confirm_dialog(kind);
                     cx.notify();
                 }))));
@@ -326,14 +327,14 @@ impl SharpPreview {
             .flex()
             .items_center()
             .gap(px(2.0))
-            .child(tool("gamejolt-back", "←".into(), can_back).on_click(act(A::Back)))
-            .child(tool("gamejolt-forward", "→".into(), can_forward).on_click(act(A::Forward)))
-            .child(tool("gamejolt-reload", "↻".into(), true).on_click(act(A::Reload)))
-            .child(tool("gamejolt-home", t!("Games").into(), true).on_click(act(A::Home)))
+            .child(tool("gamejolt-back", "←".into(), can_back).on_press(act(A::Back)))
+            .child(tool("gamejolt-forward", "→".into(), can_forward).on_press(act(A::Forward)))
+            .child(tool("gamejolt-reload", "↻".into(), true).on_press(act(A::Reload)))
+            .child(tool("gamejolt-home", t!("Games").into(), true).on_press(act(A::Home)))
             .child(div().flex_1())
             .child(
                 tool("gamejolt-zoom-out", "−".into(), zoom > 0.5)
-                    .on_click(act(A::Zoom(zoom - GAMEJOLT_ZOOM_STEP))),
+                    .on_press(act(A::Zoom(zoom - GAMEJOLT_ZOOM_STEP))),
             )
             .child(
                 tool(
@@ -341,11 +342,11 @@ impl SharpPreview {
                     format!("{}%", (zoom * 100.0).round() as i64),
                     true,
                 )
-                .on_click(act(A::Zoom(1.0))),
+                .on_press(act(A::Zoom(1.0))),
             )
             .child(
                 tool("gamejolt-zoom-in", "+".into(), zoom < 2.0)
-                    .on_click(act(A::Zoom(zoom + GAMEJOLT_ZOOM_STEP))),
+                    .on_press(act(A::Zoom(zoom + GAMEJOLT_ZOOM_STEP))),
             )
     }
 
@@ -400,7 +401,7 @@ impl SharpPreview {
                     .text_size(px(18.0))
                     .text_color(rgb(self.palette.accent))
                     .child("⚗")
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_press(cx.listener(move |this, _, _, cx| {
                         if !this.state.bottle_open[i].remove(title) {
                             this.state.bottle_open[i].insert(title);
                         }
@@ -424,7 +425,7 @@ impl SharpPreview {
                 )
                 .h(px(32.0))
                 .rounded(px(6.0))
-                .on_click(cx.listener(move |this, _, _, cx| {
+                .on_press(cx.listener(move |this, _, _, cx| {
                     if !installed {
                         this.state.selected_card = Some(title);
                         this.state.dialog = Some("game-install");
@@ -448,7 +449,7 @@ impl SharpPreview {
                         .rounded(px(6.0))
                         .text_color(rgb(crate::page_palette::tc(0xff8585)))
                         .border_color(gpui::rgba(crate::page_palette::tca(0xff5c5c55)))
-                        .on_click(cx.listener(move |this, _, _, cx| {
+                        .on_press(cx.listener(move |this, _, _, cx| {
                             if !running {
                                 this.state.selected_card = Some(title);
                                 this.state.dialog = Some("game-remove");
@@ -470,7 +471,7 @@ impl SharpPreview {
                         )
                         .h(px(32.0))
                         .rounded(px(6.0))
-                        .on_click(cx.listener(move |this, _, _, cx| {
+                        .on_press(cx.listener(move |this, _, _, cx| {
                             if !this.state.bottle_open[i].remove(title) {
                                 this.state.bottle_open[i].insert(title);
                             }
@@ -552,7 +553,7 @@ impl SharpPreview {
                     .w_full()
                     .justify_start()
                     .h(px(32.0))
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_press(cx.listener(move |this, _, _, cx| {
                         this.state.card_picker = if this.state.card_picker == Some(title) {
                             None
                         } else {
@@ -564,7 +565,10 @@ impl SharpPreview {
             if self.state.card_picker == Some(title) {
                 let mut menu = div()
                     .id(("card-engine-menu", title.as_ptr() as usize))
-                    .occlude()
+                    .pad_panel_closed_by(cx.listener(|this, _, _, cx| {
+                        this.state.card_picker = None;
+                        cx.notify();
+                    }))
                     .absolute()
                     .top(gpui::relative(1.0))
                     .left_0()
@@ -585,7 +589,7 @@ impl SharpPreview {
                             .w_full()
                             .justify_start()
                             .border_0()
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                            .on_press(cx.listener(move |this, _, _, cx| {
                                 this.state.card_engines[i].insert(title, index);
                                 this.state.card_picker = None;
                                 this.state.notice =
@@ -626,7 +630,7 @@ impl SharpPreview {
                             .w_full()
                             .h(px(28.0))
                             .text_size(px(10.0))
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                            .on_press(cx.listener(move |this, _, _, cx| {
                                 this.state.selected_card = Some(title);
                                 this.state.dialog = Some(kind);
                                 cx.notify();
@@ -815,7 +819,7 @@ impl Render for SharpPreview {
                 .mr(px(12.0))
                 .rounded(px(9.0))
                 .opacity(if enabled { 1.0 } else { 0.4 })
-                .on_click(cx.listener(move |this, _, _, cx| {
+                .on_press(cx.listener(move |this, _, _, cx| {
                     if !enabled {
                         return;
                     }
@@ -845,7 +849,7 @@ impl Render for SharpPreview {
                     .px(px(14.0))
                     .rounded(px(10.0))
                     .text_size(px(13.0))
-                    .on_click(cx.listener(|_, _, _, cx| {
+                    .on_press(cx.listener(|_, _, _, cx| {
                         cx.emit(SharpPreviewEvent::BackToPlay);
                         cx.notify();
                     })),
@@ -892,8 +896,7 @@ impl Render for SharpPreview {
             .flex_1()
             .min_w_0()
             .min_h_0()
-            .overflow_y_scroll()
-            .track_scroll(&self.scroll)
+            .scrolls_with(&self.scroll)
             .on_scroll_wheel(crate::scrollbar::refresh_on_scroll)
             .px(px((width * 0.03).clamp(22.0, 40.0)))
             .pt(px(22.0))

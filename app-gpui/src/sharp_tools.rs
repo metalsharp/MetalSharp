@@ -1,6 +1,7 @@
 //! Sharp Library installer tooling: app bottles and
 //! the D3DMetal launch path, Launch Doctor and recent diagnostics, inline app /
 //! GameJolt renames, and cover framing.
+use super::sharp_tools_view::cover_axis;
 use super::*;
 use crate::live::{self, error_text, is_ok};
 use crate::toast;
@@ -429,15 +430,16 @@ impl SharpPreview {
         };
         let assets = crate::live::Live::get(cx).map(|live| live.home().join("runtime"));
         cx.spawn(async move |this, cx| {
-            let mut dialog = rfd::AsyncFileDialog::new().set_title(t!("Add asset to {0}", name));
-            if let Some(assets) = assets.filter(|dir| dir.is_dir()) {
-                dialog = dialog.set_directory(assets);
-            }
-            let Some(files) = dialog.pick_files().await else {
+            let sources = crate::file_picker::Ask::new(
+                crate::file_picker::What::Files,
+                t!("Add asset to {0}", name),
+            )
+            .from(assets)
+            .run(cx)
+            .await;
+            if sources.is_empty() {
                 return;
-            };
-            let sources: Vec<std::path::PathBuf> =
-                files.iter().map(|file| file.path().to_path_buf()).collect();
+            }
             let copied = cx
                 .background_executor()
                 .spawn(async move { install_assets(&sources, &target).map(|n| (n, target)) })
@@ -957,11 +959,40 @@ impl SharpPreview {
         let value = (((x - f32::from(bounds.origin.x)) / width) * 100.0)
             .round()
             .clamp(0.0, 100.0);
-        let field = if horizontal {
-            "cover_position_x"
+        self.set_cover_position(&id, horizontal, value, cx);
+    }
+
+    /// A gamepad's left and right on one of the sliders
+    pub(super) fn turn_cover_position(
+        &mut self,
+        id: &str,
+        horizontal: bool,
+        dir: crate::pad::Dir,
+        cx: &mut Context<Self>,
+    ) {
+        let by = if dir == crate::pad::Dir::Left {
+            -5.0
         } else {
-            "cover_position_y"
+            5.0
         };
+        let field = cover_field(horizontal);
+        let Some(app) = self.tools().apps.iter().find(|a| s(a, "id") == id) else {
+            return;
+        };
+        let value = (cover_axis(app, field) + by).clamp(0.0, 100.0);
+        self.set_cover_position(id, horizontal, value, cx);
+        self.tools().cover_drag = Some((id.to_owned(), horizontal));
+        self.finish_cover_drag(cx);
+    }
+
+    fn set_cover_position(
+        &mut self,
+        id: &str,
+        horizontal: bool,
+        value: f32,
+        cx: &mut Context<Self>,
+    ) {
+        let field = cover_field(horizontal);
         if let Some(app) = self.tools().apps.iter_mut().find(|a| s(a, "id") == id) {
             if app.get(field).and_then(Value::as_f64) != Some(value as f64) {
                 app[field] = json!(value as u64);
@@ -1103,5 +1134,13 @@ mod tests {
         );
         assert_eq!(bottle_badge_label(&json!({})), "Not installed");
         assert_eq!(steam_app_id(&json!({"steam_app_id": 0})), None);
+    }
+}
+
+fn cover_field(horizontal: bool) -> &'static str {
+    if horizontal {
+        "cover_position_x"
+    } else {
+        "cover_position_y"
     }
 }

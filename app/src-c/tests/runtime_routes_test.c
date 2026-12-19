@@ -1111,6 +1111,44 @@ static void test_steam_overlay_off(const char* root) {
     _exit(0);
 }
 
+/* SteamVR's programs are in bin/win64, not beside its starter's folder: its launch.env is in both, with what its
+ * compositor needs of Mullion while MetalVR is installed. Another game's bin/win64 gets none. */
+static void test_steamvr_launch_env(const char* root) {
+    static const unsigned ids[] = {250820, 570};
+    char home[PATH_MAX], path[PATH_MAX], command[PATH_MAX * 4];
+    pid_t child = fork(); /* what it sets stays out of the other tests */
+    if (child != 0) {
+        int status;
+        assert(child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+        return;
+    }
+    snprintf(home, sizeof(home), "%s/steamvr", root);
+    snprintf(command, sizeof(command),
+             "mkdir -p '%s/250820/bin/win64' '%s/570/bin/win64' '%s/metalvr-runtime/bin' && "
+             "touch '%s/metalvr-runtime/bin/metalvrd' && chmod +x '%s/metalvr-runtime/bin/metalvrd'",
+             home, home, home, home, home);
+    assert(system(command) == 0);
+    unsetenv("MULLION_METALVR"); /* as a Steam started before MetalVR was installed has it */
+    for (size_t i = 0; i < sizeof(ids) / sizeof(ids[0]); i++) {
+        char game[PATH_MAX];
+        char* text;
+        snprintf(game, sizeof(game), "%s/%u", home, ids[i]);
+        assert(ms_steam_write_game_launch_env(home, ids[i], "dxmt", game, NULL));
+        snprintf(path, sizeof(path), "%s/.metalsharp/launch.env", game);
+        text = read_bounded_file(path);
+        assert(text && strstr(text, "\nMULLION_METALVR=1\n"));
+        free(text);
+        snprintf(path, sizeof(path), "%s/bin/win64/.metalsharp/launch.env", game);
+        assert((access(path, F_OK) == 0) == (ids[i] == 250820));
+        if (ids[i] == 250820) {
+            text = read_bounded_file(path);
+            assert(text && strstr(text, "\nMULLION_METALVR=1\n") && strstr(text, "\nGRAPHICS_BACKEND=dxmt\n"));
+            free(text);
+        }
+    }
+    _exit(0);
+}
+
 /* A game with RTX Remix in its folder (Portal with RTX keeps it in bin): the program started is the game, not Remix's
  * own; Remix reads the game's dxvk.conf and writes its logs where it does by itself; on the fex build it runs without
  * Steam's overlay. */
@@ -1673,6 +1711,7 @@ int main(int argc, char** argv) {
     test_d3dmetal_runtime_choice(home);
     test_cs2_d3dmetal_cursor(home);
     test_steam_overlay_off(home);
+    test_steamvr_launch_env(home);
     test_rtx_remix_game(home);
     test_aoe2_no_mode_emulation(home);
     test_wine_steam_logon_log(home);

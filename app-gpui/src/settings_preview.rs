@@ -1,5 +1,6 @@
 //! Categorized Settings overlay. Live controls call the backend and the app's own host actions.
 use crate::live::{self, error_text, is_ok};
+use crate::pad::Pad as _;
 use crate::page_palette::PagePalette;
 use crate::toast;
 use crate::window_layout::WindowSize;
@@ -451,7 +452,7 @@ impl SettingsPreview {
         if current.is_some() {
             control = control.child(
                 self.action_button("move-data-mac", t!("Move to This Mac"), false)
-                    .on_click(cx.listener(|s, _, _, cx| {
+                    .on_press(cx.listener(|s, _, _, cx| {
                         s.move_target = Some(Target::ThisMac);
                         s.confirm = Some(ConfirmAction::MoveData);
                         cx.notify();
@@ -469,7 +470,7 @@ impl SettingsPreview {
                     t!("Move to {0}", drive.name),
                     false,
                 )
-                .on_click(cx.listener(move |s, _, _, cx| {
+                .on_press(cx.listener(move |s, _, _, cx| {
                     s.move_target = Some(Target::Drive(drive.clone()));
                     s.confirm = Some(ConfirmAction::MoveData);
                     cx.notify();
@@ -1496,13 +1497,16 @@ impl SettingsPreview {
                     self.tr(category.label_key()),
                     active,
                 )
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.category = category;
-                    this.category_scroll
-                        .set_offset(gpui::point(px(0.0), px(0.0)));
-                    this.language_menu = false;
-                    cx.notify();
-                })),
+                .on_press_tab(
+                    active,
+                    cx.listener(move |this, _, _, cx| {
+                        this.category = category;
+                        this.category_scroll
+                            .set_offset(gpui::point(px(0.0), px(0.0)));
+                        this.language_menu = false;
+                        cx.notify();
+                    }),
+                ),
             );
         }
         navigation
@@ -1553,7 +1557,7 @@ impl SettingsPreview {
                     .child(
                         self.action_button("steam-save", t!("Save & Sync"), true)
                             .h(px(38.0))
-                            .on_click(cx.listener(|this, _, _, cx| this.save_api_key(cx))),
+                            .on_press(cx.listener(|this, _, _, cx| this.save_api_key(cx))),
                     ),
             )
             .child(self.badge(
@@ -1581,7 +1585,7 @@ impl SettingsPreview {
                     18.0,
                     self.palette.control_text,
                 ))
-                .on_click(cx.listener(|this, event: &gpui::ClickEvent, _, cx| {
+                .on_press(cx.listener(|this, event: &gpui::ClickEvent, _, cx| {
                     this.language_menu = !this.language_menu;
                     this.language_anchor = event.position();
                     cx.notify();
@@ -1599,13 +1603,16 @@ impl SettingsPreview {
         let (top, max_height) = language_menu_bounds(f32::from(anchor.y), height);
         let mut menu = div()
             .id("settings-language-list")
-            .occlude()
+            .pad_panel_closed_by(cx.listener(|this, _, _, cx| {
+                this.language_menu = false;
+                cx.notify();
+            }))
             .absolute()
             .top(px(top))
             .left((anchor.x - px(170.0)).max(px(8.0)))
             .w(px(210.0))
             .max_h(px(max_height))
-            .overflow_y_scroll()
+            .scrolls()
             .p(px(6.0))
             .rounded(px(8.0))
             .border_1()
@@ -1625,7 +1632,7 @@ impl SettingsPreview {
                     .cursor_pointer()
                     .hover(|style| style.bg(rgb(self.palette.menu_hover)))
                     .child(name)
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_press(cx.listener(move |this, _, _, cx| {
                         this.language = code;
                         this.language_menu = false;
                         cx.emit(SettingsPreviewEvent::LanguageChanged(code));
@@ -1726,7 +1733,10 @@ impl SettingsPreview {
             .child(
                 div()
                     .id("settings-confirm-dialog")
-                    .occlude()
+                    .pad_panel_closed_by(cx.listener(|this, _, _, cx| {
+                        this.confirm = None;
+                        cx.notify();
+                    }))
                     .on_click(|_, _, cx| cx.stop_propagation())
                     .w(px(400.0))
                     .max_w_full()
@@ -1753,12 +1763,12 @@ impl SettingsPreview {
                             .gap(px(8.0))
                             .child(
                                 self.action_button("confirm-cancel", t!("Cancel"), false)
-                                    .on_click(cx.listener(|this, _, _, cx| {
+                                    .on_press(cx.listener(|this, _, _, cx| {
                                         this.confirm = None;
                                         cx.notify();
                                     })),
                             )
-                            .child(self.action_button("confirm-ok", confirm, true).on_click(
+                            .child(self.action_button("confirm-ok", confirm, true).on_press(
                                 cx.listener(move |this, _, _, cx| {
                                     this.confirm = None;
                                     if this.app.live {
@@ -1858,7 +1868,7 @@ impl SettingsPreview {
                     .text_color(rgb(p.control_text))
                     .underline()
                     .cursor_pointer()
-                    .on_click(move |_, _, cx| crate::ui::open_help(purpose, url, cx))
+                    .on_press(move |_, _, cx| crate::ui::open_help(purpose, url, cx))
                     .child(link),
             )
     }
@@ -1980,7 +1990,7 @@ impl SettingsPreview {
     ) -> gpui::Stateful<gpui::Div> {
         self.palette
             .switch(id, enabled)
-            .on_click(cx.listener(move |this, _, _, cx| f(this, cx)))
+            .on_press(cx.listener(move |this, _, _, cx| f(this, cx)))
     }
     fn text_control(&self, text: impl Into<gpui::SharedString>) -> gpui::Div {
         div()
@@ -2025,7 +2035,7 @@ impl Render for SettingsPreview {
                 .child(self.text_control(device_label))
                 .child(
                     self.action_button("device-change", self.tr("ui.settings.change"), false)
-                        .on_click(cx.listener(|this, _, _, cx| this.change_device_name(cx))),
+                        .on_press(cx.listener(|this, _, _, cx| this.change_device_name(cx))),
                 ),
         );
         let language_row = self
@@ -2058,7 +2068,7 @@ impl Render for SettingsPreview {
                             },
                             false,
                         )
-                        .on_click(cx.listener(|this, _, _, cx| this.toggle_wine_steam(cx))),
+                        .on_press(cx.listener(|this, _, _, cx| this.toggle_wine_steam(cx))),
                     )
                 }),
         );
@@ -2080,10 +2090,10 @@ impl Render for SettingsPreview {
                         true,
                     )
                     .opacity(if installing { 0.5 } else { 1.0 })
-                    .on_click(cx.listener(|this, _, _, cx| this.install_wine_steam(cx))),
+                    .on_press(cx.listener(|this, _, _, cx| this.install_wine_steam(cx))),
                 )
                 .child(
-                    self.action_button("run-setup", t!("Run Setup Wizard"), false).on_click(
+                    self.action_button("run-setup", t!("Run Setup Wizard"), false).on_press(
                         cx.listener(|_, _, _, cx| cx.emit(SettingsPreviewEvent::ReopenSetup)),
                     ),
                 ),
@@ -2114,7 +2124,7 @@ impl Render for SettingsPreview {
                         },
                         !app.mac_steam_installed,
                     )
-                    .on_click(cx.listener(|this, _, _, cx| {
+                    .on_press(cx.listener(|this, _, _, cx| {
                         if !this.app.mac_steam_installed {
                             this.install_mac_steam(cx);
                         } else {
@@ -2152,7 +2162,7 @@ impl Render for SettingsPreview {
                         self.action_button("retina-restart-steam", t!("Restart Wine Steam"), true)
                             .h(px(30.))
                             .text_size(px(12.5))
-                            .on_click(cx.listener(|this, _, _, cx| this.restart_wine_steam(cx))),
+                            .on_press(cx.listener(|this, _, _, cx| this.restart_wine_steam(cx))),
                     )
                 })
                 .child(self.toggle("retina-toggle", self.retina, cx, |s, cx| {
@@ -2206,7 +2216,7 @@ impl Render for SettingsPreview {
                 },
                 false,
             )
-            .on_click(cx.listener(|s, _, _, cx| s.restart_backend(cx))),
+            .on_press(cx.listener(|s, _, _, cx| s.restart_backend(cx))),
         );
         let kill = self.row(
             self.tr("ui.settings.forceKill"),
@@ -2215,7 +2225,7 @@ impl Render for SettingsPreview {
                 .bg(rgba(crate::page_palette::tca(0xff5c5c1f)))
                 .border_color(rgba(crate::page_palette::tca(0xff5c5c8c)))
                 .text_color(rgb(if p.light { 0xa33131 } else { 0xff8585 }))
-                .on_click(cx.listener(|s, _, _, cx| {
+                .on_press(cx.listener(|s, _, _, cx| {
                     s.confirm = Some(ConfirmAction::ForceKill);
                     cx.notify()
                 })),
@@ -2315,8 +2325,21 @@ impl Render for SettingsPreview {
         // Liquid Glass setting goes from Tinted to Clear. A click or a drag along the track sets it, in tens.
         let transparency_row = (app.liquid_glass && app.liquid_glass_available).then(|| {
             let value = app.glass_transparency.min(100);
+            let this = cx.weak_entity();
             let mut track = div()
                 .id("glass-transparency")
+                .pad_dial("glass-transparency", move |dir, _, cx| {
+                    let percent = match dir {
+                        crate::pad::Dir::Left => value.saturating_sub(10),
+                        _ => (value + 10).min(100),
+                    };
+                    let _ = this.update(cx, |s, cx| {
+                        s.app.glass_transparency = percent;
+                        cx.emit(SettingsPreviewEvent::GlassTransparency(percent));
+                        cx.notify();
+                    });
+                    true
+                }, None)
                 .flex()
                 .items_center()
                 .w(px(170.))
@@ -2388,7 +2411,7 @@ impl Render for SettingsPreview {
                         self.tr("ui.settings.layoutSteamDeck"),
                         !app.library_grid,
                     )
-                    .on_click(cx.listener(|s, _, _, cx| s.set_library_layout(false, cx))),
+                    .on_press(cx.listener(|s, _, _, cx| s.set_library_layout(false, cx))),
                 )
                 .child(
                     self.action_button(
@@ -2396,7 +2419,7 @@ impl Render for SettingsPreview {
                         self.tr("ui.settings.layoutGrid"),
                         app.library_grid,
                     )
-                    .on_click(cx.listener(|s, _, _, cx| s.set_library_layout(true, cx))),
+                    .on_press(cx.listener(|s, _, _, cx| s.set_library_layout(true, cx))),
                 ),
         );
         let mut window_presets = div().w_full().flex().flex_wrap().gap(px(8.0));
@@ -2407,7 +2430,7 @@ impl Render for SettingsPreview {
                     self.tr(preset.label_key()),
                     app.window_size == preset,
                 )
-                .on_click(cx.listener(move |this, _, _, cx| {
+                .on_press(cx.listener(move |this, _, _, cx| {
                     this.app.window_size = preset;
                     cx.emit(SettingsPreviewEvent::WindowSize(preset));
                     cx.notify();
@@ -2474,11 +2497,11 @@ impl Render for SettingsPreview {
                 .gap(px(8.))
                 .child(
                     self.action_button("open-data", self.tr("ui.settings.openData"), false)
-                        .on_click(cx.listener(|s, _, _, cx| s.open_folder(false, cx))),
+                        .on_press(cx.listener(|s, _, _, cx| s.open_folder(false, cx))),
                 )
                 .child(
                     self.action_button("open-logs", self.tr("ui.settings.openLogs"), false)
-                        .on_click(cx.listener(|s, _, _, cx| s.open_folder(true, cx))),
+                        .on_press(cx.listener(|s, _, _, cx| s.open_folder(true, cx))),
                 ),
         );
         let data_location = self.row(
@@ -2490,7 +2513,7 @@ impl Render for SettingsPreview {
             self.tr("ui.settings.dataAccess"),
             self.tr("ui.settingsDesc.dataAccess"),
             self.action_button("repair-data", self.tr("ui.settings.repairVerify"), true)
-                .on_click(cx.listener(|s, _, _, cx| s.repair_data_access(cx))),
+                .on_press(cx.listener(|s, _, _, cx| s.repair_data_access(cx))),
         );
         let cache_row = |this: &Self,
                          id: &'static str,
@@ -2524,7 +2547,7 @@ impl Render for SettingsPreview {
                     .children(modified.map(|m| this.text_control(m)))
                     .child(
                         this.action_button(id, this.tr("ui.settings.clear"), false)
-                            .on_click(cx.listener(move |s, _, _, cx| s.clear_cache(kind, cx))),
+                            .on_press(cx.listener(move |s, _, _, cx| s.clear_cache(kind, cx))),
                     ),
             )
         };
@@ -2593,7 +2616,7 @@ impl Render for SettingsPreview {
                 .when(!app.update_downloading, |d| {
                     d.child(
                         self.action_button("check-updates", self.tr("ui.settings.checkNow"), false)
-                            .on_click(cx.listener(|s, _, _, cx| s.check_for_updates(cx))),
+                            .on_press(cx.listener(|s, _, _, cx| s.check_for_updates(cx))),
                     )
                 }),
         );
@@ -2606,7 +2629,7 @@ impl Render for SettingsPreview {
                     self.tr("ui.settings.downloadInstall"),
                     true,
                 )
-                .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsPreviewEvent::StartUpdate))),
+                .on_press(cx.listener(|_, _, _, cx| cx.emit(SettingsPreviewEvent::StartUpdate))),
             )
         });
         let notes = (available && !app.update_downloading).then(|| {
@@ -2614,7 +2637,7 @@ impl Render for SettingsPreview {
                 self.tr("ui.settings.whatsNew"),
                 t!("What changed in v{0}", latest),
                 self.action_button("update-notes", self.tr("ui.settings.whatsNew"), false)
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsPreviewEvent::WhatsNew))),
+                    .on_press(cx.listener(|_, _, _, cx| cx.emit(SettingsPreviewEvent::WhatsNew))),
             )
         });
         // The other build (`switch_variant`) at the installed version is a switch, not an update.
@@ -2640,7 +2663,7 @@ impl Render for SettingsPreview {
                         )
                     },
                     self.action_button("switch-build", t!("Switch…"), false)
-                        .on_click(
+                        .on_press(
                             cx.listener(|_, _, _, cx| cx.emit(SettingsPreviewEvent::SwitchBuild)),
                         ),
                 )
@@ -2700,7 +2723,7 @@ impl Render for SettingsPreview {
                     .bg(rgba(crate::page_palette::tca(0xff5c5c1f)))
                     .border_color(rgba(crate::page_palette::tca(0xff5c5c8c)))
                     .text_color(rgb(if p.light { 0xa33131 } else { 0xff8585 }))
-                    .on_click(cx.listener(move |s, _, _, cx| {
+                    .on_press(cx.listener(move |s, _, _, cx| {
                         s.confirm = Some(ConfirmAction::UninstallRuntime(variant));
                         cx.notify()
                     })),
@@ -2716,7 +2739,7 @@ impl Render for SettingsPreview {
                     .border_color(rgba(crate::page_palette::tca(0xff5c5c8c)))
                     .text_color(rgb(if p.light { 0xa33131 } else { 0xff8585 }))
                     .opacity(if self.steam_deleting { 0.5 } else { 1.0 })
-                    .on_click(cx.listener(|s, _, _, cx| {
+                    .on_press(cx.listener(|s, _, _, cx| {
                         s.confirm = Some(ConfirmAction::DeleteWineSteam);
                         cx.notify()
                     })),
@@ -2729,7 +2752,7 @@ impl Render for SettingsPreview {
                 .bg(rgba(crate::page_palette::tca(0xff5c5c1f)))
                 .border_color(rgba(crate::page_palette::tca(0xff5c5c8c)))
                 .text_color(rgb(if p.light { 0xa33131 } else { 0xff8585 }))
-                .on_click(cx.listener(|s, _, _, cx| {
+                .on_press(cx.listener(|s, _, _, cx| {
                     s.confirm = Some(ConfirmAction::Uninstall);
                     cx.notify()
                 })),
@@ -2894,8 +2917,7 @@ impl Render for SettingsPreview {
                     .flex_1()
                     .min_w_0()
                     .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.category_scroll)
+                    .scrolls_with(&self.category_scroll)
                     .on_scroll_wheel(crate::scrollbar::refresh_on_scroll)
                     .p(px(24.0))
                     .child(content),
@@ -2914,7 +2936,7 @@ impl Render for SettingsPreview {
             .child(scroller);
         let mut panel = div()
             .id("settings-panel")
-            .occlude()
+            .pad_panel_closed_by(cx.listener(|this, _, _, cx| this.dismiss(cx)))
             .on_click(|_, _, cx| cx.stop_propagation())
             .flex()
             .flex_col()
@@ -2981,7 +3003,7 @@ impl Render for SettingsPreview {
                         20.0,
                         p.control_text,
                     ))
-                    .on_click(cx.listener(|s, _, _, cx| s.dismiss(cx))),
+                    .on_press(cx.listener(|s, _, _, cx| s.dismiss(cx))),
             );
         panel = panel.child(header);
         if let Some(note) = self.notice {

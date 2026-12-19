@@ -4,8 +4,6 @@
  *
  * MetalVR lives beside the runtime in ~/.metalsharp/metalvr-runtime (bin/metalvrd, the server; bin/metalvr, its
  * helper; lib/metalvr, the OpenXR runtime and the SteamVR driver). Before a game on this route starts:
- *   - Screen Recording is asked for once, as MetalSharp: the headset shows a starting game's window while it loads,
- *     which needs it;
  *   - the VR server must be running: the user starts and stops it with the game's VR Server button
  *     (POST /metalvr/start and /metalvr/stop), so it never outlives what they asked for;
  *   - the Steam prefix's OpenXR runtime is MetalVR's, and SteamVR loads MetalVR's driver, so OpenXR and SteamVR games
@@ -19,7 +17,6 @@
 #include "metalsharp_backend/logs.h"
 
 #include <arpa/inet.h>
-#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <netinet/in.h>
@@ -238,25 +235,6 @@ static bool start_server(const char* home, const char* server, const headset_cho
     return pid > 0;
 }
 
-/* Screen Recording, asked for once as MetalSharp (whose permission metalvrd, a process it starts, uses). The
- * functions come from CoreGraphics at run time, so the backend links no framework for them. */
-static void ask_screen_recording(const char* home) {
-    typedef bool (*access_fn)(void);
-    static bool asked = false;
-    void* cg = dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", RTLD_LAZY | RTLD_LOCAL);
-    access_fn preflight = cg ? (access_fn)dlsym(cg, "CGPreflightScreenCaptureAccess") : NULL;
-    access_fn request = cg ? (access_fn)dlsym(cg, "CGRequestScreenCaptureAccess") : NULL;
-    if (!preflight || preflight())
-        return;
-    if (!asked && request) {
-        asked = true;
-        ms_log_event(home, "MetalVR asks for Screen Recording, so the headset can show a game's window while it "
-                           "loads. Allow MetalSharp in System Settings > Privacy & Security > Screen & System Audio "
-                           "Recording.");
-        (void)request();
-    }
-}
-
 /* the prefix's registry already names MetalVR's OpenXR runtime */
 static bool openxr_registered(const char* home) {
     char path[1024], line[2048];
@@ -272,7 +250,24 @@ static bool openxr_registered(const char* home) {
 
 
 
-static char* reply(bool ok, bool running, const char* error) {
+/* The helper leaves the running Steam client's process id in ~/.metalsharp/metalvr/steam-restart when it changed what
+ * that client reads only as it starts (metalvr steamvr); true while that client still runs. */
+static bool steam_restart_needed(const char* home) {
+    char path[1024];
+    FILE* f;
+    long pid = 0;
+    if (!home || !path_join(path, sizeof(path), home, "metalvr/steam-restart") || !(f = fopen(path, "r")))
+        return false;
+    if (fscanf(f, "%ld", &pid) != 1)
+        pid = 0;
+    fclose(f);
+    if (pid > 1 && (kill((pid_t)pid, 0) == 0 || errno == EPERM))
+        return true;
+    (void)unlink(path);
+    return false;
+}
+
+static char* reply(const char* home, bool ok, bool running, const char* error) {
     ms_json_writer w;
     ms_json_writer_init(&w);
     ms_json_writer_object_begin(&w);
@@ -280,6 +275,8 @@ static char* reply(bool ok, bool running, const char* error) {
     ms_json_writer_bool(&w, ok);
     ms_json_writer_key(&w, "running");
     ms_json_writer_bool(&w, running);
+    ms_json_writer_key(&w, "steamRestart");
+    ms_json_writer_bool(&w, steam_restart_needed(home));
     if (error) {
         ms_json_writer_key(&w, "error");
         ms_json_writer_string(&w, error);
@@ -313,8 +310,8 @@ static void register_runtimes(const char* home, char* helper) {
 char* ms_metalvr_status_json(const char* home) {
     char server[1024], helper[1024];
     if (!installed_paths(home, server, sizeof(server), helper, sizeof(helper)))
-        return reply(true, false, "MetalVR is not installed");
-    return reply(true, server_listening(), NULL);
+        return reply(home, true, false, "MetalVR is not installed");
+    return reply(home, true, server_listening(), NULL);
 }
 
 char* ms_metalvr_start_json(const char* home, int* status) {
@@ -325,15 +322,14 @@ char* ms_metalvr_start_json(const char* home, int* status) {
     if (!installed_paths(home, server, sizeof(server), helper, sizeof(helper))) {
         if (status)
             *status = 404;
-        return reply(false, false, "MetalVR is not installed: ~/.metalsharp/metalvr-runtime has no metalvrd");
+        return reply(home, false, false, "MetalVR is not installed: ~/.metalsharp/metalvr-runtime has no metalvrd");
     }
-    ask_screen_recording(home);
     if (!server_listening()) {
         read_choice(home, &choice);
         if (!start_server(home, server, &choice)) {
             if (status)
                 *status = 500;
-            return reply(false, false, "The VR server could not be started");
+            return reply(home, false, false, "The VR server could not be started");
         }
         /* the headset's display and tracking come up in a few seconds */
         for (int i = 0; i < 100 && !server_listening(); ++i)
@@ -341,12 +337,12 @@ char* ms_metalvr_start_json(const char* home, int* status) {
         if (!server_listening()) {
             if (status)
                 *status = 500;
-            return reply(false, false, "The VR server did not start (see ~/.metalsharp/logs/metalvrd.log)");
+            return reply(home, false, false, "The VR server did not start (see ~/.metalsharp/logs/metalvrd.log)");
         }
         ms_log_event(home, "MetalVR: the VR server is running");
     }
     register_runtimes(home, helper);
-    return reply(true, true, NULL);
+    return reply(home, true, true, NULL);
 }
 
 char* ms_metalvr_stop_json(const char* home, int* status) {
@@ -366,7 +362,7 @@ char* ms_metalvr_stop_json(const char* home, int* status) {
         }
         ms_log_event(home, server_listening() ? "MetalVR: the VR server did not stop" : "MetalVR: the VR server stopped");
     }
-    return reply(!server_listening(), server_listening(),
+    return reply(home, !server_listening(), server_listening(),
                  server_listening() ? "The VR server did not stop" : NULL);
 }
 
@@ -376,7 +372,6 @@ char* ms_metalvr_prepare(const char* home) {
         return strdup("MetalVR is not installed: ~/.metalsharp/metalvr-runtime has no metalvrd");
     if (!server_listening())
         return strdup("Start the VR server first: the Start VR Server button beside the game's settings");
-    ask_screen_recording(home);
     register_runtimes(home, helper);
     return NULL;
 }

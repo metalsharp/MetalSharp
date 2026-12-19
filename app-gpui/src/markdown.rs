@@ -322,16 +322,17 @@ fn inline_element(id: ElementId, inline: Inline) -> AnyElement {
         return text.into_any_element();
     }
     let (ranges, urls): (Vec<_>, Vec<_>) = inline.links.into_iter().unzip();
-    InteractiveText::new(id, text)
-        .on_click(ranges, move |index, _, cx| {
-            if let Some(url) = urls
-                .get(index)
-                .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
-            {
-                cx.open_url(url);
-            }
-        })
-        .into_any_element()
+    let open = move |index: usize, cx: &mut gpui::App| {
+        if let Some(url) = urls
+            .get(index)
+            .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
+        {
+            cx.open_url(url);
+        }
+    };
+    let places = crate::pad::links(text.layout().clone(), ranges.clone(), open.clone());
+    let text = InteractiveText::new(id, text).on_click(ranges, move |index, _, cx| open(index, cx));
+    div().child(text).child(places).into_any_element()
 }
 
 /// `source` as elements, their ids made from `id`.

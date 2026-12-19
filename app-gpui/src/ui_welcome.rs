@@ -148,20 +148,20 @@ impl MetalSharpApp {
         if page == 0 {
             buttons = buttons.child(
                 button("fex-welcome-report", t!("Report an issue"), false)
-                    .on_click(|_, _, cx| cx.open_url(ISSUES_URL)),
+                    .on_press(|_, _, cx| cx.open_url(ISSUES_URL)),
             );
         } else {
             buttons = buttons.child(
                 button("fex-welcome-back", t!("Back"), false)
-                    .on_click(cx.listener(|this, _, _, cx| this.turn_fex_welcome(-1, cx))),
+                    .on_press(cx.listener(|this, _, _, cx| this.turn_fex_welcome(-1, cx))),
             );
         }
         buttons = buttons.child(if last {
             button("fex-welcome-done", t!("Get Into It"), true)
-                .on_click(cx.listener(|this, _, _, cx| this.dismiss_fex_welcome(cx)))
+                .on_press(cx.listener(|this, _, _, cx| this.dismiss_fex_welcome(cx)))
         } else {
             button("fex-welcome-next", t!("Next"), true)
-                .on_click(cx.listener(|this, _, _, cx| this.turn_fex_welcome(1, cx)))
+                .on_press(cx.listener(|this, _, _, cx| this.turn_fex_welcome(1, cx)))
         });
         div()
             .id("fex-welcome-backdrop")
@@ -178,7 +178,7 @@ impl MetalSharpApp {
             .child(
                 div()
                     .id("fex-welcome")
-                    .occlude()
+                    .pad_panel_closed_by(cx.listener(|this, _, _, cx| this.dismiss_fex_welcome(cx)))
                     .on_click(|_, _, cx| cx.stop_propagation())
                     .w(px(560.0))
                     .p(px(26.0))
