@@ -1415,6 +1415,95 @@ static void apply_prefix_retina(const char* home, const char* prefix, const ms_g
         ms_game_tuning_note_prefix_retina(prefix, retina);
 }
 
+/* The prefix a game last started in (<id>.prefix): where Game Settings' Wine tools open. */
+static void note_last_prefix(const char* home, const char* provider, const char* id, const char* prefix) {
+    char* path = prefix && prefix[0] ? tuning_path(home, provider, id, ".prefix") : NULL;
+    char* before = path ? read_text(path, NULL) : NULL;
+    if (path && (!before || strcmp(before, prefix)) && ensure_parent_directories(home, provider))
+        (void)write_atomic(path, prefix, 0600);
+    free(before);
+    free(path);
+}
+
+char* ms_game_tuning_last_prefix(const char* home, const char* provider, const char* id) {
+    char* path = tuning_path(home, provider, id, ".prefix");
+    char* prefix = path ? read_text(path, NULL) : NULL;
+    free(path);
+    if (prefix && (prefix[0] != '/' || strchr(prefix, '\n'))) {
+        free(prefix);
+        prefix = NULL;
+    }
+    return prefix;
+}
+
+/* Wine's own tools, by the names Game Settings sends. */
+bool ms_game_tuning_tool_command(const char* tool, const char* command[3]) {
+    static const struct {
+        const char* tool;
+        const char* program;
+        const char* argument;
+    } tools[] = {{"winecfg", "winecfg", NULL},        {"regedit", "regedit", NULL}, {"taskmgr", "taskmgr", NULL},
+                 {"cmd", "wineconsole", "cmd"},        {"control", "control", NULL}, {"uninstaller", "uninstaller", NULL},
+                 {"files", "winefile", NULL}};
+    for (size_t i = 0; tool && i < sizeof(tools) / sizeof(tools[0]); i++)
+        if (!strcmp(tool, tools[i].tool)) {
+            command[0] = tools[i].program;
+            command[1] = tools[i].argument;
+            command[2] = NULL;
+            return true;
+        }
+    return false;
+}
+
+/* Starts a Wine tool in the prefix and leaves it running; the backend does not wait for it. */
+static bool spawn_prefix_tool(const char* home, const char* prefix, const char* const command[3]) {
+    char* wine = join(home, "runtime/wine/bin/metalsharp-wine");
+    pid_t child;
+    int status = 0;
+    if (!wine || access(wine, X_OK) != 0) {
+        free(wine);
+        wine = join(home, "runtime/wine/bin/wine");
+    }
+    if (!wine || access(wine, X_OK) != 0) {
+        free(wine);
+        return false;
+    }
+    child = fork();
+    if (child == 0) {
+        /* A grandchild, so nothing is left for the backend to reap when the tool closes. */
+        pid_t tool = fork();
+        if (tool == 0) {
+            char library_env[4096];
+            int null_fd = open("/dev/null", O_RDWR);
+            if (null_fd >= 0) {
+                (void)dup2(null_fd, STDIN_FILENO);
+                (void)dup2(null_fd, STDOUT_FILENO);
+                (void)dup2(null_fd, STDERR_FILENO);
+                close(null_fd);
+            }
+            (void)setsid();
+            setenv("WINEPREFIX", prefix, 1);
+            setenv("METALSHARP_HOME", home, 1);
+            ms_steam_apply_launch_preferences(home);
+            setenv("WINEDEBUG", "-all", 1);
+            setenv("WINEDEBUGGER", "none", 1);
+            setenv("WINEDLLOVERRIDES", "winedbg=d", 1);
+            snprintf(library_env, sizeof(library_env), "%s/runtime/wine/lib:%s/runtime/wine/lib/wine/x86_64-unix", home,
+                     home);
+            setenv("DYLD_FALLBACK_LIBRARY_PATH", library_env, 1);
+            execl(wine, wine, command[0], command[1], (char*)NULL);
+            _exit(127);
+        }
+        _exit(tool > 0 ? 0 : 1);
+    }
+    free(wine);
+    if (child <= 0)
+        return false;
+    while (waitpid(child, &status, 0) < 0 && errno == EINTR) {
+    }
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
 void ms_game_tuning_prepare_launch(const char* home, const char* provider, const char* id, const char* prefix,
                                    const char* game_dir, const char* executable) {
     ms_game_tuning tuning;
@@ -1427,6 +1516,7 @@ void ms_game_tuning_prepare_launch(const char* home, const char* provider, const
         free(exe_dir);
         return;
     }
+    note_last_prefix(home, provider, id, prefix);
     apply_prefix_retina(home, prefix, &tuning);
     applied_load(home, provider, id, &state);
     if (ms_game_tuning_is_default(&tuning) && !state.prefix && !state.dirs[0]) {
@@ -1728,6 +1818,61 @@ static char* request_id(const ms_json* request) {
         return strdup(text);
     }
     return NULL;
+}
+
+/* POST /game-tuning/tool {provider, id, tool}: one of Wine's tools, in the prefix the game last started in. */
+char* ms_game_tuning_tool_json(const char* home, const char* body, size_t length, int* status) {
+    char parse_error[96];
+    ms_json* request = ms_json_parse(body ? body : "", body ? length : 0, parse_error, sizeof(parse_error));
+    char *provider = NULL, *id = NULL, *tool = NULL, *prefix = NULL, *user_reg = NULL, *out = NULL;
+    const char* command[3];
+    if (status)
+        *status = 400;
+    if (!request || ms_json_type_of(request) != MS_JSON_OBJECT ||
+        !ms_json_as_string(ms_json_object_get(request, "provider"), &provider) || !(id = request_id(request)) ||
+        !ms_game_tuning_valid_key(provider, id)) {
+        out = error_json("provider and id required");
+        goto done;
+    }
+    if (!ms_json_as_string(ms_json_object_get(request, "tool"), &tool) || !ms_game_tuning_tool_command(tool, command)) {
+        out = error_json("Unknown tool");
+        goto done;
+    }
+    prefix = ms_game_tuning_last_prefix(home, provider, id);
+    user_reg = prefix ? join(prefix, "user.reg") : NULL;
+    if (!user_reg || access(user_reg, F_OK) != 0) {
+        if (status)
+            *status = 409;
+        out = error_json("Start the game once first: its Wine prefix is made then.");
+        goto done;
+    }
+    if (!spawn_prefix_tool(home, prefix, command)) {
+        if (status)
+            *status = 500;
+        out = error_json("Could not start the tool");
+        goto done;
+    }
+    if (status)
+        *status = 200;
+    {
+        ms_json_writer writer;
+        ms_json_writer_init(&writer);
+        ms_json_writer_object_begin(&writer);
+        ms_json_writer_key(&writer, "ok");
+        ms_json_writer_bool(&writer, true);
+        ms_json_writer_key(&writer, "tool");
+        ms_json_writer_string(&writer, tool);
+        ms_json_writer_object_end(&writer);
+        out = ms_json_writer_take(&writer);
+    }
+done:
+    free(provider);
+    free(id);
+    free(tool);
+    free(prefix);
+    free(user_reg);
+    ms_json_free(request);
+    return out;
 }
 
 char* ms_game_tuning_save_json(const char* home, const char* body, size_t length, int* status) {

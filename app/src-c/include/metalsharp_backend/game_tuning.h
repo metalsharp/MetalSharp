@@ -130,5 +130,11 @@ bool ms_game_tuning_eac(const char* home, const char* provider, const char* id);
 /* GET /game-tuning?provider=&id= and POST /game-tuning. */
 char* ms_game_tuning_get_json(const char* home, const char* query, int* status);
 char* ms_game_tuning_save_json(const char* home, const char* body, size_t length, int* status);
+/* Game Settings' Wine tools (winecfg, regedit, taskmgr, cmd, control, uninstaller, files): the Wine program and its
+ * argument for a tool's name, the prefix a game last started in (malloc'd, or NULL before its first start), and the
+ * route that starts a tool there. */
+bool ms_game_tuning_tool_command(const char* tool, const char* command[3]);
+char* ms_game_tuning_last_prefix(const char* home, const char* provider, const char* id);
+char* ms_game_tuning_tool_json(const char* home, const char* body, size_t length, int* status);
 
 #endif

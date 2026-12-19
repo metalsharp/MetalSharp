@@ -24,6 +24,16 @@ pub(super) const RESOLUTIONS: [(&str, &str); 5] = [
     ("4K", "3840x2160"),
 ];
 
+/// Game Settings > Runtime > Wine tools: what each button says, and the tool's name for `POST /game-tuning/tool`.
+const WINE_TOOLS: [(&str, &str); 6] = [
+    (tn!("Wine configuration"), "winecfg"),
+    (tn!("Registry editor"), "regedit"),
+    (tn!("Task manager"), "taskmgr"),
+    (tn!("Command prompt"), "cmd"),
+    (tn!("Control panel"), "control"),
+    (tn!("Installed programs"), "uninstaller"),
+];
+
 impl GameSettingsTab {
     fn label(self) -> &'static str {
         match self {
@@ -180,6 +190,35 @@ impl MetalSharpApp {
             }
             None => crate::toast::error(cx, t!("MetalSharp does not know this game's folder.")),
         }
+    }
+
+    /// Game Settings > Advanced > Wine tools: opens one of Wine's tools in the prefix the game last started in.
+    fn open_wine_tool(&mut self, tool: &'static str, cx: &mut Context<Self>) {
+        if !self.live.enabled {
+            crate::toast::info(
+                cx,
+                t!("Wine's tools open for installed games, not in the preview."),
+            );
+            return;
+        }
+        let Some((provider, id)) = self.live.tuning.key.clone() else {
+            return;
+        };
+        crate::toast::info(cx, t!("Opening…"));
+        crate::live::call(
+            cx,
+            "POST",
+            "/game-tuning/tool",
+            Some(json!({"provider": provider, "id": id, "tool": tool})),
+            crate::live::DEFAULT_TIMEOUT,
+            move |_, result, cx| {
+                if !result.as_ref().is_some_and(crate::live::is_ok) {
+                    let detail = crate::live::error_text(result.as_ref())
+                        .unwrap_or_else(|| t!("the backend did not answer").to_owned());
+                    crate::toast::error(cx, t!("Could not open the tool: {0}", detail));
+                }
+            },
+        );
     }
 
     /// Game Settings > Advanced > Mod loader: has the game load the mod loaders that are in its folder.
@@ -1166,6 +1205,29 @@ impl MetalSharpApp {
                 ),
             narrow,
         ));
+        rows.push(p.setting_row(
+            t!("Wine tools"),
+            t!("Wine's own tools, opened in the Wine prefix this game last started in: its configuration, the \
+             registry, the task manager, a command prompt, the control panel and the list of installed programs."),
+            div(),
+            narrow,
+        ));
+        rows.push(
+            div()
+                .w_full()
+                .pb(px(12.0))
+                .flex()
+                .flex_wrap()
+                .gap(px(8.0))
+                .children(WINE_TOOLS.iter().map(|(label, tool)| {
+                    p.button(
+                        gpui::SharedString::from(format!("game-wine-tool-{tool}")),
+                        crate::i18n::text(label),
+                        false,
+                    )
+                    .on_press(cx.listener(move |this, _, _, cx| this.open_wine_tool(tool, cx)))
+                })),
+        );
         rows.push(p.setting_row(
             t!("DLL overrides"),
             t!("For this game's executable: name=n (native), b (builtin), n,b, b,n or d (disabled)."),

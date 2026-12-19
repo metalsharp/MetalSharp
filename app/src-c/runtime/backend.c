@@ -925,6 +925,16 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
         set_json_response(response, status, body);
         return true;
     }
+    /* Game Settings > Runtime > Wine tools */
+    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/game-tuning/tool") == 0) {
+        int status = 500;
+        body = ms_game_tuning_tool_json(context->metalsharp_home, (const char*)request->body, request->body_length,
+                                        &status);
+        if (body == NULL)
+            return false;
+        set_json_response(response, status, body);
+        return true;
+    }
     if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/game-tuning") == 0) {
         int status = 500;
         body = ms_game_tuning_save_json(context->metalsharp_home, (const char*)request->body, request->body_length,
