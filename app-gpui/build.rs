@@ -60,13 +60,16 @@ fn build_pad() {
     cc::Build::new()
         .file("pad/MSPad.m")
         .file("pad/MSGameWindows.m")
+        .file("pad/MSSteamPad.m")
         .flag("-fobjc-arc")
         .flag("-mmacosx-version-min=13.0")
         .warnings(true)
         .compile("ms_pad");
     println!("cargo:rustc-link-lib=framework=GameController");
     println!("cargo:rustc-link-lib=framework=CoreGraphics");
+    println!("cargo:rustc-link-lib=framework=IOKit");
     println!("cargo:rerun-if-changed=pad/MSGameWindows.m");
+    println!("cargo:rerun-if-changed=pad/MSSteamPad.m");
 }
 
 /// Liquid Glass (glass/MSGlass.swift): AppKit's glass views under GPUI's, compiled with swiftc into a static library.
