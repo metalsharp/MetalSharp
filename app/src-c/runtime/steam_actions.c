@@ -6245,6 +6245,8 @@ static const char* env_value(char** env, const char* name, size_t length) {
     return NULL;
 }
 
+#define STEAMVR_APPID 250820
+
 static bool write_launch_env_file(const char* dir, const char* text) {
     char* meta = dir ? join(dir, ".metalsharp") : NULL;
     char* path = meta ? join(meta, "launch.env") : NULL;
@@ -6349,6 +6351,16 @@ static bool write_fex_launch_env(const char* home, unsigned id, const char* pipe
 #undef APPEND_LINE
         written = written && text && write_launch_env_file(game_dir, text) &&
                   (!exe_dir || !game_dir || !strcmp(exe_dir, game_dir) || write_launch_env_file(exe_dir, text));
+        /* SteamVR starts in its folder and runs from bin/win64, where its compositor is. Without MULLION_METALVR
+         * there it fails with error 461, "SteamVR Fail", when Steam was started before MetalVR was set up and has
+         * no such variable to pass on. */
+        if (written && id == STEAMVR_APPID && game_dir) {
+            char* programs = join(game_dir, "bin/win64");
+            struct stat st;
+            if (programs && (!exe_dir || strcmp(programs, exe_dir)) && stat(programs, &st) == 0 && S_ISDIR(st.st_mode))
+                written = write_launch_env_file(programs, text);
+            free(programs);
+        }
         (void)write(fds[1], &written, sizeof(written));
         _exit(0);
     }

@@ -37,6 +37,8 @@ mod ui;
 mod unix_transport;
 mod updater_bridge;
 mod variant;
+mod vr_keyboard;
+mod vr_panel;
 mod window_layout;
 mod wine_shutdown;
 
@@ -301,40 +303,54 @@ fn main() -> Result<()> {
             if let Some(config) = connected {
                 crate::hotkeys::register();
                 crate::process_manager::install(cx);
-                cx.open_window(options, move |window, cx| {
-                    cx.new(|cx| ui::MetalSharpApp::new_live(config, window, cx))
-                })
-                .expect("failed to open MetalSharp");
+                let window = cx
+                    .open_window(options, move |window, cx| {
+                        cx.new(|cx| ui::MetalSharpApp::new_live(config, window, cx))
+                    })
+                    .expect("failed to open MetalSharp");
+                show_in_headset(window, cx);
             } else {
-                cx.open_window(options, move |window, cx| {
-                    if preview_bounds.is_some() {
-                        let (requested_width, requested_height) = (width, height);
-                        window.on_next_frame(move |window, _| {
-                            let viewport = window.viewport_size();
-                            let width = f32::from(viewport.width);
-                            let height = f32::from(viewport.height);
-                            let scale = window.scale_factor();
-                            println!(
-                                "METALSHARP_PREVIEW_VIEWPORT {}",
-                                serde_json::json!({
-                                    "requested_logical_width": requested_width,
-                                    "requested_logical_height": requested_height,
-                                    "logical_width": width,
-                                    "logical_height": height,
-                                    "scale_factor": scale,
-                                    "device_width": width * scale,
-                                    "device_height": height * scale,
-                                })
-                            );
-                        });
-                    }
-                    cx.new(|_| ui::MetalSharpApp::new())
-                })
-                .expect("failed to open GPUI offline preview");
+                let window = cx
+                    .open_window(options, move |window, cx| {
+                        if preview_bounds.is_some() {
+                            let (requested_width, requested_height) = (width, height);
+                            window.on_next_frame(move |window, _| {
+                                let viewport = window.viewport_size();
+                                let width = f32::from(viewport.width);
+                                let height = f32::from(viewport.height);
+                                let scale = window.scale_factor();
+                                println!(
+                                    "METALSHARP_PREVIEW_VIEWPORT {}",
+                                    serde_json::json!({
+                                        "requested_logical_width": requested_width,
+                                        "requested_logical_height": requested_height,
+                                        "logical_width": width,
+                                        "logical_height": height,
+                                        "scale_factor": scale,
+                                        "device_width": width * scale,
+                                        "device_height": height * scale,
+                                    })
+                                );
+                            });
+                        }
+                        cx.new(|_| ui::MetalSharpApp::new())
+                    })
+                    .expect("failed to open GPUI offline preview");
+                // the sample UI goes to a headset only when asked to, by naming the server's port
+                if std::env::var_os("METALVR_PORT").is_some() {
+                    show_in_headset(window, cx);
+                }
             }
             cx.activate(true);
         });
     Ok(())
+}
+
+/// MetalVR's home shows this window's app while its server runs (vr_panel.rs).
+fn show_in_headset(window: gpui::WindowHandle<ui::MetalSharpApp>, cx: &mut App) {
+    if let Ok(app) = window.entity(cx) {
+        vr_panel::install(app.downgrade(), cx);
+    }
 }
 
 #[cfg(test)]

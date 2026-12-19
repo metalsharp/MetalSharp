@@ -6,10 +6,12 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=sparkle/MSSparkleBridge.m");
     println!("cargo:rerun-if-changed=glass/MSGlass.swift");
+    println!("cargo:rerun-if-changed=vr/MSVRPanel.m");
     println!("cargo:rerun-if-env-changed=SPARKLE_FRAMEWORK_DIR");
     let macos = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos");
     if macos {
         build_glass();
+        build_vr_panel();
     }
     if !macos || std::env::var_os("CARGO_FEATURE_SPARKLE").is_none() {
         return;
@@ -36,6 +38,19 @@ fn main() {
     println!("cargo:rustc-link-lib=framework=Sparkle");
     println!("cargo:rustc-link-lib=framework=Foundation");
     println!("cargo:rustc-link-arg=-Wl,-rpath,@executable_path/../Frameworks");
+}
+
+/// The window in the VR headset (vr/MSVRPanel.m): a Metal layer that draws into IOSurfaces shared with MetalVR.
+fn build_vr_panel() {
+    cc::Build::new()
+        .file("vr/MSVRPanel.m")
+        .flag("-fobjc-arc")
+        .flag("-mmacosx-version-min=13.0")
+        .warnings(true)
+        .compile("ms_vr_panel");
+    for framework in ["AppKit", "IOSurface", "Metal", "QuartzCore"] {
+        println!("cargo:rustc-link-lib=framework={framework}");
+    }
 }
 
 /// Liquid Glass (glass/MSGlass.swift): AppKit's glass views under GPUI's, compiled with swiftc into a static library.

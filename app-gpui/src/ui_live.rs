@@ -2173,6 +2173,25 @@ impl MetalSharpApp {
     }
 
     /// LibraryView `launchGame` (Play doubles as Stop while running).
+    /// Started from the headset, a game that is not on the MetalVR route shows nothing there.
+    fn say_where_it_plays(&self, game: &LibGame, cx: &mut Context<Self>) {
+        let selected = self
+            .games
+            .get(self.selected_game)
+            .is_some_and(|selected| selected.appid == game.appid);
+        if crate::vr_panel::from_headset() && selected && self.live.selected_pipeline != "metalvr" {
+            toast::show_for(
+                cx,
+                t!(
+                    "{0} plays on your Mac's screen. To play it in the headset, choose MetalVR in its settings.",
+                    game.name
+                ),
+                toast::ToastKind::Info,
+                MS(9_000),
+            );
+        }
+    }
+
     pub(super) fn launch_game(&mut self, game: LibGame, cx: &mut Context<Self>) {
         if !self.live.enabled {
             return;
@@ -2212,6 +2231,7 @@ impl MetalSharpApp {
         if self.live.launching == Some(game.appid) {
             return;
         }
+        self.say_where_it_plays(&game, cx);
         self.live.launching = Some(game.appid);
         cx.notify();
         let (endpoint, body) = library_model::launch_request(&game);
@@ -3049,6 +3069,7 @@ impl MetalSharpApp {
             return;
         }
         let mut body = json!({"headset": headset});
+        let trusting = trust.is_some();
         if let Some(trust) = trust {
             body["trust"] = json!(trust);
         }
@@ -3060,16 +3081,26 @@ impl MetalSharpApp {
             "/metalvr/headset",
             Some(body),
             live::DEFAULT_TIMEOUT,
-            |this, result, cx| {
+            move |this, result, cx| {
                 this.live.vr_headset.busy = false;
                 match result {
                     Some(result) if is_ok(&result) => {
                         this.live.vr_headset = VrHeadset::from_response(&result);
+                        if let Some(running) = result.get("running").and_then(Value::as_bool) {
+                            this.live.vr_server_running = running;
+                        }
                         if this.live.vr_server_running {
                             toast::success(
                                 cx,
                                 t!("Headset saved: restart the VR server to use it"),
                             );
+                        } else if trusting {
+                            let trust = this.live.vr_headset.trust.clone();
+                            if trust.is_empty() {
+                                toast::success(cx, t!("Saved: no headset is trusted"));
+                            } else {
+                                toast::success(cx, t!("Headset trusted: {0}", trust));
+                            }
                         }
                     }
                     other => toast::error(
@@ -3258,6 +3289,16 @@ impl MetalSharpApp {
                             t!("VR server stopped")
                         },
                     );
+                    // The VR setup changed what Steam reads only as it starts
+                    if start
+                        && result
+                            .as_ref()
+                            .and_then(|r| r.get("steamRestart"))
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false)
+                    {
+                        toast::info(cx, t!("Quit Steam and start it again before using SteamVR"));
+                    }
                 } else {
                     toast::error(
                         cx,

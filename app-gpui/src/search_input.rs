@@ -339,6 +339,10 @@ impl EntityInputHandler for SearchInput {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // a key sent by the app itself (vr_panel.rs) brings Return here as text; the field has one line
+        if new_text == "\n" {
+            return;
+        }
         let range = range_utf16
             .as_ref()
             .map(|range_utf16| self.range_from_utf16(range_utf16))
@@ -619,6 +623,9 @@ impl Element for TextElement {
             ElementInputHandler::new(bounds, self.input.clone()),
             cx,
         );
+        if focus_handle.is_focused(window) {
+            crate::vr_panel::field_drawn(window, bounds);
+        }
         if let Some(selection) = prepaint.selection.take() {
             window.paint_quad(selection)
         }
@@ -786,6 +793,8 @@ mod tests {
                 assert!(input.content.is_empty());
                 input.secret = false;
                 input.replace_text_in_range(None, "plain fixture", window, cx);
+                input.replace_text_in_range(None, "\n", window, cx);
+                assert_eq!(input.content.as_ref(), "plain fixture");
                 input.select_all(&SelectAll, window, cx);
                 input.copy(&Copy, window, cx);
                 assert_eq!(

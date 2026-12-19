@@ -851,6 +851,23 @@ static bool app_identity(const char* app, char* out, size_t out_size) {
     return pclose(pipe) == 0 && used > 0;
 }
 
+/* Whether the installed name is a developer's own build that stays. runtime/.keep-<name> holds the identity (the CDHash
+ * line) of the app it stands in for: while MetalSharp.app carries that one, a refresh leaves the build alone, and an
+ * update that carries another replaces it as always. */
+static bool app_kept(const char* home, const char* name, const char* source) {
+    char path[PATH_MAX], kept[256] = "", carried[256] = "";
+    FILE* file;
+    if (!source || !format_path(path, sizeof(path), "%s/runtime/.keep-%s", home, name) || !(file = fopen(path, "r")))
+        return false;
+    kept[fread(kept, 1, sizeof(kept) - 1, file)] = '\0';
+    fclose(file);
+    if (!app_identity(source, carried, sizeof(carried)))
+        return false;
+    kept[strcspn(kept, "\r\n")] = '\0';
+    carried[strcspn(carried, "\r\n")] = '\0';
+    return kept[0] && !strcmp(kept, carried);
+}
+
 static bool app_signature_valid(const char* app, const char* log) {
     const char* const verify[] = {"/usr/bin/codesign", "--verify", "--deep", "--strict", app, NULL};
     return run_wait(verify, NULL, log, 300);
@@ -983,7 +1000,12 @@ bool ms_wine_refresh_inactive_app(const char* home, char* error, size_t error_si
         set_error(error, error_size, "could not lock MetalSharp Wine", home);
         return false;
     }
-    ok = install_app_locked(home, source, fex ? "MetalSharp-Wine.app" : WINE_X86_64_APP, error, error_size);
+    if (app_kept(home, fex ? "MetalSharp-Wine.app" : WINE_X86_64_APP, source)) {
+        free(source);
+        ok = true;
+    } else {
+        ok = install_app_locked(home, source, fex ? "MetalSharp-Wine.app" : WINE_X86_64_APP, error, error_size);
+    }
     ms_wine_fex_unlock(lock);
     return ok;
 }
@@ -1503,8 +1525,9 @@ static bool refresh_app(const char* home, bool wait, char* error, size_t error_s
     int lock = ms_wine_fex_lock(home, wait);
     bool ok = true;
     if (lock >= 0 && source && ms_wine_app_path(home, app, sizeof(app)) && access(app, F_OK) == 0) {
-        bool same = app_identity(app, installed, sizeof(installed)) &&
-                    app_identity(source, carried, sizeof(carried)) && !strcmp(installed, carried);
+        bool same = app_kept(home, "MetalSharp-Wine.app", source) ||
+                    (app_identity(app, installed, sizeof(installed)) &&
+                     app_identity(source, carried, sizeof(carried)) && !strcmp(installed, carried));
         ok = same ? ms_wine_fex_facade_ready(home) || ms_wine_fex_write_facade(home, error, error_size)
                   : install_app_locked(home, strdup(source), "MetalSharp-Wine.app", error, error_size) &&
                         ms_wine_fex_write_facade(home, error, error_size);

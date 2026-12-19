@@ -1432,11 +1432,13 @@ impl Render for MetalSharpApp {
         // Dark and Light are black and white UIs: the fixed colors painted this frame follow the theme
         crate::page_palette::set_tone(self.theme.tone());
         self.ensure_inputs(cx);
+        // The window in the VR headset (vr_panel.rs): the same app, without what AppKit adds to the Mac's
+        let headset = crate::vr_panel::begin_drawing(window);
         // Liquid Glass: the desktop shows through the window, blurred, under the translucent page.
         // Liquid Glass: AppKit's glass under GPUI's view (liquid_glass.rs, glass/MSGlass.swift), which GPUI leaves
         // clear wherever there is glass.
         let glass = self.glass();
-        if self.window_glass != Some(glass) {
+        if !headset && self.window_glass != Some(glass) {
             window.set_background_appearance(if glass {
                 gpui::WindowBackgroundAppearance::Transparent
             } else {
@@ -1447,7 +1449,7 @@ impl Render for MetalSharpApp {
             }
             self.window_glass = Some(glass);
         }
-        if self.live.intro_pending {
+        if self.live.intro_pending && !headset {
             self.show_startup_video(window, cx);
         }
         let toasts = crate::toast::hub(cx);
@@ -1707,7 +1709,10 @@ fn render_steps(labels: Vec<String>, current_step: usize) -> gpui::Div {
 impl MetalSharpApp {
     /// Liquid Glass is on: chosen in Settings, on macOS 26 or later, and not in Low Performance Mode.
     fn glass(&self) -> bool {
-        self.liquid_glass && !self.low_performance && game_settings_impl::macos_major() >= 26
+        self.liquid_glass
+            && !self.low_performance
+            && game_settings_impl::macos_major() >= 26
+            && !crate::vr_panel::drawing()
     }
 
     /// Liquid Glass's transparency as 0.0 (tinted) to 1.0 (clear).
