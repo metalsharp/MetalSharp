@@ -370,7 +370,8 @@ static void test_routes_and_launch(const char* home) {
     assert(access(path, F_OK) != 0);
 }
 
-/* The renderer switches (per game) and the Metal HUD with its metrics (shared): set in the child that starts the game. */
+/* The renderer switches (per game) and the Metal HUD with its metrics (shared): set in the child that starts the game.
+ */
 static void test_renderers_and_hud(const char* home) {
     char path[PATH_MAX];
     int status = 0;
@@ -403,8 +404,8 @@ static void test_renderers_and_hud(const char* home) {
             unsetenv("SharpGL_Switch");
             unsetenv("SharpVK_Switch");
             ms_game_tuning_apply_child(home, "gog", "1207658924");
-            const char *gl = getenv("SharpGL_Switch"), *vk = getenv("SharpVK_Switch"),
-                       *hud = getenv("MTL_HUD_ENABLED"), *elements = getenv("MTL_HUD_ELEMENTS");
+            const char *gl = getenv("SharpGL_Switch"), *vk = getenv("SharpVK_Switch"), *hud = getenv("MTL_HUD_ENABLED"),
+                       *elements = getenv("MTL_HUD_ELEMENTS");
             _exit(gl && !strcmp(gl, "1") && vk && !strcmp(vk, "1") && hud && !strcmp(hud, "1") && elements &&
                           !strcmp(elements, "fps,gputime")
                       ? 0

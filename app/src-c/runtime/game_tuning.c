@@ -1442,8 +1442,8 @@ bool ms_game_tuning_tool_command(const char* tool, const char* command[3]) {
         const char* tool;
         const char* program;
         const char* argument;
-    } tools[] = {{"winecfg", "winecfg", NULL},        {"regedit", "regedit", NULL}, {"taskmgr", "taskmgr", NULL},
-                 {"cmd", "wineconsole", "cmd"},        {"control", "control", NULL}, {"uninstaller", "uninstaller", NULL},
+    } tools[] = {{"winecfg", "winecfg", NULL},  {"regedit", "regedit", NULL}, {"taskmgr", "taskmgr", NULL},
+                 {"cmd", "wineconsole", "cmd"}, {"control", "control", NULL}, {"uninstaller", "uninstaller", NULL},
                  {"files", "winefile", NULL}};
     for (size_t i = 0; tool && i < sizeof(tools) / sizeof(tools[0]); i++)
         if (!strcmp(tool, tools[i].tool)) {
