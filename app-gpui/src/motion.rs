@@ -101,6 +101,42 @@ pub fn loading(
         .child(text.into())
 }
 
+/// How long the light takes to cross.
+pub const SWEEP: Duration = Duration::from_millis(1700);
+
+/// A light that runs along the top edge of the bar it is put in, for as long as it is shown: something is going on
+/// (a game is starting, something installs). The bar must be `relative`. Low Performance Mode shows none.
+pub fn sweep(id: impl Into<ElementId>, color: gpui::Hsla, reduced: bool) -> AnyElement {
+    use gpui::{ParentElement as _, div, linear_color_stop, linear_gradient, relative};
+    if reduced {
+        return div().into_any_element();
+    }
+    const WIDTH: f32 = 0.24;
+    let half = |from: f32, to: f32| {
+        div().h_full().flex_1().bg(linear_gradient(
+            90.,
+            linear_color_stop(color.opacity(from), 0.),
+            linear_color_stop(color.opacity(to), 1.),
+        ))
+    };
+    div()
+        .absolute()
+        .top(px(0.))
+        .h(px(2.))
+        .w(relative(WIDTH))
+        .flex()
+        .child(half(0.0, 1.0))
+        .child(half(1.0, 0.0))
+        .with_animation(
+            id,
+            Animation::new(SWEEP)
+                .repeat()
+                .with_easing(gpui::ease_in_out),
+            |beam, t| beam.left(relative(t * (1.0 + WIDTH) - WIDTH)),
+        )
+        .into_any_element()
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

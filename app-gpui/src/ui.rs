@@ -3243,6 +3243,18 @@ impl MetalSharpApp {
         } else {
             chrome_bar(theme, false)
         };
+        // Something is going on that the page may not show: a light runs along the bar's edge meanwhile.
+        let working = self.live.launching.is_some()
+            || self.live.loading.is_some()
+            || self.live.setup.steam_installing
+            || !self.live.deck_busy.is_empty();
+        let bar = bar.relative().overflow_hidden().when(working, |bar| {
+            bar.child(crate::motion::sweep(
+                "footer-activity",
+                theme.spectrum()[1],
+                self.low_performance,
+            ))
+        });
         bar.h(px(layout.footer_height))
             .min_h(px(layout.footer_height))
             .flex()
