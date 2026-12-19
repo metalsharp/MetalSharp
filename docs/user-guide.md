@@ -404,7 +404,7 @@ MetalSharp streams games with [Sunshine](https://github.com/LizardByte/Sunshine)
 
 Good to know:
 
-- Sunshine on macOS is experimental. Gamepads are not supported, so use Moonlight's touch controls.
+- Sunshine on macOS is experimental. A gamepad connected to the phone reaches the game only with Sunshine's own Virtual HID Broker, a paid add-on from Sunshine's makers that MetalSharp does not install; without it, use Moonlight's touch controls. A gamepad connected to the Mac works as always.
 - macOS asks for **Screen Recording** permission the first time you stream. Approve it.
 - Ports 47984–48010 must be reachable between the two devices.
 - **Unpair all devices** removes every paired device.
