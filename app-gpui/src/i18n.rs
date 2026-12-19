@@ -8,8 +8,8 @@
 
 use std::collections::HashMap;
 use std::fmt::Display;
-use std::sync::LazyLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{LazyLock, OnceLock};
 
 /// The languages MetalSharp offers: code, and its name in the language itself.
 pub const LANGUAGES: [(&str, &str); 20] = [
@@ -58,12 +58,15 @@ const CATALOGS: [&str; 19] = [
     include_str!("../assets/locales/mr.json"),
 ];
 
-static TRANSLATIONS: LazyLock<Vec<HashMap<String, String>>> = LazyLock::new(|| {
-    CATALOGS
-        .iter()
-        .map(|catalog| serde_json::from_str(catalog).unwrap_or_default())
-        .collect()
-});
+/// Each language's texts, read when the language is first used: only the chosen one costs memory.
+static TRANSLATIONS: LazyLock<Vec<OnceLock<HashMap<String, String>>>> =
+    LazyLock::new(|| CATALOGS.iter().map(|_| OnceLock::new()).collect());
+
+/// The texts of the language at `index` of `CATALOGS`.
+fn catalog(index: usize) -> Option<&'static HashMap<String, String>> {
+    let texts = TRANSLATIONS.get(index)?;
+    Some(texts.get_or_init(|| serde_json::from_str(CATALOGS[index]).unwrap_or_default()))
+}
 
 /// The chosen language's place in `LANGUAGES`.
 static LANGUAGE: AtomicUsize = AtomicUsize::new(0);
@@ -84,7 +87,7 @@ pub fn language() -> &'static str {
 
 fn translated(english: &str) -> Option<&'static str> {
     let index = LANGUAGE.load(Ordering::Relaxed);
-    let text = TRANSLATIONS.get(index.checked_sub(1)?)?.get(english)?;
+    let text = catalog(index.checked_sub(1)?)?.get(english)?;
     (!text.is_empty()).then_some(text.as_str())
 }
 
@@ -183,8 +186,8 @@ mod tests {
             found.dedup();
             found
         };
-        for (catalog, (code, _)) in TRANSLATIONS.iter().zip(&LANGUAGES[1..]) {
-            for (english, translation) in catalog {
+        for (index, (code, _)) in LANGUAGES[1..].iter().enumerate() {
+            for (english, translation) in catalog(index).expect("a catalog for each language") {
                 if translation.is_empty() {
                     continue;
                 }
