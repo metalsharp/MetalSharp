@@ -209,6 +209,7 @@ static bool ensure_directory(const char* path);
 static void ensure_x87_wow64_loader(const char* home);
 static char* read_bounded_file(const char* path);
 static char* find_game_executable(const char* directory, unsigned depth);
+#define DUNE_AWAKENING_APPID 1172710u
 static char* preferred_steam_game_executable(const char* game_dir, unsigned id, const char* pipeline);
 static char* find_steam_game_executable(const char* home, unsigned id, const char* pipeline);
 static char* latest_eve_online_client_executable(const char* game_dir);
@@ -1351,6 +1352,9 @@ static void build_launch_args(unsigned id, const char* pipeline, char** argv, si
         append_launch_arg(argv, count, max, "-vulkan");
     if (id == 949230)
         append_launch_arg(argv, count, max, "-force-vulkan");
+    /* Dune: Awakening's own Steam launch option for playing without BattlEye, whose service does not run here */
+    if (id == DUNE_AWAKENING_APPID)
+        append_launch_arg(argv, count, max, "-nobattleye");
     /* Quake II RTX path traces on MetalVulkan: its own dynamic resolution, aiming at 60 fps and going down to a third
      * of the width, made it run well on an M6. The player's own launch options come after these. */
     if (id == 1089130 && (!strcmp(pipeline, "vkd3d") || !strcmp(pipeline, "dxvk"))) {
@@ -2558,7 +2562,8 @@ static bool executable_helper_name(const char* name) {
     static const char* const ignored[] = {
         "bootstrapper", "crash",  "easyanticheat",   "installer", "uninstall",      "setup",   "redist",
         "vcredist",     "server", "start_protected", "d3dconfig", "steamwebhelper", "oalinst", "vconsole",
-        "nvremix"}; /* RTX Remix's 64-bit half and its launcher, which sit beside the game */
+        "nvremix", /* RTX Remix's 64-bit half and its launcher, which sit beside the game */
+        "battleye", "beservice"}; /* BattlEye's service and installer (BEService_x64.exe) */
     char lower[256];
     size_t length = strlen(name);
     if (length >= sizeof(lower))
@@ -2566,6 +2571,9 @@ static bool executable_helper_name(const char* name) {
     for (size_t i = 0; i < length; i++)
         lower[i] = (char)tolower((unsigned char)name[i]);
     lower[length] = '\0';
+    /* BattlEye's starter for a game: <Game>_BE.exe */
+    if (length > 7 && !strcmp(lower + length - 7, "_be.exe"))
+        return true;
     for (size_t i = 0; i < sizeof(ignored) / sizeof(ignored[0]); i++)
         if (strstr(lower, ignored[i]))
             return true;
@@ -2772,6 +2780,9 @@ static char* preferred_steam_game_executable(const char* game_dir, unsigned id, 
         preferred[count++] = "armoredcore6.exe";
     else if (id == 1962700)
         preferred[count++] = "Subnautica2/Binaries/Win64/Subnautica2-Win64-Shipping.exe";
+    else if (id == DUNE_AWAKENING_APPID)
+        /* the program Steam starts; the search went into DuneSandbox/Binaries/Win64/BattlEye first (#922) */
+        preferred[count++] = "DuneSandbox.exe";
     else if (id == 3240220)
         preferred[count++] = "GTA5_Enhanced.exe";
     else if (id == 2767030)
@@ -6238,6 +6249,17 @@ static const char* const launch_env_route_names[] = {
     "VKD3D_SHADER_CACHE_PATH", "MULLION_SHADER_CACHE_PATH", "MULLION_LOG_PATH", "MS_GSBASE_SWITCH",
     "METALSHARP_PIPELINE"};
 
+/* Written whenever the route sets them, also when the backend's own environment already has the same value (from an
+ * earlier launch): the Steam client that starts the game may have none, and MetalSharp Wine then chose its own
+ * D3DMetal, GPTK 4.0's below macOS 27 too (#921). */
+static bool launch_env_always_written(const char* name, size_t length) {
+    static const char* const always[] = {"D3DMETAL_RUNTIME_DIR", "D3DMETAL_FRAMEWORK_PATH"};
+    for (size_t i = 0; i < sizeof(always) / sizeof(always[0]); i++)
+        if (strlen(always[i]) == length && !strncmp(name, always[i], length))
+            return true;
+    return false;
+}
+
 static const char* env_value(char** env, const char* name, size_t length) {
     for (char** p = env; p && *p; p++)
         if (!strncmp(*p, name, length) && (*p)[length] == '=')
@@ -6334,7 +6356,7 @@ static bool write_fex_launch_env(const char* home, unsigned id, const char* pipe
             if (!equals || !length || launch_env_skipped(*p, length))
                 continue;
             old = env_value(before, *p, length);
-            if (!old || strcmp(old, equals + 1))
+            if (!old || strcmp(old, equals + 1) || launch_env_always_written(*p, length))
                 APPEND_LINE("%s\n", *p);
         }
         for (char** p = before; p && *p; p++) {
@@ -7352,6 +7374,118 @@ static bool apply_subnautica_2_engine_ini(const char* home, const char* pipeline
     return ok;
 }
 
+/* Dune: Awakening on D3DMetal: Nanite's meshes break into shards (rocks, walls), and the game turns on XeSS frame
+ * generation after its first benchmark and then runs below 1 fps. Its Engine.ini's [SystemSettings] turn both off,
+ * and the other frame generators with them; these rank above the game's own menu settings. On another lane the
+ * lines are taken out again. Other settings in the file stay. */
+#define DUNE_AWAKENING_CONFIG_PATH "AppData/Local/DuneSandbox/Saved/Config/Windows"
+static const char* const dune_awakening_d3dmetal_settings[] = {"r.Nanite=0", "r.XeFG.Enabled=0",
+                                                               "r.FidelityFX.FI.Enabled=0",
+                                                               "r.Streamline.DLSSG.Enable=0"};
+
+/* Whether text has the setting as a whole line */
+static char* engine_ini_line(char* text, const char* setting) {
+    size_t length = strlen(setting);
+    for (char* at = text; at && (at = strstr(at, setting)); at += length)
+        if ((at == text || at[-1] == '\n') && (at[length] == '\n' || at[length] == '\r' || !at[length]))
+            return at;
+    return NULL;
+}
+
+/* Adds the settings to <config_dir>/Engine.ini under [SystemSettings] (on), or takes those lines out (off); a file
+ * that then holds nothing but the section's name goes. */
+static bool engine_ini_system_settings_in(const char* config_dir, const char* const* settings, size_t count, bool on) {
+    static const char header[] = "[SystemSettings]\n";
+    char path[PATH_MAX];
+    size_t length = 0, used;
+    char *text, *updated;
+    bool ok = true, changed = false;
+    if (snprintf(path, sizeof(path), "%s/Engine.ini", config_dir) >= (int)sizeof(path))
+        return false;
+    text = read_small_file(path, &length);
+    if (!on) {
+        for (size_t i = 0; text && i < count; i++) {
+            char* line;
+            while ((line = engine_ini_line(text, settings[i]))) {
+                char* end = line + strlen(settings[i]);
+                if (*end == '\r')
+                    end++;
+                if (*end == '\n')
+                    end++;
+                memmove(line, end, strlen(end) + 1);
+                changed = true;
+            }
+        }
+        if (changed) {
+            const char* rest = text;
+            while (*rest == '\n' || *rest == '\r')
+                rest++;
+            if (!strcmp(rest, header) || !strcmp(rest, "[SystemSettings]") || !*rest)
+                ok = unlink(path) == 0;
+            else
+                ok = write_file_replacing(path, text, strlen(text));
+        }
+        free(text);
+        return ok;
+    }
+    updated = malloc(length + sizeof(header) + 2 + count * 64);
+    if (!updated) {
+        free(text);
+        return false;
+    }
+    if (length)
+        memcpy(updated, text, length);
+    used = length;
+    for (size_t i = 0; i < count; i++) {
+        if (strlen(settings[i]) > 60 || (text && engine_ini_line(text, settings[i])))
+            continue;
+        if (!changed) {
+            if (used && updated[used - 1] != '\n')
+                updated[used++] = '\n';
+            if (used)
+                updated[used++] = '\n';
+            memcpy(updated + used, header, sizeof(header) - 1);
+            used += sizeof(header) - 1;
+            changed = true;
+        }
+        memcpy(updated + used, settings[i], strlen(settings[i]));
+        used += strlen(settings[i]);
+        updated[used++] = '\n';
+    }
+    if (changed)
+        ok = ensure_directory(config_dir) && write_file_replacing(path, updated, used);
+    free(updated);
+    free(text);
+    return ok;
+}
+
+static bool apply_dune_awakening_engine_ini(const char* home, const char* pipeline) {
+    bool on = pipeline && !strcmp(pipeline, "d3dmetal");
+    char* users = join(home, "prefix-steam/drive_c/users");
+    DIR* directory = users ? opendir(users) : NULL;
+    struct dirent* entry;
+    bool ok = directory != NULL;
+    while (directory && (entry = readdir(directory)) != NULL) {
+        char local[PATH_MAX], config_dir[PATH_MAX];
+        struct stat info;
+        if (entry->d_name[0] == '.' || !strcmp(entry->d_name, "Public"))
+            continue;
+        snprintf(local, sizeof(local), "%s/%s/AppData/Local", users, entry->d_name);
+        if (stat(local, &info) != 0 || !S_ISDIR(info.st_mode))
+            continue;
+        snprintf(config_dir, sizeof(config_dir), "%s/%s/" DUNE_AWAKENING_CONFIG_PATH, users, entry->d_name);
+        ok = engine_ini_system_settings_in(config_dir, dune_awakening_d3dmetal_settings,
+                                           sizeof(dune_awakening_d3dmetal_settings) /
+                                               sizeof(dune_awakening_d3dmetal_settings[0]),
+                                           on) &&
+             ok;
+    }
+    if (directory)
+        closedir(directory);
+    free(users);
+    return ok;
+}
+
 /* Anti-cheat bootstrappers that Steam or a launcher starts in place of the
  * game: the stub is renamed to its backup name and replaced by a copy of the
  * real executable, so the game starts without the anti-cheat layer. Restores
@@ -8079,6 +8213,8 @@ static char* ms_steam_launch_game_json_internal(const char* home, const char* bo
     }
     if (id == SUBNAUTICA_2_APPID && !apply_subnautica_2_engine_ini(home, pipeline))
         ms_log_event(home, "Subnautica 2: could not set Engine.ini for its graphics lane.");
+    if (id == DUNE_AWAKENING_APPID && !apply_dune_awakening_engine_ini(home, pipeline))
+        ms_log_event(home, "Dune: Awakening: could not set Engine.ini for its graphics lane.");
     if (id == 8500) {
         char* eve_client = latest_eve_online_client_executable(game_dir);
         if (!eve_client) {

@@ -689,6 +689,76 @@ static void test_d3dmetal_runtime_choice(const char* home) {
     free(host);
 }
 
+/* #921: a backend whose own environment already has the route's D3DMetal folder (from an earlier launch) still
+ * writes it to the game's launch.env: the Steam client that starts the game may have none. */
+static void test_launch_env_has_d3dmetal_runtime(const char* root) {
+    char home[PATH_MAX], prefix[PATH_MAX], game[PATH_MAX], path[PATH_MAX];
+    char* text;
+    pid_t child = fork(); /* what it sets stays out of the other tests */
+    if (child != 0) {
+        int status;
+        assert(child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+        return;
+    }
+    snprintf(home, sizeof(home), "%s/d3dmetal-env", root);
+    snprintf(prefix, sizeof(prefix), "%s/prefix-steam", home);
+    snprintf(game, sizeof(game), "%s/game", home);
+    fixture(home, "game/keep", "");
+    set_direct_game_env(home, prefix, 1172710, "d3dmetal", "d3dmetal", NULL, game);
+    if (getenv("D3DMETAL_RUNTIME_DIR")) { /* the x86_64 runtime; MetalSharp Wine's loader finds its own */
+        assert(ms_steam_write_game_launch_env(home, 1172710, "d3dmetal", game, NULL));
+        snprintf(path, sizeof(path), "%s/.metalsharp/launch.env", game);
+        text = read_text(path, 65536);
+        assert(text && strstr(text, "\nD3DMETAL_RUNTIME_DIR=") && strstr(text, "\nD3DMETAL_FRAMEWORK_PATH="));
+        free(text);
+    }
+    _exit(0);
+}
+
+/* Dune: Awakening (#921, #922): the program Steam starts, not BattlEye's service; its own -nobattleye option; and on
+ * D3DMetal, Engine.ini turns Nanite and frame generation off, lines that go again on another lane. */
+static void test_dune_awakening_rule(const char* root) {
+    char home[PATH_MAX], game[PATH_MAX], config[PATH_MAX];
+    char *found, *text, *argv[8];
+    size_t argc = 0;
+    snprintf(home, sizeof(home), "%s/dune", root);
+    snprintf(game, sizeof(game), "%s/game", home);
+    executable_fixture(home, "game/DuneSandbox/Binaries/Win64/BattlEye/BEService_x64.exe");
+    executable_fixture(home, "game/DuneSandbox/Binaries/Win64/DuneSandbox_BE.exe");
+    executable_fixture(home, "game/DuneSandbox.exe");
+    found = preferred_steam_game_executable(game, 1172710, "d3dmetal");
+    assert(found && strlen(found) > 21 && !strcmp(found + strlen(found) - 21, "/game/DuneSandbox.exe"));
+    free(found);
+    assert(executable_helper_name("BEService_x64.exe") && executable_helper_name("DuneSandbox_BE.exe"));
+    assert(!executable_helper_name("DuneSandbox.exe") && !executable_helper_name("Cube.exe"));
+    build_launch_args(1172710, "d3dmetal", argv, &argc, sizeof(argv) / sizeof(argv[0]));
+    assert(argc == 1 && !strcmp(argv[0], "-nobattleye"));
+
+    /* no Engine.ini yet: the section alone, and it goes with its lines */
+    fixture(home, "prefix-steam/drive_c/users/steamuser/AppData/Local/keep", "");
+    snprintf(config, sizeof(config), "prefix-steam/drive_c/users/steamuser/%s/Engine.ini", DUNE_AWAKENING_CONFIG_PATH);
+    assert(apply_dune_awakening_engine_ini(home, "d3dmetal"));
+    text = read_hook_fixture(home, config);
+    assert(text && !strcmp(text, "[SystemSettings]\nr.Nanite=0\nr.XeFG.Enabled=0\nr.FidelityFX.FI.Enabled=0\n"
+                                 "r.Streamline.DLSSG.Enable=0\n"));
+    free(text);
+    assert(apply_dune_awakening_engine_ini(home, "dxmt"));
+    assert(!read_hook_fixture(home, config));
+
+    /* a file with the player's settings keeps them; a second launch adds nothing */
+    fixture(home, config, "[Core.System]\nPaths=x\n\n[SystemSettings]\nr.Nanite=0\nr.Foo=10\n");
+    assert(apply_dune_awakening_engine_ini(home, "d3dmetal") && apply_dune_awakening_engine_ini(home, "d3dmetal"));
+    text = read_hook_fixture(home, config);
+    assert(text && !strcmp(text, "[Core.System]\nPaths=x\n\n[SystemSettings]\nr.Nanite=0\nr.Foo=10\n\n"
+                                 "[SystemSettings]\nr.XeFG.Enabled=0\nr.FidelityFX.FI.Enabled=0\n"
+                                 "r.Streamline.DLSSG.Enable=0\n"));
+    free(text);
+    assert(apply_dune_awakening_engine_ini(home, "vkd3d"));
+    text = read_hook_fixture(home, config);
+    assert(text && !strcmp(text, "[Core.System]\nPaths=x\n\n[SystemSettings]\nr.Foo=10\n\n[SystemSettings]\n"));
+    free(text);
+}
+
 static void test_steam_shortcuts(void) {
     static const char steamapps[] = "/prefix/drive_c/Program Files (x86)/Steam/steamapps";
     vdf_buffer vdf = {{0}, 0};
@@ -1712,6 +1782,8 @@ int main(int argc, char** argv) {
     test_cs2_d3dmetal_cursor(home);
     test_steam_overlay_off(home);
     test_steamvr_launch_env(home);
+    test_launch_env_has_d3dmetal_runtime(home);
+    test_dune_awakening_rule(home);
     test_rtx_remix_game(home);
     test_aoe2_no_mode_emulation(home);
     test_wine_steam_logon_log(home);
