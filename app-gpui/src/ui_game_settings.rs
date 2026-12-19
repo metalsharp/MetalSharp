@@ -726,6 +726,33 @@ impl MetalSharpApp {
                 narrow,
             ));
         }
+        if tunable && crate::variant::metal_reflex_available() {
+            rows.push(p.setting_row(
+                t!("Metal Reflex"),
+                t!("Low input latency on MetalVulkan (DXVK, VKD3D-Proton and Vulkan games): each frame starts just                  late enough that it does not wait behind the one the GPU is drawing. Game leaves it to the game's                  own NVIDIA Reflex setting, On paces every game, Boost also asks macOS for exact timers and the                  fastest scheduling. This game only."),
+                self.choices(
+                    "game-setting-metal-reflex",
+                    &crate::mullion_switches::METAL_REFLEX_CHOICES,
+                    crate::mullion_switches::metal_reflex(&tuning.env),
+                    enabled,
+                    cx,
+                    |this, choice, cx| {
+                        let env = crate::mullion_switches::with_metal_reflex(
+                            &this.live.tuning.env,
+                            choice,
+                        );
+                        this.save_game_tuning(
+                            json!({"env": env}),
+                            Some(t!(
+                                "Metal Reflex setting saved (it applies at the game's next start)"
+                            )),
+                            cx,
+                        )
+                    },
+                ),
+                narrow,
+            ));
+        }
         rows.push(p.setting_row(
             t!("OpenGL renderer"),
             if tunable {

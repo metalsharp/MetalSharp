@@ -13,6 +13,7 @@ static FEX_D3DMETAL: AtomicBool = AtomicBool::new(false);
 static CROSSARCHITECTURE: AtomicBool = AtomicBool::new(false);
 static D3DMETAL_CACHE: AtomicBool = AtomicBool::new(false);
 static D3DMETAL_CACHE_NATIVE: AtomicBool = AtomicBool::new(false);
+static METAL_REFLEX: AtomicBool = AtomicBool::new(false);
 
 /// LinuxHost, the toggle's third place: on the FEX runtime, every launch goes to MetalSharp Wine's Linux engine
 /// (`wine -linuxhost`). The backend reports it as `linuxhost` in `GET /status`.
@@ -41,6 +42,11 @@ pub fn crossarchitecture_available() -> bool {
 /// (`d3dmetal_cache_available` in `GET /status`; an older backend leaves it out).
 pub fn d3dmetal_cache_available() -> bool {
     D3DMETAL_CACHE.load(Ordering::Relaxed)
+}
+
+/// Whether the installed Wine's Vulkan has Metal Reflex (`metal_reflex_available`; an older backend leaves it out).
+pub fn metal_reflex_available() -> bool {
+    METAL_REFLEX.load(Ordering::Relaxed)
 }
 
 /// Whether it can also give Metal's own shader cache more room instead (`d3dmetal_cache_native_available`).
@@ -96,6 +102,7 @@ pub fn set_from_reply(reply: &Value) -> bool {
         ("crossarchitecture_available", &CROSSARCHITECTURE),
         ("d3dmetal_cache_available", &D3DMETAL_CACHE),
         ("d3dmetal_cache_native_available", &D3DMETAL_CACHE_NATIVE),
+        ("metal_reflex_available", &METAL_REFLEX),
     ] {
         if let Some(available) = reply.get(key).and_then(Value::as_bool) {
             flag.store(available, Ordering::Relaxed);

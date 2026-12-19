@@ -263,6 +263,17 @@ bool ms_wine_d3dmetal_cache_native_available(const char* home) {
     return version >= 2702 && version < 2800 && d3dmetal_cache_has(home, "metalsharp: shader cache:");
 }
 
+/* Metal Reflex is in MetalVulkan's MoltenVK (after 13.0), which reads METALSHARP_REFLEX in the game. A game on the
+ * Linux engine uses that engine's Vulkan. */
+bool ms_wine_metal_reflex_available(const char* home) {
+    if (!home || ms_wine_linuxhost_on(home))
+        return false;
+    return wine_file_has(home,
+                         ms_wine_is_fex() ? "runtime/MetalSharp-Wine.app/Contents/lib/libMoltenVK.dylib"
+                                          : "runtime/wine/lib/moltenvk-vkmt/libMoltenVK.dylib",
+                         "METALSHARP_REFLEX");
+}
+
 bool ms_wine_linuxhost_on(const char* home) {
     char path[PATH_MAX];
     return ms_wine_is_fex() && linuxhost_file(home, path, sizeof(path)) && access(path, F_OK) == 0 &&

@@ -190,6 +190,23 @@ static void test_d3dmetal_lane(const char* scratch) {
     unsetenv("METALSHARP_HOME");
 }
 
+/* Game Settings offers Metal Reflex where the active runtime's MetalVulkan reads its variable. */
+static void test_metal_reflex(const char* scratch) {
+    const char* library = ms_wine_is_fex() ? "runtime/MetalSharp-Wine.app/Contents/lib" : "runtime/wine/lib/moltenvk-vkmt";
+    char home[PATH_MAX], command[PATH_MAX * 4];
+    snprintf(home, sizeof(home), "%s/metal-reflex-home", scratch);
+    setenv("METALSHARP_HOME", home, 1);
+    EXPECT(!ms_wine_metal_reflex_available(home));
+    snprintf(command, sizeof(command), "mkdir -p '%s/%s' && echo MVK_CONFIG > '%s/%s/libMoltenVK.dylib'", home, library,
+             home, library);
+    EXPECT(system(command) == 0);
+    EXPECT(!ms_wine_metal_reflex_available(home));
+    snprintf(command, sizeof(command), "echo METALSHARP_REFLEX >> '%s/%s/libMoltenVK.dylib'", home, library);
+    EXPECT(system(command) == 0);
+    EXPECT(ms_wine_metal_reflex_available(home));
+    unsetenv("METALSHARP_HOME");
+}
+
 /* What Game Settings offers for a D3DMetal game's cache follows the cache library the active runtime's Wine carries, and
  * macOS. */
 static void test_d3dmetal_cache(const char* scratch) {
@@ -301,6 +318,7 @@ int main(int argc, char** argv) {
     test_d3dmetal_lane(home);
     test_crossarchitecture(home);
     test_d3dmetal_cache(home);
+    test_metal_reflex(home);
 
     /* A data folder on another drive: ~/.metalsharp is a link to the folder, and the kernel reports its processes'
      * paths through the folder itself. Here <scratch>/drive/MetalSharp is the folder and <scratch>/data the link. */

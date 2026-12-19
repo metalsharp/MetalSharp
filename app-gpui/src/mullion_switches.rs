@@ -121,6 +121,34 @@ pub fn with_d3dmetal_cache(text: &str, choice: &str) -> String {
     with_variable(text, D3DMETAL_CACHE, (choice != "0").then_some(choice))
 }
 
+/// Game Settings > Graphics > Metal Reflex: MetalVulkan's low latency mode (its VK_NV_low_latency2), which starts
+/// each frame late enough that it does not wait behind the one the GPU is drawing. MetalVulkan's MoltenVK reads the
+/// variable in the game.
+const METAL_REFLEX: &str = "METALSHARP_REFLEX";
+
+/// Metal Reflex's choices: the game's own Reflex setting decides, always on, on with boost, or never.
+pub const METAL_REFLEX_CHOICES: [(&str, &str); 4] = [
+    (tn!("Game"), "game"),
+    (tn!("On"), "1"),
+    (tn!("Boost"), "2"),
+    (tn!("Off"), "off"),
+];
+
+/// The choice the text makes; anything else is the game's.
+pub fn metal_reflex(text: &str) -> &'static str {
+    match value_of(text, METAL_REFLEX).as_deref() {
+        Some("1") => "1",
+        Some("2") => "2",
+        Some("off") => "off",
+        _ => "game",
+    }
+}
+
+/// The text with Metal Reflex set to a choice; the game's takes the variable out.
+pub fn with_metal_reflex(text: &str, choice: &str) -> String {
+    with_variable(text, METAL_REFLEX, (choice != "game").then_some(choice))
+}
+
 /// The variables the detailed log sets beside its own.
 const DETAILED_LOG_ALSO: &[&str] = &[
     "MULLION_TRACE_MEMORY",
@@ -235,6 +263,17 @@ mod tests {
         assert!(RTX_REMIX.is_on(&on) && !RTX_REMIX.is_on("DXVK_HUD=fps"));
         assert!(!RTX_REMIX.is_on("MVK_CONFIG_ENABLE_EXPERIMENTAL_RAY_TRACING=0"));
         assert_eq!(RTX_REMIX.turned(&on, false), "DXVK_HUD=fps");
+    }
+
+    #[test]
+    fn metal_reflex_sets_its_variable_only() {
+        assert_eq!(metal_reflex("DXVK_HUD=fps"), "game");
+        for (_, choice) in METAL_REFLEX_CHOICES {
+            let text = with_metal_reflex("DXVK_HUD=fps METALSHARP_REFLEX=2", choice);
+            assert_eq!(metal_reflex(&text), choice);
+            assert_eq!(with_metal_reflex(&text, "game"), "DXVK_HUD=fps");
+        }
+        assert_eq!(metal_reflex("METALSHARP_REFLEX=yes"), "game");
     }
 
     #[test]
