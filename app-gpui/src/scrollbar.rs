@@ -151,14 +151,20 @@ pub fn vertical_below(
 }
 
 /// After the scrolled container in its parent: the bar is drawn from the sizes of the frame before,
-/// so a page that has just opened or changed its length is drawn once more.
+/// so a page that has just opened or changed its length is drawn once more. The VR headset's window shows the same
+/// page in another size, so each window remembers its own: the two would have each other drawn for ever.
 pub fn keep_current(handle: &ScrollHandle) -> impl IntoElement + use<> {
     let sizes = |handle: &ScrollHandle| (handle.bounds().size.height, handle.max_offset().height);
     let drawn = sizes(handle);
     let handle = handle.clone();
     gpui::canvas(
-        move |_, window, _| {
-            if sizes(&handle) != drawn {
+        move |_, window, cx| {
+            let now = sizes(&handle);
+            let before = window
+                .use_keyed_state("scrollbar-sizes", cx, |_, _| Cell::new(None))
+                .read(cx)
+                .replace(Some(now));
+            if now != drawn && before != Some(now) {
                 window.on_next_frame(|window, _| window.refresh());
             }
         },

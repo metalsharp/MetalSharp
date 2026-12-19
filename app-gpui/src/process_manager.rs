@@ -2,6 +2,7 @@
 //! samples `metalsharp-process-manager-helper` every 1.5 s, drives MetalFX and
 //! force-kills non-Steam Wine game processes.
 use crate::live::{self, Live};
+use crate::pad::Pad as _;
 use gpui::{
     App, AppContext, Bounds, Context, FocusHandle, FontWeight, Hsla, KeyDownEvent, Render,
     SharedString, Window, WindowBounds, WindowHandle, WindowOptions, div, img, linear_color_stop,
@@ -793,7 +794,8 @@ impl ProcessManager {
 }
 
 impl Render for ProcessManager {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::pad::begin(window);
         let s = self.sample.as_ref();
         let ram_total = num(s, "ram_total_bytes").unwrap_or(0.0);
         let ram_used = num(s, "ram_used_bytes").unwrap_or(0.0);
@@ -917,7 +919,7 @@ impl Render for ProcessManager {
                     .text_color(rgb(0xffd7df))
                     .cursor_pointer()
                     .child("×")
-                    .on_click(cx.listener(|pm, _, window, cx| pm.close(window, cx))),
+                    .on_press(cx.listener(|pm, _, window, cx| pm.close(window, cx))),
             );
 
         let stats = div()
@@ -1027,7 +1029,7 @@ impl Render for ProcessManager {
                             .into(),
                         )
                         .border_color(color(ACCENT))
-                        .on_click(
+                        .on_press(
                             cx.listener(move |pm, _, _, cx| pm.toggle_metalfx(!metalfx_on, cx)),
                         ),
                     )
@@ -1040,7 +1042,7 @@ impl Render for ProcessManager {
                                     format!("{} ▾", factor_label(factor)),
                                 )
                                 .border_color(rgba(BORDER_STRONG))
-                                .on_click(cx.listener(
+                                .on_press(cx.listener(
                                     move |pm, _, _, cx| {
                                         if !pm.metalfx_busy {
                                             pm.factor_menu_open = !pm.factor_menu_open;
@@ -1052,6 +1054,11 @@ impl Render for ProcessManager {
                             .when(self.factor_menu_open, |d| {
                                 d.child(gpui::deferred(
                                     div()
+                                        .id("pm-factors")
+                                        .pad_panel_closed_by(cx.listener(|pm, _, _, cx| {
+                                            pm.factor_menu_open = false;
+                                            cx.notify();
+                                        }))
                                         .absolute()
                                         .top(px(26.0))
                                         .left_0()
@@ -1077,7 +1084,7 @@ impl Render for ProcessManager {
                                                 .hover(|d| d.bg(rgba(0x5fb7e81f)))
                                                 .cursor_pointer()
                                                 .child(factor_label(f))
-                                                .on_click(cx.listener(move |pm, _, _, cx| {
+                                                .on_press(cx.listener(move |pm, _, _, cx| {
                                                     pm.set_metalfx_factor(f, cx)
                                                 }))
                                         })),
@@ -1103,7 +1110,7 @@ impl Render for ProcessManager {
             .child(q_span)
             .child(q_strong)
             .child(q_small)
-            .on_click(cx.listener(|pm, _, _, cx| pm.quit_game(cx)));
+            .on_press(cx.listener(|pm, _, _, cx| pm.quit_game(cx)));
         let actions = div()
             .flex()
             .gap(px(9.0))
@@ -1242,7 +1249,7 @@ impl Render for ProcessManager {
                 div()
                     .id("pm-process-list")
                     .max_h(px(96.0))
-                    .overflow_y_scroll()
+                    .scrolls()
                     .children(process_rows),
             );
 
@@ -1276,6 +1283,7 @@ impl Render for ProcessManager {
                 }
             }))
             .size_full()
+            .relative()
             .font_family(".SystemUIFont")
             .text_color(color(TEXT_PRIMARY))
             .bg(linear_gradient(
@@ -1287,7 +1295,7 @@ impl Render for ProcessManager {
                 div()
                     .id("pm-panel")
                     .size_full()
-                    .overflow_y_scroll()
+                    .scrolls()
                     .bg(linear_gradient(
                         140.0,
                         linear_color_stop(rgba(0x09070fd1), 0.0),
@@ -1299,6 +1307,14 @@ impl Render for ProcessManager {
                     .child(process_section)
                     .child(footer),
             )
+            .child(crate::pad::overlay(
+                window,
+                cx.listener(|pm, button, window, cx| {
+                    if *button == crate::pad::Button::Back {
+                        pm.close(window, cx);
+                    }
+                }),
+            ))
     }
 }
 

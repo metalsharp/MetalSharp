@@ -1,5 +1,6 @@
 //! The Logs page: live logs, log files and crash reports from the backend, or, offline, explicitly synthetic,
 //! memory-only preview records.
+use crate::pad::Pad as _;
 use crate::page_palette::PagePalette;
 use gpui::{
     ClipboardItem, Context, FontWeight, Render, Window, div, linear_color_stop, linear_gradient,
@@ -326,7 +327,7 @@ impl LogsPreview {
             .h(px(30.0))
             .rounded(px(7.0))
             .bg(rgba(crate::page_palette::tca(0x00000000)))
-            .on_click(cx.listener(move |this, _, _, cx| {
+            .on_press(cx.listener(move |this, _, _, cx| {
                 this.open[index] = !this.open[index];
                 if index == 0 && this.open[index] {
                     this.live_scroll.scroll_to_bottom();
@@ -355,7 +356,7 @@ impl LogsPreview {
             .text_color(rgb(crate::page_palette::tc(0xeeeeed)))
             .cursor_pointer()
             .hover(|style| style.bg(rgba(crate::page_palette::tca(0xffffff08))))
-            .on_click(cx.listener(move |this, _, _, cx| {
+            .on_press(cx.listener(move |this, _, _, cx| {
                 this.open[index] = !this.open[index];
                 if index == 0 && this.open[index] {
                     this.live_scroll.scroll_to_bottom();
@@ -441,7 +442,7 @@ impl Render for LogsPreview {
             .child(div().flex().items_center()
                 .child(self.section_button(0, t!("Live"), cx)).child(self.section_button(1, t!("Crash Reports"), cx)).child(self.section_button(2, t!("Log Files"), cx)))
             .child(div().flex().items_center()
-                .child(action("logs-open-folder", t!("Open Logs")).on_click(cx.listener(|this, _, _, cx| {
+                .child(action("logs-open-folder", t!("Open Logs")).on_press(cx.listener(|this, _, _, cx| {
                     if let Some(live) = crate::live::Live::get(cx) {
                         let _ = crate::host_actions::open_folder(&live.home().join("logs"));
                         return;
@@ -449,8 +450,8 @@ impl Render for LogsPreview {
                     this.notice = Some(tn!("Isolated preview: Open Logs is simulated; no production log folder is accessed.")); cx.notify();
                 })))
                 .child(action("logs-copy", t!("Copy")).opacity(if self.lines.is_empty() { 0.4 } else { 1.0 })
-                    .on_click(cx.listener(|this, _, _, cx| { this.copy_live(cx); })))
-                .child(action("logs-clear", t!("Clear View")).on_click(cx.listener(|this, _, _, cx| { this.clear_view(); cx.notify(); }))));
+                    .on_press(cx.listener(|this, _, _, cx| { this.copy_live(cx); })))
+                .child(action("logs-clear", t!("Clear View")).on_press(cx.listener(|this, _, _, cx| { this.clear_view(); cx.notify(); }))));
         if let Some(notice) = self.notice {
             controls = controls.child(
                 div()
@@ -515,8 +516,7 @@ impl Render for LogsPreview {
                 .id("logs-live-lines")
                 .flex_none()
                 .h(px((f32::from(viewport.height) * 0.40).clamp(180.0, 380.0)))
-                .overflow_y_scroll()
-                .track_scroll(&self.live_scroll)
+                .scrolls_with(&self.live_scroll)
                 .bg(rgba(if self.palette.glass {
                     0x0c0f1180
                 } else {
@@ -550,7 +550,7 @@ impl Render for LogsPreview {
                         .child(
                             action("logs-live-copy", t!("Copy"))
                                 .opacity(if self.lines.is_empty() { 0.4 } else { 1.0 })
-                                .on_click(cx.listener(|this, _, _, cx| {
+                                .on_press(cx.listener(|this, _, _, cx| {
                                     this.copy_live(cx);
                                 })),
                         ),
@@ -668,7 +668,7 @@ impl Render for LogsPreview {
                                 div()
                                     .id(("logs-file-content", index))
                                     .max_h(px(180.0))
-                                    .overflow_y_scroll()
+                                    .scrolls()
                                     .p(px(12.0))
                                     .border_1()
                                     .border_color(rgba(crate::page_palette::tca(0xffffff12)))
@@ -733,7 +733,7 @@ impl Render for LogsPreview {
                     .id("logs-page-scroll")
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
+                    .scrolls()
                     .flex()
                     .flex_col()
                     .gap(px(16.0))

@@ -108,6 +108,7 @@ Play clicked
 
 - The Wine apps are copied in unchanged and never re-signed. Re-signing `MetalSharp-Wine.app` would drop its cross-architecture entitlement.
 - An install lock (`runtime/.metalsharp-wine.lock`) keeps two installs of a Wine app apart.
+- A Wine app of one's own in `runtime/` is replaced when the backend starts, as its signature is not the carried one's. `runtime/.keep-MetalSharp-Wine.app` with the `CDHash=` line of the app MetalSharp.app carries (`codesign -dvvv`) keeps it until an update carries another.
 - Config: `runtime/wine/etc/mullion.conf` (`MULLION_CONFIG_FILE`), `vkd3d.conf`, `dxvk.conf`.
 - `WINEMSYNC` follows the `msync` setting.
 - Setup does not need Xcode's Command Line Tools. The x86_64 runtime needs Rosetta 2, which setup installs.

@@ -1061,6 +1061,42 @@ int main(int argc, char** argv) {
         }
         unsetenv("METALSHARP_APP_RESOURCES");
 
+        /* A developer's own build stays while MetalSharp carries the app it stands in for (runtime/.keep-<name>),
+         * and goes when it carries another. */
+        {
+            static const char* const build = "rm -rf '%s/%s'; mkdir -p '%s/%s/Contents/MacOS' && cp /usr/bin/true "
+                                             "'%s/%s/Contents/MacOS/wine' && printf '<?xml version=\"1.0\"?><plist "
+                                             "version=\"1.0\"><dict><key>CFBundleExecutable</key><string>wine</string>"
+                                             "<key>CFBundleIdentifier</key><string>test.%s</string></dict></plist>' > "
+                                             "'%s/%s/Contents/Info.plist' && codesign -f -s - '%s/%s' 2>/dev/null";
+            static const char* const apps[] = {"keep/carried.app", "keep/newer.app", "runtime/MetalSharp-Wine.app"};
+            static const char* const names[] = {"carried", "newer", "own"};
+            char carried[PATH_MAX], newer[PATH_MAX], keep[PATH_MAX], installed[PATH_MAX], script[8192];
+            for (size_t i = 0; i < 3; i++) {
+                snprintf(script, sizeof(script), build, home, apps[i], home, apps[i], home, apps[i], names[i], home,
+                         apps[i], home, apps[i]);
+                EXPECT(system(script) == 0);
+            }
+            snprintf(carried, sizeof(carried), "%s/keep/carried.app", home);
+            snprintf(newer, sizeof(newer), "%s/keep/newer.app", home);
+            snprintf(keep, sizeof(keep), "%s/runtime/.keep-MetalSharp-Wine.app", home);
+            snprintf(installed, sizeof(installed), "grep -q test.own '%s/runtime/MetalSharp-Wine.app/Contents/Info.plist'",
+                     home);
+            snprintf(script, sizeof(script), "codesign -dvvv '%s' 2>&1 | grep '^CDHash=' > '%s'", carried, keep);
+            EXPECT(system(script) == 0);
+            setenv("METALSHARP_WINE_APP_SOURCE", carried, 1);
+            (void)ms_wine_fex_refresh_app(home, NULL, 0);
+            EXPECT(system(installed) == 0);
+            setenv("METALSHARP_WINE_APP_SOURCE", newer, 1);
+            (void)ms_wine_fex_refresh_app(home, NULL, 0);
+            EXPECT(system(installed) != 0);
+            unsetenv("METALSHARP_WINE_APP_SOURCE");
+            unlink(keep);
+            snprintf(script, sizeof(script), "chmod -R u+w '%s/runtime/MetalSharp-Wine.app'; rm -rf "
+                                             "'%s/runtime/MetalSharp-Wine.app' '%s/keep'", home, home, home);
+            EXPECT(system(script) == 0);
+        }
+
         /* An installed app that is its own source (nothing of this release to install from) is left as it is: it
          * is never copied onto itself, which held every launch on a damaged one. */
         {

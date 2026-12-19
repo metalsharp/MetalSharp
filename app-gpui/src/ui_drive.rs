@@ -225,7 +225,7 @@ impl MetalSharpApp {
                     .cursor_pointer()
                     .hover(move |style| style.bg(rgb(theme.control_hover())))
                     .when(prompt.saving, |row| row.opacity(0.6))
-                    .on_click(cx.listener(move |this, _, _, cx| this.choose_drive(id.clone(), cx)))
+                    .on_press(cx.listener(move |this, _, _, cx| this.choose_drive(id.clone(), cx)))
                     .child(control_icon(
                         if external {
                             "icon-download.svg"
@@ -265,7 +265,10 @@ impl MetalSharpApp {
         }
         let panel = div()
             .id("drive-prompt")
-            .occlude()
+            .pad_panel_closed_by(cx.listener(|this, _, _, cx| {
+                this.drive_prompt = None;
+                cx.notify();
+            }))
             .w(px(layout.scaled(460.0)))
             .flex()
             .flex_col()
@@ -302,7 +305,7 @@ impl MetalSharpApp {
                         .text_color(rgb(text_color))
                         .cursor_pointer()
                         .hover(move |style| style.bg(rgb(theme.menu_hover())))
-                        .on_click(cx.listener(|this, _, _, cx| {
+                        .on_press(cx.listener(|this, _, _, cx| {
                             this.drive_prompt = None;
                             cx.notify();
                         }))
@@ -450,7 +453,7 @@ impl MetalSharpApp {
                 .border_1()
                 .border_color(rgba(if on { 0xd9534fb0 } else { 0xe7eaec33 }))
                 .cursor_pointer()
-                .on_click(cx.listener(|this, _, _, cx| {
+                .on_press(cx.listener(|this, _, _, cx| {
                     if let Some(prompt) = this.uninstall_prompt.as_mut() {
                         prompt.delete_games = !prompt.delete_games;
                         cx.notify();
@@ -496,7 +499,10 @@ impl MetalSharpApp {
         let danger = prompt.delete_games;
         let panel = div()
             .id("uninstall-prompt")
-            .occlude()
+            .pad_panel_closed_by(cx.listener(|this, _, _, cx| {
+                this.uninstall_prompt = None;
+                cx.notify();
+            }))
             .w(px(layout.scaled(460.0)))
             .flex()
             .flex_col()
@@ -537,7 +543,7 @@ impl MetalSharpApp {
                             .text_color(rgb(text_color))
                             .cursor_pointer()
                             .hover(move |style| style.bg(rgb(theme.menu_hover())))
-                            .on_click(cx.listener(|this, _, _, cx| {
+                            .on_press(cx.listener(|this, _, _, cx| {
                                 if !this.uninstall_prompt.as_ref().is_some_and(|p| p.busy) {
                                     this.uninstall_prompt = None;
                                     cx.notify();
@@ -558,7 +564,7 @@ impl MetalSharpApp {
                             .when(prompt.busy, |d| d.opacity(0.6))
                             .cursor_pointer()
                             .hover(|style| style.bg(rgb(crate::page_palette::tc(0xbb3c3c))))
-                            .on_click(cx.listener(|this, _, _, cx| this.run_uninstall(cx)))
+                            .on_press(cx.listener(|this, _, _, cx| this.run_uninstall(cx)))
                             .child(if prompt.busy {
                                 t!("Uninstalling…")
                             } else if danger {

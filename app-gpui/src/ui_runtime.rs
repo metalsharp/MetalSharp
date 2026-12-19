@@ -316,7 +316,7 @@ impl MetalSharpApp {
                     d.bg(rgba(if glass { 0xffffff4d } else { 0xffffff26 }))
                 })
                 .cursor_pointer()
-                .on_click(
+                .on_press(
                     cx.listener(move |this, _, _, cx| this.request_runtime_switch(variant, cx)),
                 )
                 .child(runtime_label(variant))
@@ -430,7 +430,7 @@ impl MetalSharpApp {
         if !busy {
             actions = actions
                 .child(
-                    button("runtime-switch-cancel", t!("Cancel"), false).on_click(cx.listener(
+                    button("runtime-switch-cancel", t!("Cancel"), false).on_press(cx.listener(
                         |this, _, _, cx| {
                             this.runtime_switch = None;
                             cx.notify();
@@ -439,12 +439,21 @@ impl MetalSharpApp {
                 )
                 .child(
                     button("runtime-switch-confirm", confirm, true)
-                        .on_click(cx.listener(|this, _, _, cx| this.confirm_runtime_switch(cx))),
+                        .on_press(cx.listener(|this, _, _, cx| this.confirm_runtime_switch(cx))),
                 );
         }
         let panel = div()
             .id("runtime-switch-prompt")
-            .occlude()
+            .pad_panel_closed_by(cx.listener(|this, _, _, cx| {
+                if this
+                    .runtime_switch
+                    .as_ref()
+                    .is_some_and(|s| s.stage == RuntimeStage::Confirm)
+                {
+                    this.runtime_switch = None;
+                    cx.notify();
+                }
+            }))
             .w(px(layout.scaled(460.0)))
             .flex()
             .flex_col()
