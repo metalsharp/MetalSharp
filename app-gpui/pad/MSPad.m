@@ -1,5 +1,6 @@
-// What gamepads do (src/pad.rs), read with macOS's GameController: PlayStation, Xbox and every other controller macOS
-// knows as a full gamepad, over USB or Bluetooth.
+// What gamepads do (src/pad.rs), read with macOS's GameController: PlayStation, Xbox, Nintendo (Switch Pro, Joy-Cons),
+// 8BitDo and every other controller macOS knows as a full gamepad, over USB or Bluetooth. Valve's Steam Controller,
+// which macOS does not know, is read in MSSteamPad.m.
 #import <AppKit/AppKit.h>
 #import <GameController/GameController.h>
 
@@ -27,6 +28,8 @@ enum {
     kL3 = 1 << 12,
     kR3 = 1 << 13,
 };
+
+uint32_t ms_steam_pads(uint32_t *buttons, float *axes);
 
 // All gamepads as one. On the main thread.
 void ms_pad_read(MSPadState *out) {
@@ -70,6 +73,19 @@ void ms_pad_read(MSPadState *out) {
                 out->ry = pad.rightThumbstick.yAxis.value;
             if (buttons || !out->sony)
                 out->sony = [controller.productCategory containsString:@"Dual"];
+        }
+        uint32_t buttons = 0;
+        float axes[4] = {out->lx, out->ly, out->rx, out->ry};
+        uint32_t steam = ms_steam_pads(&buttons, axes);
+        if (steam) {
+            out->count += steam;
+            out->buttons |= buttons;
+            if (buttons)
+                out->sony = 0;
+            out->lx = axes[0];
+            out->ly = axes[1];
+            out->rx = axes[2];
+            out->ry = axes[3];
         }
     }
 }

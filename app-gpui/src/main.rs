@@ -22,6 +22,7 @@ mod live;
 mod logs_preview;
 mod markdown;
 mod mini_browser;
+mod mod_loader;
 mod motion;
 mod mullion_switches;
 mod pad;
@@ -73,6 +74,11 @@ impl gpui::AssetSource for PreviewIcons {
             "stream-tv.svg" => Some(Cow::Borrowed(include_bytes!("../assets/stream-tv.svg"))),
             "stream-wifi.svg" => Some(Cow::Borrowed(include_bytes!("../assets/stream-wifi.svg"))),
             "theme-forest.svg" => Some(Cow::Borrowed(include_bytes!("../assets/theme-forest.svg"))),
+            "metalsharp-mark.svg" => Some(Cow::Borrowed(include_bytes!(
+                "../assets/metalsharp-mark.svg"
+            ))),
+            "theme-ocean.svg" => Some(Cow::Borrowed(include_bytes!("../assets/theme-ocean.svg"))),
+            "theme-honey.svg" => Some(Cow::Borrowed(include_bytes!("../assets/theme-honey.svg"))),
             "theme-orange.svg" => Some(Cow::Borrowed(include_bytes!("../assets/theme-orange.svg"))),
             "source-gog.svg" => Some(Cow::Borrowed(include_bytes!("../assets/source-gog.svg"))),
             "source-epic.svg" => Some(Cow::Borrowed(include_bytes!("../assets/source-epic.svg"))),
@@ -120,6 +126,9 @@ impl gpui::AssetSource for PreviewIcons {
             "stream-tv.svg".into(),
             "stream-wifi.svg".into(),
             "theme-forest.svg".into(),
+            "metalsharp-mark.svg".into(),
+            "theme-ocean.svg".into(),
+            "theme-honey.svg".into(),
             "theme-orange.svg".into(),
             "launch-settings.svg".into(),
             "source-gog.svg".into(),

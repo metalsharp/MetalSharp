@@ -290,8 +290,44 @@ static void test_routes_and_launch(const char* home) {
     snprintf(prefix, sizeof(prefix), "%s/prefix-steam", home);
     assert(mkdir(game, 0700) == 0 && mkdir(bin, 0700) == 0 && mkdir(prefix, 0700) == 0);
     spit(exe, "MZ");
+    /* Wine's tools: none before the game's first start, and only the ones Game Settings names. */
+    {
+        const char* command[3];
+        char* last = ms_game_tuning_last_prefix(home, "steam", "620");
+        assert(!last);
+        assert(ms_game_tuning_tool_command("cmd", command) && !strcmp(command[0], "wineconsole") &&
+               !strcmp(command[1], "cmd") && !command[2]);
+        assert(ms_game_tuning_tool_command("winecfg", command) && !strcmp(command[0], "winecfg") && !command[1]);
+        assert(!ms_game_tuning_tool_command("rm", command) && !ms_game_tuning_tool_command(NULL, command));
+        body = "{\"provider\":\"steam\",\"id\":620,\"tool\":\"winecfg\"}";
+        out = ms_game_tuning_tool_json(home, body, strlen(body), &status);
+        assert(status == 409 && strstr(out, "Start the game once"));
+        free(out);
+        body = "{\"provider\":\"steam\",\"id\":620,\"tool\":\"sh\"}";
+        out = ms_game_tuning_tool_json(home, body, strlen(body), &status);
+        assert(status == 400);
+        free(out);
+    }
     ms_game_tuning_prepare_launch(home, "steam", "620", prefix, game, exe);
     assert(g_watch_calls == 1 && !strcmp(g_watched, "Game.exe"));
+    {
+        /* The start recorded the prefix; without a user.reg there it is no prefix yet. */
+        char* last = ms_game_tuning_last_prefix(home, "steam", "620");
+        assert(last && !strcmp(last, prefix));
+        free(last);
+        /* A program to run there: an existing Windows program, by its full path. */
+        assert(ms_game_tuning_runnable_program(exe) && !ms_game_tuning_runnable_program("Game.exe"));
+        assert(!ms_game_tuning_runnable_program(game) && !ms_game_tuning_runnable_program("/bin/sh"));
+        assert(!ms_game_tuning_runnable_program("/nowhere/tool.exe") && !ms_game_tuning_runnable_program(NULL));
+        body = "{\"provider\":\"steam\",\"id\":620,\"tool\":\"run\",\"path\":\"/bin/sh\"}";
+        out = ms_game_tuning_tool_json(home, body, strlen(body), &status);
+        assert(status == 400 && strstr(out, "Pick an"));
+        free(out);
+        body = "{\"provider\":\"steam\",\"id\":620,\"tool\":\"regedit\"}";
+        out = ms_game_tuning_tool_json(home, body, strlen(body), &status);
+        assert(status == 409);
+        free(out);
+    }
     snprintf(path, sizeof(path), "%s/.metalsharp/launch.local.env", game);
     {
         char* text = slurp(path);
@@ -334,7 +370,8 @@ static void test_routes_and_launch(const char* home) {
     assert(access(path, F_OK) != 0);
 }
 
-/* The renderer switches (per game) and the Metal HUD with its metrics (shared): set in the child that starts the game. */
+/* The renderer switches (per game) and the Metal HUD with its metrics (shared): set in the child that starts the game.
+ */
 static void test_renderers_and_hud(const char* home) {
     char path[PATH_MAX];
     int status = 0;
@@ -367,8 +404,8 @@ static void test_renderers_and_hud(const char* home) {
             unsetenv("SharpGL_Switch");
             unsetenv("SharpVK_Switch");
             ms_game_tuning_apply_child(home, "gog", "1207658924");
-            const char *gl = getenv("SharpGL_Switch"), *vk = getenv("SharpVK_Switch"),
-                       *hud = getenv("MTL_HUD_ENABLED"), *elements = getenv("MTL_HUD_ELEMENTS");
+            const char *gl = getenv("SharpGL_Switch"), *vk = getenv("SharpVK_Switch"), *hud = getenv("MTL_HUD_ENABLED"),
+                       *elements = getenv("MTL_HUD_ELEMENTS");
             _exit(gl && !strcmp(gl, "1") && vk && !strcmp(vk, "1") && hud && !strcmp(hud, "1") && elements &&
                           !strcmp(elements, "fps,gputime")
                       ? 0

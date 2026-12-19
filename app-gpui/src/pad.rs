@@ -1137,6 +1137,10 @@ unsafe extern "C" {
     fn ms_pad_native_key(code: u16, character: u32, shift: bool);
     fn ms_pad_native_close();
     fn ms_pad_native_alert() -> bool;
+    /// pad/MSSteamPad.m: whether MetalSharp is the one using the gamepads
+    fn ms_steam_pads_take(take: bool);
+    #[cfg(test)]
+    fn ms_steam_parse(data: *const u8, length: usize, buttons: *mut u32, axes: *mut f32) -> i32;
 }
 
 const L3: u32 = 1 << 12;
@@ -1297,6 +1301,7 @@ pub fn install(app: WeakEntity<crate::ui::MetalSharpApp>, cx: &mut App) {
                 run_script(script, cx);
             }
             if raw.count == 0 {
+                unsafe { ms_steam_pads_take(false) };
                 presses = Presses::default();
                 let wait = if script.is_some() { 60 } else { 1000 };
                 cx.background_executor()
@@ -1315,6 +1320,8 @@ pub fn install(app: WeakEntity<crate::ui::MetalSharpApp>, cx: &mut App) {
             let taker = cx
                 .update(|cx| taker(playing, taken, cx))
                 .unwrap_or_default();
+            // a Steam Controller is a keyboard and a mouse until someone takes it as a gamepad
+            unsafe { ms_steam_pads_take(taker.is_some()) };
             let now = Instant::now();
             let since = (now - last).as_secs_f32().min(0.1);
             last = now;
@@ -1454,6 +1461,46 @@ pub mod testing {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_steam_controllers_report_is_read() {
+        let mut report = [0u8; 64];
+        fn parse(report: &[u8; 64]) -> (i32, u32, [f32; 4]) {
+            let (mut buttons, mut axes) = (0u32, [0f32; 4]);
+            let kind = unsafe {
+                ms_steam_parse(
+                    report.as_ptr(),
+                    report.len(),
+                    &mut buttons,
+                    axes.as_mut_ptr(),
+                )
+            };
+            (kind, buttons, axes)
+        }
+        assert_eq!(parse(&report).0, 0, "not a report of the pad");
+        report[0] = 1;
+        report[2] = 1;
+        report[8] = 0x80 | 0x08; // A and the left bumper
+        report[9] = 0x01 | 0x40; // the left pad clicked up, and the right menu button
+        report[10] = 0x40; // the stick pressed
+        report[16..18].copy_from_slice(&16384i16.to_le_bytes());
+        report[18..20].copy_from_slice(&(-32767i16).to_le_bytes());
+        report[20..22].copy_from_slice(&9000i16.to_le_bytes());
+        let (kind, buttons, axes) = parse(&report);
+        assert_eq!(kind, 1);
+        // in the order of RAW: up, A, the previous page, the menu, and L3
+        assert_eq!(buttons, 1 | 1 << 4 | 1 << 8 | 1 << 10 | L3);
+        assert!((axes[0] - 0.5).abs() < 0.01 && axes[1] == -1.0);
+        assert_eq!(axes[2], 0.0, "no finger on the right pad");
+        // a finger on the left pad alone is not the stick
+        report[10] = 0x08;
+        let (kind, _, axes) = parse(&report);
+        assert_eq!((kind, axes[0], axes[1]), (1, 0.0, 0.0));
+        // the pad left its dongle
+        report[2] = 3;
+        report[4] = 1;
+        assert_eq!(parse(&report).0, 2);
+    }
 
     #[test]
     fn held_buttons_press_once_and_directions_repeat() {

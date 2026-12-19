@@ -100,14 +100,16 @@ static char* make_json(const char* version, const char* home, bool dev_mode) {
     /* and what it can keep of a D3DMetal game between launches */
     bool d3dmetal_cache = ms_wine_d3dmetal_cache_available(home);
     bool d3dmetal_cache_native = ms_wine_d3dmetal_cache_native_available(home);
+    /* and whether its Vulkan has Metal Reflex */
+    bool metal_reflex = ms_wine_metal_reflex_available(home);
     if (quoted_version == NULL || quoted_home == NULL) {
         free(quoted_version);
         free(quoted_home);
         return NULL;
     }
-    needed = snprintf(NULL, 0, "{\"ok\":true,\"version\":%s,\"variant\":\"%s\",\"app_variant\":\"%s\",\"linuxhost\":%s,\"linuxhost_available\":%s,\"d3dmetal_available\":%s,\"crossarchitecture_available\":%s,\"d3dmetal_cache_available\":%s,\"d3dmetal_cache_native_available\":%s,\"pid\":%ld,\"dev_mode\":%s,\"metalsharp_home\":%s}",
+    needed = snprintf(NULL, 0, "{\"ok\":true,\"version\":%s,\"variant\":\"%s\",\"app_variant\":\"%s\",\"linuxhost\":%s,\"linuxhost_available\":%s,\"d3dmetal_available\":%s,\"crossarchitecture_available\":%s,\"d3dmetal_cache_available\":%s,\"d3dmetal_cache_native_available\":%s,\"metal_reflex_available\":%s,\"pid\":%ld,\"dev_mode\":%s,\"metalsharp_home\":%s}",
                       quoted_version, ms_wine_variant(), ms_wine_app_variant(), linuxhost ? "true" : "false",
-                      linuxhost_available ? "true" : "false", d3dmetal ? "true" : "false", crossarchitecture ? "true" : "false", d3dmetal_cache ? "true" : "false", d3dmetal_cache_native ? "true" : "false", (long)getpid(), dev_mode ? "true" : "false", quoted_home);
+                      linuxhost_available ? "true" : "false", d3dmetal ? "true" : "false", crossarchitecture ? "true" : "false", d3dmetal_cache ? "true" : "false", d3dmetal_cache_native ? "true" : "false", metal_reflex ? "true" : "false", (long)getpid(), dev_mode ? "true" : "false", quoted_home);
     if (needed < 0) {
         free(quoted_version);
         free(quoted_home);
@@ -116,9 +118,9 @@ static char* make_json(const char* version, const char* home, bool dev_mode) {
     body = (char*)malloc((size_t)needed + 1);
     if (body != NULL) {
         (void)snprintf(body, (size_t)needed + 1,
-                       "{\"ok\":true,\"version\":%s,\"variant\":\"%s\",\"app_variant\":\"%s\",\"linuxhost\":%s,\"linuxhost_available\":%s,\"d3dmetal_available\":%s,\"crossarchitecture_available\":%s,\"d3dmetal_cache_available\":%s,\"d3dmetal_cache_native_available\":%s,\"pid\":%ld,\"dev_mode\":%s,\"metalsharp_home\":%s}",
+                       "{\"ok\":true,\"version\":%s,\"variant\":\"%s\",\"app_variant\":\"%s\",\"linuxhost\":%s,\"linuxhost_available\":%s,\"d3dmetal_available\":%s,\"crossarchitecture_available\":%s,\"d3dmetal_cache_available\":%s,\"d3dmetal_cache_native_available\":%s,\"metal_reflex_available\":%s,\"pid\":%ld,\"dev_mode\":%s,\"metalsharp_home\":%s}",
                        quoted_version, ms_wine_variant(), ms_wine_app_variant(), linuxhost ? "true" : "false",
-                      linuxhost_available ? "true" : "false", d3dmetal ? "true" : "false", crossarchitecture ? "true" : "false", d3dmetal_cache ? "true" : "false", d3dmetal_cache_native ? "true" : "false", (long)getpid(), dev_mode ? "true" : "false", quoted_home);
+                      linuxhost_available ? "true" : "false", d3dmetal ? "true" : "false", crossarchitecture ? "true" : "false", d3dmetal_cache ? "true" : "false", d3dmetal_cache_native ? "true" : "false", metal_reflex ? "true" : "false", (long)getpid(), dev_mode ? "true" : "false", quoted_home);
     }
     free(quoted_version);
     free(quoted_home);
@@ -918,6 +920,16 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
     if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/game-tuning") == 0) {
         int status = 500;
         body = ms_game_tuning_get_json(context->metalsharp_home, request->query, &status);
+        if (body == NULL)
+            return false;
+        set_json_response(response, status, body);
+        return true;
+    }
+    /* Game Settings > Advanced > Wine tools */
+    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/game-tuning/tool") == 0) {
+        int status = 500;
+        body = ms_game_tuning_tool_json(context->metalsharp_home, (const char*)request->body, request->body_length,
+                                        &status);
         if (body == NULL)
             return false;
         set_json_response(response, status, body);

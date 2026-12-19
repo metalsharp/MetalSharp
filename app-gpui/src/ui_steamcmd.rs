@@ -798,9 +798,14 @@ impl MetalSharpApp {
                 match libraries {
                     None => {
                         body = body.child(
-                            div()
-                                .text_size(px(12.5))
-                                .child(t!("Loading Steam libraries...")),
+                            crate::motion::loading(
+                                "steamcmd-libraries-loading",
+                                t!("Loading Steam libraries..."),
+                                14.0,
+                                0xe6e8e7,
+                                crate::motion::reduced(),
+                            )
+                            .text_size(px(12.5)),
                         );
                     }
                     Some(libraries) if libraries.is_empty() => {

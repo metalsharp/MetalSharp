@@ -120,6 +120,8 @@ pub(super) struct LiveState {
     pub fex_welcome_page: Option<usize>,
     pub running: HashMap<u64, u64>,
     pub launching: Option<u64>,
+    /// The game that was started and has no window yet: (the game, the windows there were before, since when)
+    pub loading: Option<(u64, Vec<u32>, std::time::Instant)>,
     /// Installed GOG, Windows program and GameJolt entries from the
     /// Sharp Library, with their running and launching state.
     pub deck_games: Vec<LibGame>,
@@ -189,6 +191,8 @@ pub(super) struct LiveState {
     pub card_order: HashMap<String, Vec<u64>>,
     /// Games hidden from their pages (`LibGame::hide_key`), from Game Settings > Presentation.
     pub hidden_games: HashSet<String>,
+    /// The games marked as favorites in their settings (by `hide_key`): first on their pages.
+    pub favorite_games: HashSet<String>,
     watch_in_flight: bool,
     health_started: bool,
     steamapps_signature: Option<Vec<(String, u64)>>,
@@ -424,6 +428,7 @@ impl Default for LiveState {
             fex_welcome_page: None,
             running: HashMap::new(),
             launching: None,
+            loading: None,
             deck_games: Vec::new(),
             lists_runtime: None,
             deck_running: HashSet::new(),
@@ -469,6 +474,7 @@ impl Default for LiveState {
             play_history: HashMap::new(),
             card_order: HashMap::new(),
             hidden_games: HashSet::new(),
+            favorite_games: HashSet::new(),
             watch_in_flight: false,
             health_started: false,
             steamapps_signature: None,
@@ -503,6 +509,18 @@ fn query_escape(value: &str) -> String {
 
 fn ui_state_path(home: &std::path::Path) -> std::path::PathBuf {
     home.join("gpui-ui-state.json")
+}
+
+/// The favorites first, each group in the order it had.
+pub(super) fn favorites_first(games: Vec<LibGame>, favorites: &HashSet<String>) -> Vec<LibGame> {
+    if favorites.is_empty() {
+        return games;
+    }
+    let (mut first, rest): (Vec<LibGame>, Vec<LibGame>) = games
+        .into_iter()
+        .partition(|game| favorites.contains(&game.hide_key()));
+    first.extend(rest);
+    first
 }
 
 impl MetalSharpApp {
@@ -647,6 +665,12 @@ impl MetalSharpApp {
                 .filter_map(|key| key.as_str().map(str::to_owned))
                 .collect();
         }
+        if let Some(favorites) = value.get("favoriteGames").and_then(Value::as_array) {
+            self.live.favorite_games = favorites
+                .iter()
+                .filter_map(|key| key.as_str().map(str::to_owned))
+                .collect();
+        }
         self.show_hidden_games = value
             .get("showHiddenGames")
             .and_then(Value::as_bool)
@@ -675,7 +699,10 @@ impl MetalSharpApp {
         let Some(live) = Live::get(cx) else { return };
         let mut hidden_games: Vec<&String> = self.live.hidden_games.iter().collect();
         hidden_games.sort();
+        let mut favorite_games: Vec<&String> = self.live.favorite_games.iter().collect();
+        favorite_games.sort();
         let state = json!({
+            "favoriteGames": favorite_games,
             "playHistory": self.live.play_history,
             "cardOrder": self.live.card_order,
             "hiddenGames": hidden_games,
@@ -966,6 +993,7 @@ impl MetalSharpApp {
             self.force_quit_running_games(cx);
         }
         self.pump_gamejolt_downloads(cx);
+        self.watch_loading(cx);
         let library_mounted = !self.show_setup
             && !self.live.migration
             && matches!(self.active_tab, LibraryTab::Play | LibraryTab::Collection);
@@ -1637,6 +1665,26 @@ impl MetalSharpApp {
         self.apply_hidden_games(cx);
     }
 
+    /// Game Settings > Presentation > Favorite: the game goes first on its page.
+    pub(super) fn set_game_favorite(
+        &mut self,
+        game: &LibGame,
+        favorite: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let key = game.hide_key();
+        let changed = if favorite {
+            self.live.favorite_games.insert(key)
+        } else {
+            self.live.favorite_games.remove(&key)
+        };
+        if changed {
+            self.save_ui_state(cx);
+            self.rebuild_display_games(cx);
+            cx.notify();
+        }
+    }
+
     /// Settings > General > Show hidden games.
     pub(super) fn set_show_hidden_games(&mut self, show: bool, cx: &mut Context<Self>) {
         self.show_hidden_games = show;
@@ -1692,7 +1740,7 @@ impl MetalSharpApp {
                 .unwrap_or_default(),
         );
         let previous = self.selected_key();
-        self.games = games;
+        self.games = favorites_first(games, &self.live.favorite_games);
         if let Some(key) = previous {
             if let Some(index) = self.games.iter().position(|g| g.key() == key) {
                 self.selected_game = index;
@@ -1937,6 +1985,34 @@ impl MetalSharpApp {
     }
 
     // ─────────────────────── running / play / stop ───────────────────────
+
+    /// The game is being started, or runs and has not shown a window yet
+    pub(super) fn is_loading(&self, appid: u64) -> bool {
+        self.live.launching == Some(appid)
+            || self
+                .live
+                .loading
+                .as_ref()
+                .is_some_and(|loading| loading.0 == appid)
+    }
+
+    /// Ends "Loading..." once the game has a window of its own, or after a while without one (a game in a headset,
+    /// one that only shows in the menu bar).
+    fn watch_loading(&mut self, cx: &mut Context<Self>) {
+        let Some((appid, before, since)) = &self.live.loading else {
+            return;
+        };
+        let waited = since.elapsed();
+        let shown = waited > LOADING_AT_LEAST
+            && game_windows().iter().any(|window| !before.contains(window));
+        let gone = self.live.launching != Some(*appid)
+            && !self.is_running(*appid)
+            && waited > LOADING_UNSEEN;
+        if shown || gone || waited > LOADING_AT_MOST {
+            self.live.loading = None;
+            cx.notify();
+        }
+    }
 
     pub(super) fn is_running(&self, appid: u64) -> bool {
         self.live.running.contains_key(&appid) || self.live.deck_running.contains(&appid)
@@ -2194,6 +2270,19 @@ impl MetalSharpApp {
 
     pub(super) fn launch_game(&mut self, game: LibGame, cx: &mut Context<Self>) {
         if !self.live.enabled {
+            // the sample library starts nothing: it shows what starting looks like
+            if self.live.loading.take().is_none() {
+                self.live.loading = Some((game.appid, Vec::new(), Instant::now()));
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(Duration::from_secs(4)).await;
+                    let _ = this.update(cx, |this, cx| {
+                        this.live.loading = None;
+                        cx.notify();
+                    });
+                })
+                .detach();
+            }
+            cx.notify();
             return;
         }
         if let (Some(id), Some(sharp)) = (game.external_id.clone(), self.sharp_preview.clone()) {
@@ -2215,6 +2304,7 @@ impl MetalSharpApp {
             let source = game.source.clone().unwrap_or_default();
             sharp.update(cx, |sharp, cx| sharp.deck_toggle(&source, &id, running, cx));
             if !running {
+                self.live.loading = Some((game.appid, game_windows(), Instant::now()));
                 let now = SystemTime::now()
                     .duration_since(SystemTime::UNIX_EPOCH)
                     .map(|d| d.as_millis() as i64)
@@ -2233,6 +2323,7 @@ impl MetalSharpApp {
         }
         self.say_where_it_plays(&game, cx);
         self.live.launching = Some(game.appid);
+        self.live.loading = Some((game.appid, game_windows(), std::time::Instant::now()));
         cx.notify();
         let (endpoint, body) = library_model::launch_request(&game);
         live::call(
@@ -2258,6 +2349,7 @@ impl MetalSharpApp {
                     toast::success(cx, t!("Launched {0}", game.name));
                     show_launch_quit_hint(game.name.clone(), cx);
                 } else {
+                    this.live.loading = None;
                     toast::error(
                         cx,
                         error_text(result.as_ref())
@@ -6026,4 +6118,21 @@ mod update_marker_tests {
         assert!(marker.exists());
         std::fs::remove_dir_all(&home).unwrap();
     }
+}
+
+/// A game's window shows no sooner than this: a window that was closing when Play was pressed is not the game's.
+const LOADING_AT_LEAST: Duration = Duration::from_millis(800);
+/// A game that MetalSharp does not see running (one that Steam starts) loads for this long at most.
+const LOADING_UNSEEN: Duration = Duration::from_secs(20);
+const LOADING_AT_MOST: Duration = Duration::from_secs(120);
+
+unsafe extern "C" {
+    fn ms_game_windows(ids: *mut u32, max: u32) -> u32;
+}
+
+/// The windows of MetalSharp's games and programs on the Mac's screen
+fn game_windows() -> Vec<u32> {
+    let mut ids = [0u32; 256];
+    let count = unsafe { ms_game_windows(ids.as_mut_ptr(), ids.len() as u32) };
+    ids[..count as usize].to_vec()
 }
