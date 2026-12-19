@@ -24,6 +24,17 @@ pub(super) const RESOLUTIONS: [(&str, &str); 5] = [
     ("4K", "3840x2160"),
 ];
 
+/// Game Settings > Runtime > Wine tools: what each button says, and the tool's name for `POST /game-tuning/tool`.
+const WINE_TOOLS: [(&str, &str); 7] = [
+    (tn!("Run a program…"), "run"),
+    (tn!("Wine configuration"), "winecfg"),
+    (tn!("Registry editor"), "regedit"),
+    (tn!("Task manager"), "taskmgr"),
+    (tn!("Command prompt"), "cmd"),
+    (tn!("Control panel"), "control"),
+    (tn!("Installed programs"), "uninstaller"),
+];
+
 impl GameSettingsTab {
     fn label(self) -> &'static str {
         match self {
@@ -149,6 +160,140 @@ pub(super) fn macos_major() -> u32 {
 }
 
 impl MetalSharpApp {
+    /// The selected game's folders on the Mac: its own, and its executable's
+    fn game_folders(&self) -> Vec<std::path::PathBuf> {
+        let Some(game) = self.games.get(self.selected_game) else {
+            return Vec::new();
+        };
+        let mut folders: Vec<std::path::PathBuf> = Vec::new();
+        if let Some(dir) = game.game_dir.as_deref().filter(|dir| dir.starts_with('/')) {
+            folders.push(dir.into());
+        }
+        if let Some(parent) = game
+            .executable_path
+            .as_deref()
+            .filter(|exe| exe.starts_with('/'))
+            .and_then(|exe| std::path::Path::new(exe).parent())
+            && !folders.iter().any(|folder| folder == parent)
+        {
+            folders.push(parent.to_path_buf());
+        }
+        folders.retain(|folder| folder.is_dir());
+        folders
+    }
+
+    fn open_game_folder(&mut self, cx: &mut Context<Self>) {
+        match self.game_folders().first() {
+            Some(folder) => {
+                let _ = std::process::Command::new("/usr/bin/open")
+                    .arg(folder)
+                    .status();
+            }
+            None => crate::toast::error(cx, t!("MetalSharp does not know this game's folder.")),
+        }
+    }
+
+    /// Game Settings > Advanced > Wine tools: opens one of Wine's tools in the prefix the game last started in.
+    fn open_wine_tool(&mut self, tool: &'static str, cx: &mut Context<Self>) {
+        if !self.live.enabled {
+            crate::toast::info(
+                cx,
+                t!("Wine's tools open for installed games, not in the preview."),
+            );
+            return;
+        }
+        let Some((provider, id)) = self.live.tuning.key.clone() else {
+            return;
+        };
+        if tool == "run" {
+            // A program of the user's own: a mod manager, a trainer, a configuration tool.
+            cx.spawn(async move |this, cx| {
+                let Some(file) = crate::file_picker::Ask::new(
+                    crate::file_picker::What::File,
+                    t!("Choose a Windows program to run"),
+                )
+                .files(t!("Windows program"), &["exe", "msi", "bat", "cmd"])
+                .one(cx)
+                .await
+                else {
+                    return;
+                };
+                let path = file.to_string_lossy().into_owned();
+                let _ = this.update(cx, move |this, cx| {
+                    this.start_wine_tool(
+                        json!({"provider": provider, "id": id, "tool": "run", "path": path}),
+                        cx,
+                    )
+                });
+            })
+            .detach();
+            return;
+        }
+        self.start_wine_tool(json!({"provider": provider, "id": id, "tool": tool}), cx);
+    }
+
+    fn start_wine_tool(&mut self, body: serde_json::Value, cx: &mut Context<Self>) {
+        crate::toast::info(cx, t!("Opening…"));
+        crate::live::call(
+            cx,
+            "POST",
+            "/game-tuning/tool",
+            Some(body),
+            crate::live::DEFAULT_TIMEOUT,
+            move |_, result, cx| {
+                if !result.as_ref().is_some_and(crate::live::is_ok) {
+                    let detail = crate::live::error_text(result.as_ref())
+                        .unwrap_or_else(|| t!("the backend did not answer").to_owned());
+                    crate::toast::error(cx, t!("Could not open the tool: {0}", detail));
+                }
+            },
+        );
+    }
+
+    /// Game Settings > Advanced > Mod loader: has the game load the mod loaders that are in its folder.
+    fn use_mod_loader(&mut self, cx: &mut Context<Self>) {
+        let folders = self.game_folders();
+        if folders.is_empty() {
+            crate::toast::error(cx, t!("MetalSharp does not know this game's folder."));
+            return;
+        }
+        let found = crate::mod_loader::detect(&folders);
+        if found.is_empty() {
+            crate::toast::info(
+                cx,
+                t!(
+                    "No mod loader found in the game's folder. Put one there and press Mod loader again."
+                ),
+            );
+            return;
+        }
+        let names: Vec<&str> = found.iter().map(|found| found.name).collect();
+        let names = names.join(", ");
+        if let Some(launcher) = found.iter().find_map(|found| found.launcher.clone()) {
+            crate::toast::info(
+                cx,
+                t!(
+                    "{0} starts the game itself: choose {1} under Runtime > Launch executable.",
+                    names,
+                    launcher
+                ),
+            );
+        }
+        match crate::mod_loader::overrides(&self.live.tuning.dll_overrides, &found) {
+            Some(overrides) => {
+                self.save_game_tuning(
+                    json!({"dllOverrides": overrides}),
+                    Some(tn!("mod loader turned on (it applies at its next start)")),
+                    cx,
+                );
+            }
+            None if found.iter().any(|found| !found.dlls.is_empty()) => {
+                crate::toast::success(cx, t!("{0} is already turned on for this game.", names));
+            }
+            None => {}
+        }
+    }
+
     /// The tabs of the selected game's settings, with Uninstall last for a game that can leave MetalSharp.
     fn game_settings_tabs(&self) -> &'static [GameSettingsTab] {
         let uninstall = self
@@ -649,6 +794,33 @@ impl MetalSharpApp {
                 narrow,
             ));
         }
+        if tunable && crate::variant::metal_reflex_available() {
+            rows.push(p.setting_row(
+                t!("Metal Reflex"),
+                t!("Low input latency on Mullion and MetalVulkan: each frame starts just                  late enough that it does not wait behind the one the GPU is drawing. Game leaves it to the game's                  own NVIDIA Reflex setting, On paces every game, Boost also asks macOS for exact timers and the                  fastest scheduling. This game only."),
+                self.choices(
+                    "game-setting-metal-reflex",
+                    &crate::mullion_switches::METAL_REFLEX_CHOICES,
+                    crate::mullion_switches::metal_reflex(&tuning.env),
+                    enabled,
+                    cx,
+                    |this, choice, cx| {
+                        let env = crate::mullion_switches::with_metal_reflex(
+                            &this.live.tuning.env,
+                            choice,
+                        );
+                        this.save_game_tuning(
+                            json!({"env": env}),
+                            Some(t!(
+                                "Metal Reflex setting saved (it applies at the game's next start)"
+                            )),
+                            cx,
+                        )
+                    },
+                ),
+                narrow,
+            ));
+        }
         rows.push(p.setting_row(
             t!("OpenGL renderer"),
             if tunable {
@@ -1045,6 +1217,47 @@ impl MetalSharpApp {
                 ),
             );
         }
+        rows.push(p.setting_row(
+            t!("Mod loader"),
+            t!("Finds the mod loader in the game's folder (BepInEx, MelonLoader, UE4SS, an ASI loader, a script \
+             extender) and has the game load it. Put the loader in the folder first."),
+            div()
+                .flex()
+                .gap(px(8.0))
+                .child(
+                    p.button("game-mod-loader-folder", t!("Open Folder"), false)
+                        .on_press(cx.listener(|this, _, _, cx| this.open_game_folder(cx))),
+                )
+                .child(
+                    p.button("game-mod-loader", t!("Mod loader"), true)
+                        .on_press(cx.listener(|this, _, _, cx| this.use_mod_loader(cx))),
+                ),
+            narrow,
+        ));
+        rows.push(p.setting_row(
+            t!("Wine tools"),
+            t!("Wine's own tools, opened in the Wine prefix this game last started in: its configuration, the \
+             registry, the task manager, a command prompt, the control panel and the list of installed programs. \
+             Run a program starts one of your own there, such as a mod manager."),
+            div(),
+            narrow,
+        ));
+        rows.push(
+            div()
+                .w_full()
+                .pb(px(12.0))
+                .flex()
+                .flex_wrap()
+                .gap(px(8.0))
+                .children(WINE_TOOLS.iter().map(|(label, tool)| {
+                    p.button(
+                        gpui::SharedString::from(format!("game-wine-tool-{tool}")),
+                        crate::i18n::text(label),
+                        false,
+                    )
+                    .on_press(cx.listener(move |this, _, _, cx| this.open_wine_tool(tool, cx)))
+                })),
+        );
         rows.push(p.setting_row(
             t!("DLL overrides"),
             t!("For this game's executable: name=n (native), b (builtin), n,b, b,n or d (disabled)."),
@@ -1737,6 +1950,16 @@ impl MetalSharpApp {
                 narrow,
             ));
         }
+        let favorite = self.live.favorite_games.contains(&game.hide_key());
+        let target = game.clone();
+        rows.push(p.setting_row(
+            t!("Favorite"),
+            t!("Puts this game first on its store page."),
+            p.switch("game-setting-favorite", favorite).on_press(
+                cx.listener(move |this, _, _, cx| this.set_game_favorite(&target, !favorite, cx)),
+            ),
+            narrow,
+        ));
         let hidden = self.live.hidden_games.contains(&game.hide_key());
         let target = game.clone();
         rows.push(p.setting_row(
@@ -1758,7 +1981,17 @@ impl MetalSharpApp {
         let vr = &self.live.vr_headset;
         let mut rows = Vec::new();
         if !vr.loaded {
-            rows.push(p.setting_row(t!("Headset"), t!("Asking MetalVR…"), div(), narrow));
+            rows.push(p.setting_row(
+                t!("Headset"),
+                t!("Asking MetalVR…"),
+                crate::motion::spinner(
+                    "vr-headset-loading",
+                    18.0,
+                    p.accent,
+                    crate::motion::reduced(),
+                ),
+                narrow,
+            ));
             return rows;
         }
         let current = vr.model(&vr.headset);

@@ -370,10 +370,15 @@ impl SharpPreview {
             );
             if live.doctor_loading.contains(&id) {
                 content = content.child(
-                    div()
-                        .text_size(px(11.0))
-                        .text_color(rgb(MUTED))
-                        .child(t!("Checking launch prerequisites...")),
+                    crate::motion::loading(
+                        "doctor-loading",
+                        t!("Checking launch prerequisites..."),
+                        12.0,
+                        MUTED,
+                        crate::motion::reduced(),
+                    )
+                    .text_size(px(11.0))
+                    .text_color(rgb(MUTED)),
                 );
             } else if let Some(report) = report {
                 let ready = b(report, "ready");

@@ -345,8 +345,11 @@ static bool streaming_sha256_file(const char* path, char* out_hex, size_t out_si
  * before anything is installed. */
 static bool streaming_expected_dmg_sha256(char* out_hex, size_t out_size) {
     char* response = malloc(512 * 1024);
+    /* -L: the repository moved (LizardByte/Sunshine is SunshineStream/Sunshine now) and GitHub's API answers the old
+     * name with a 301, which without -L left no digest to check against and failed every install. No -k: a digest
+     * read over a connection nobody verified checks nothing. */
     char* args[] = {(char*)"/usr/bin/curl",
-                    (char*)"-sk",
+                    (char*)"-sL",
                     (char*)"--max-time",
                     (char*)"20",
                     (char*)"https://api.github.com/repos/LizardByte/Sunshine/releases/latest",

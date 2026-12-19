@@ -69,7 +69,9 @@ To remove a runtime you do not use, open **Settings > Advanced > Danger Zone** a
 | Header | The page's launcher button (for example **Start Steam**), search, the runtime switch, the theme menu and **Settings**. |
 | Gear beside the launcher button | **Fix Steam** on the Steam page. **Uninstall …** on the other launcher pages. |
 | Hero | The selected game, with its graphics menu, **Play**, and the game settings gear. |
-| Footer | **Stream**, and the update status. |
+| Footer | **Stream**, and the update status. A light runs along its top edge while a game starts or something installs. |
+
+**Play** shows the spinning MetalSharp mark and **Loading…** from the click until the game has a window of its own. The theme menu's newest themes are **Ocean**, **Honey** and **Neon**.
 
 The library has two layouts. Pick one in **Settings > General > Library Layout**.
 
@@ -108,6 +110,8 @@ All of MetalSharp works with a PlayStation, Xbox or other controller that macOS 
 | Triangle | Y | Switch between the Steam Deck layout and the collection |
 | Options | Menu | Open Settings |
 | Create / Share | View | Show or hide the sidebar |
+
+A Steam Controller, a Nintendo Switch Pro Controller and Joy-Cons work the same way.
 
 In a text field, Cross or A opens a keyboard on the screen. There Square or X deletes, Triangle or Y is the space bar, L1 or R1 is shift, and Circle or B closes it.
 
@@ -232,6 +236,13 @@ To change a program:
 | Change its cover | **Tools > Change Image** on its Collection card (JPEG, PNG or WebP) |
 | Take it off the page | **Game Settings > Uninstall > Remove from Library**. Its files stay on disk. |
 
+### HoYoPlay and other launchers without a page of their own
+
+A launcher that has no page in MetalSharp installs like any Windows program: download its Windows installer (HoYoPlay's, for one) and pick it with **Install Program**. The launcher is then on the **Windows Programs** page, and installs and starts its games itself.
+
+- MetalSharp does not get around a game's anti-cheat. A game whose anti-cheat refuses Wine does not start this way either.
+- A mod manager for such a game (XXMI Launcher, for one) has to run in the same Wine prefix as the game. Start the launcher once, then use **Game Settings > Advanced > Wine tools > Run a program…** on the launcher's entry and pick the mod manager's `.exe`. Mods are against some games' terms: that is between you and the game.
+
 ## Where games go
 
 When you install a launcher or set up GOG, MetalSharp asks whether games go on this Mac or on an external drive. Each launcher gets its own folder.
@@ -286,6 +297,7 @@ Some rows only show for certain games, stores or runtimes.
 | MetalFX | Renders below the display's resolution and upscales: **1.5×**, **1.75×**, **2×** or **Off**. Applies to every game. |
 | x87 acceleration | Speeds up old x87 floating point under Rosetta. x86_64 runtime only. |
 | MoltenVK ray tracing | Ray tracing on the VKD3D / DXVK lane. FEX runtime only. |
+| Metal Reflex | Cuts the delay between your input and the picture, on Mullion and on the VKD3D / DXVK lane, as NVIDIA Reflex does: each frame starts as late as it can and still be on time. **Game** leaves it to the game's own Reflex setting, **On** turns it on for any game, **Boost** also keeps the game's threads at the highest priority, **Off** hides it from the game. Shown when the installed runtime has it. |
 | CrossArchitecture | Runs the game's x86 code in Apple's CrossArchitecture instead of FEX, for a game that crashes or runs badly on FEX. 64-bit games only. FEX runtime on macOS 27 or later. |
 | RTX Remix | For a Direct3D 9 game with NVIDIA's RTX Remix added to its folder. Turns on the ray tracing Remix needs. Off by default, experimental, and not available on LinuxHost. See [RTX Remix](#rtx-remix). |
 | D3DMetal cache | For stutter that comes back at every launch on the D3DMetal lane. **Pipelines** keeps the pipelines the game compiled, up to 10 GB, on macOS 26 or later. **Metal 8 GB** gives Metal's own shader cache 8 GB instead of 1, for large games. It needs macOS 27.2 or later and a MetalSharp Wine later than 16.0, and is not shown without them. Off by default, experimental, and not available on LinuxHost. |
@@ -330,11 +342,24 @@ Some rows only show for certain games, stores or runtimes.
 | Report a problem | **Make report** puts a zip of logs on the Desktop (see [Logs and problem reports](#logs-and-problem-reports)). |
 | Launch arguments | Options for the game, such as `-dx11 -windowed`, passed at each start. Quotes keep spaces in an argument: `"-path C:\My Games"`. For every store's games and for Windows programs. Leave out Steam's `%command%`. |
 | Environment variables | The game's variables, each with **Edit** and **Remove**. To add some, type `NAME=value`, separated by spaces, and click **Add**. `-NAME` removes one at launch. **Copy all** copies the list as text. See [Environment Variables](environment-variables.md) for what each lane and FEX accept. |
+| Mod loader | Finds the mod loader in the game's folder (BepInEx, MelonLoader, UE4SS, an ASI loader, a script extender) and has the game load it. Put the loader in the folder first; **Open Folder** shows it. |
 | DLL overrides | For the game's executable: `name=n`, `b`, `n,b`, `b,n` or `d`. |
 | Windows version | The Windows version Wine reports to the game. |
 | CPU cores | How many processor cores the game sees, where MetalSharp starts the game itself. |
 | Low priority | Runs the game at a lower priority so the Mac stays responsive. |
 | Display log | Adds window, fullscreen, focus and display mode changes to the game's launch log. |
+
+**Wine tools** opens Wine's own tools in the Wine prefix the game last started in. The game has to have been started once.
+
+| Button | Opens |
+| --- | --- |
+| **Run a program…** | A Windows program of yours (`.exe`, `.msi`, `.bat`, `.cmd`) in that prefix: a mod manager, a trainer, a configuration tool |
+| **Wine configuration** | `winecfg`: Windows version, libraries, drives, audio |
+| **Registry editor** | `regedit` |
+| **Task manager** | The prefix's running programs, to end one that hangs |
+| **Command prompt** | `cmd` in a console window |
+| **Control panel** | Game controllers, internet settings |
+| **Installed programs** | Wine's uninstaller: remove what an installer added |
 
 ### Presentation
 
@@ -346,6 +371,7 @@ Some rows only show for certain games, stores or runtimes.
 | Custom resolution | Any other size, typed as width and height, such as `1600x900` (320x200 to 16384x16384). One larger than the display is fitted to it. |
 | Limit framerate | **30**, **60** or **Off**, where the game's lane supports it. |
 | High resolution (Retina) | **Default**, **On** or **Off**. Available on every store page, including Steam. |
+| Favorite | Puts the game first on its store page. |
 | Hide from library | Takes the game off its store page (see [Hide a game](#hide-a-game)). |
 
 Notes on **High resolution (Retina)**:
@@ -404,7 +430,7 @@ MetalSharp streams games with [Sunshine](https://github.com/LizardByte/Sunshine)
 
 Good to know:
 
-- Sunshine on macOS is experimental. Gamepads are not supported, so use Moonlight's touch controls.
+- Sunshine on macOS is experimental. A gamepad connected to the phone reaches the game only with Sunshine's own Virtual HID Broker, a paid add-on from Sunshine's makers that MetalSharp does not install; without it, use Moonlight's touch controls. A gamepad connected to the Mac works as always.
 - macOS asks for **Screen Recording** permission the first time you stream. Approve it.
 - Ports 47984–48010 must be reachable between the two devices.
 - **Unpair all devices** removes every paired device.
