@@ -8038,10 +8038,16 @@ mod tests {
         let icon = std::fs::read_to_string(super::asset_path("theme-galaxy.svg")).unwrap();
         assert!(icon.starts_with("<svg") && icon.contains("currentColor"));
         for theme in super::PreviewTheme::ALL {
-            // Dark and Light are black and white UIs (black_and_white_themes)
+            // Dark and Light are black and white UIs (black_and_white_themes); Ocean, Honey and Neon have
+            // backgrounds of their own, as Space has
             if matches!(
                 theme,
-                super::PreviewTheme::Space | super::PreviewTheme::Dark | super::PreviewTheme::Light
+                super::PreviewTheme::Space
+                    | super::PreviewTheme::Dark
+                    | super::PreviewTheme::Light
+                    | super::PreviewTheme::Ocean
+                    | super::PreviewTheme::Honey
+                    | super::PreviewTheme::Neon
             ) {
                 continue;
             }
@@ -8074,7 +8080,7 @@ mod tests {
         assert_eq!(dark.tone(), Tone::Black);
         // the color themes keep their colors; Skeleton is gone, and Lava is a calm cabernet
         assert_eq!(super::PreviewTheme::Forest.tone(), Tone::Keep);
-        assert_eq!(super::PreviewTheme::ALL.len(), 7);
+        assert_eq!(super::PreviewTheme::ALL.len(), 10);
         assert!(
             super::PreviewTheme::ALL
                 .iter()
