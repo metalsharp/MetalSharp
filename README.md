@@ -34,6 +34,12 @@ Download your preferred DMG, and run it. Move MetalSharp into the applications f
 
 You can also Install with Homebrew: [Homebrew-Installs](https://github.com/metalsharp/MetalSharp/blob/main/docs/Homebrew.md)
 
+<div align="center">
+
+<img width="1552" height="1008" alt="Screenshot 2026-12-19 at 8 58 53 PM" src="https://github.com/user-attachments/assets/c14471fa-a8c2-49a9-b57d-1057c2843927" />
+
+</div>
+
 ## Graphics Routes
 
 - To launch your game, save your desired pipeline in MetalSharp and launch through MetalSharp.
