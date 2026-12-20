@@ -18,7 +18,9 @@
 
 <div align="center">
 
-<img width="1511" height="1059" alt="Screenshot 2026-12-16 at 6 05 08 AM" src="https://github.com/user-attachments/assets/0d2e5a99-da5b-44ad-8a1f-a68cf334d1a0" />
+<a href="https://youtu.be/_xZARlJZ_iE"><img width="640" alt="Watch the MetalSharp overview on YouTube" src="https://i.ytimg.com/vi/_xZARlJZ_iE/sddefault.jpg" /></a>
+
+<a href="https://youtu.be/_xZARlJZ_iE">▶ Watch the MetalSharp overview on YouTube</a>
 
 
 </div>
