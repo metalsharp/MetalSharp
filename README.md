@@ -18,9 +18,7 @@
 
 <div align="center">
 
-<a href="https://youtu.be/_xZARlJZ_iE"><img width="640" alt="Watch the MetalSharp overview on YouTube" src="https://i.ytimg.com/vi/_xZARlJZ_iE/sddefault.jpg" /></a>
-
-<a href="https://youtu.be/_xZARlJZ_iE">▶ Watch the MetalSharp overview on YouTube</a>
+[![MetalSharp Overview](docs/assets/overview-video.jpg)](https://youtu.be/_xZARlJZ_iE)
 
 
 </div>
