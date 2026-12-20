@@ -9,9 +9,7 @@
 <a href="https://github.com/metalsharp/MetalSharp/releases/tag/v1.15.0"><img src="https://img.shields.io/github/v/release/metalsharp/MetalSharp?filter=v1.15.0&style=for-the-badge" alt="Release"></a>
 <a href="https://github.com/metalsharp/MetalSharp/releases"><img src="https://img.shields.io/github/downloads/metalsharp/MetalSharp/total?style=for-the-badge" alt="Downloads"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-purple.svg?style=for-the-badge" alt="License"></a>
-<a href="https://discord.gg/H3YrTQ9ZJU"><img src="https://img.shields.io/badge/Discord-Join%20Chat-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
-
-**[Redesign MetalSharp and win $100](https://github.com/metalsharp/MetalSharp/discussions/896):** Entries close December 19, 2026 at 5:00 PM MST. 
+<a href="https://discord.gg/H3YrTQ9ZJU"><img src="https://img.shields.io/badge/Discord-Join%20Chat-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a> 
 
 </div>
 
