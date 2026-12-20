@@ -1,0 +1,109 @@
+diff --git a/src-tauri/src/start_menu_tiles.rs b/src-tauri/src/start_menu_tiles.rs
+index c9c19e1..bbfd662 100644
+--- a/src-tauri/src/start_menu_tiles.rs
++++ b/src-tauri/src/start_menu_tiles.rs
+@@ -35,6 +35,27 @@ fn get_app_tiles_dir(app_handle: &AppHandle) -> PathBuf {
+     return app_tiles_dir;
+ }
+ 
++#[cfg(target_os = "macos")]
++// macOS has no start menu tiles: a folder that never exists.
++fn get_app_tiles_dir(_app_handle: &AppHandle) -> PathBuf {
++    return PathBuf::from("/var/empty/steam-art-manager-no-tiles");
++}
++
++#[cfg(target_os = "macos")]
++// Gets the app info from the shortcut file. (macOS: there are none)
++fn get_appinfo_from_shortcut(
++    _filename_str: &str,
++    _shortcut_path: PathBuf,
++) -> Option<(String, String)> {
++    return None;
++}
++
++#[cfg(target_os = "macos")]
++// Writes the app tile to the shortcut file. (macOS: there are none)
++fn write_app_tile(_tile_path: String, _icon_path: String) -> bool {
++    return false;
++}
++
+ #[cfg(target_os = "windows")]
+ // Gets the app info from the shortcut file. (Windows)
+ fn get_appinfo_from_shortcut(
+@@ -118,8 +139,14 @@ pub fn get_apps_with_tiles(app_handle: AppHandle) -> String {
+ 
+     let mut app_tiles: Map<String, Value> = Map::new();
+ 
+-    let app_tiles_dir_contents =
+-        fs::read_dir(app_tiles_dir).expect("Should have been able to read app tiles directory.");
++    // macOS has no start menu tiles, and the folder can be missing elsewhere.
++    let app_tiles_dir_contents = match fs::read_dir(app_tiles_dir) {
++        Ok(contents) => contents,
++        Err(_) => {
++            return serde_json::to_string(&app_tiles)
++                .expect("Should have been able to serialize map.")
++        }
++    };
+ 
+     for dir_entry in app_tiles_dir_contents {
+         let entry = dir_entry.expect("Should have been able to get directory entry.");
+diff --git a/src-tauri/src/steam/lifecycle.rs b/src-tauri/src/steam/lifecycle.rs
+index 029a452..13f1d15 100644
+--- a/src-tauri/src/steam/lifecycle.rs
++++ b/src-tauri/src/steam/lifecycle.rs
+@@ -80,6 +80,21 @@ fn start_steam_silent(steam_path: &Path) -> std::io::Result<()> {
+     #[cfg(target_os = "windows")]
+     let mut cmd = Command::new(steam_path.join("steam.exe"));
+ 
++    // On macOS the Steam this app edits is usually a Windows Steam in a Wine
++    // prefix, which only its launcher can start: say so instead of guessing.
++    #[cfg(target_os = "macos")]
++    let mut cmd = {
++        if steam_path.join("steam.exe").exists() || !Path::new("/Applications/Steam.app").exists() {
++            return Err(std::io::Error::new(
++                std::io::ErrorKind::Unsupported,
++                "Start Steam from the launcher that runs it.",
++            ));
++        }
++        let mut c = Command::new("/usr/bin/open");
++        c.args(["-g", "-a", "Steam", "--args"]);
++        c
++    };
++
+     cmd.arg("-silent");
+     cmd.arg("-cef-enable-remote-debugging");
+ 
+diff --git a/src-tauri/src/steam/local_files/file_paths.rs b/src-tauri/src/steam/local_files/file_paths.rs
+index 3a2c01c..ccc588d 100644
+--- a/src-tauri/src/steam/local_files/file_paths.rs
++++ b/src-tauri/src/steam/local_files/file_paths.rs
+@@ -8,7 +8,7 @@ use winreg::{RegKey, enums::*};
+ 
+ use tauri::AppHandle;
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "macos"))]
+ use home::home_dir;
+ 
+ #[cfg(target_os = "windows")]
+@@ -61,6 +61,20 @@ pub fn get_steam_root_dir() -> Result<PathBuf, String> {
+     }
+ }
+ 
++#[cfg(target_os = "macos")]
++/// Gets the steam root dir for macOS systems: the native Steam's folder.
++/// A Windows Steam inside a Wine prefix is set in the app's settings instead.
++pub fn get_steam_root_dir() -> Result<PathBuf, String> {
++    let pc_home_dir: PathBuf = home_dir().expect("Couldn't get user's home dir.");
++    let steam_dir: PathBuf = pc_home_dir.join("Library/Application Support/Steam");
++
++    if steam_dir.exists() {
++        return Ok(steam_dir);
++    } else {
++        return Err(String::from("Steam install path does not exist."));
++    }
++}
++
+ /// Gets the steam grids directory.
+ pub fn get_grids_directory(
+     app_handle: &AppHandle,

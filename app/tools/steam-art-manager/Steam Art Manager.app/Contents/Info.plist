@@ -8,8 +8,6 @@
 	<string>Steam Art Manager</string>
 	<key>CFBundleExecutable</key>
 	<string>steam-art-manager</string>
-	<key>CFBundleIconFile</key>
-	<string>icon.icns</string>
 	<key>CFBundleIdentifier</key>
 	<string>dev.tormak.steam-art-manager</string>
 	<key>CFBundleInfoDictionaryVersion</key>
@@ -19,15 +17,17 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>3.19.1</string>
+	<string>3.32.0</string>
 	<key>CFBundleVersion</key>
-	<string>3.19.1</string>
+	<string>3.32.0</string>
 	<key>CSResourcesFileMapped</key>
 	<true/>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>10.13</string>
+	<key>CFBundleIconFile</key>
+	<string>icon.icns</string>
 	<key>LSRequiresCarbon</key>
 	<true/>
 	<key>NSHighResolutionCapable</key>
