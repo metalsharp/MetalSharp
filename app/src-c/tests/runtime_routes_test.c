@@ -635,6 +635,35 @@ static void test_steamwebhelper_update(const char* root) {
     free(src);
 }
 
+/* MetalSharp-Wine-x86_64.app runs Steam's own webhelper: a deployed wrapper is taken out, and a webhelper a Steam
+ * update installed is kept over an older _real. */
+static void test_x86_64_app_own_webhelper(const char* root) {
+    pid_t child = fork(); /* what it sets stays out of the other tests */
+    int status = 0;
+    assert(child >= 0);
+    if (child > 0) {
+        assert(waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+        return;
+    }
+    char* home = join(root, "own-webhelper-home");
+    char* steam = join(home, "prefix-steam/drive_c/Program Files (x86)/Steam");
+    char* real = join(steam, "bin/cef/cef.win64/steamwebhelper_real.exe");
+    uint32_t crc = 0;
+    fixture(home, "runtime/wine/.metalsharp-x86_64-app", "");
+    setenv("METALSHARP_HOME", home, 1);
+    sized_fixture(steam, "bin/cef/cef.win64/steamwebhelper.exe", 17408, 'W');
+    sized_fixture(steam, "bin/cef/cef.win64/steamwebhelper_real.exe", 150000, 'S');
+    fixture(steam, "bin/cef/cef.win64/.ms_wrapper_deployed", "deployed");
+    sized_fixture(steam, "bin/cef/cef.win7x64/steamwebhelper.exe", 160000, 'N');
+    sized_fixture(steam, "bin/cef/cef.win7x64/steamwebhelper_real.exe", 140000, 'O');
+    ensure_steam_launch_ready(home, steam);
+    assert(steamwebhelper_wrappers_ready(steam));
+    assert(fixture_size(steam, "bin/cef/cef.win64/steamwebhelper.exe", &crc) == 150000);
+    assert(access(real, F_OK) != 0);
+    assert(fixture_size(steam, "bin/cef/cef.win7x64/steamwebhelper.exe", &crc) == 160000);
+    _exit(0);
+}
+
 typedef struct {
     unsigned char bytes[2048];
     size_t length;
@@ -1834,6 +1863,7 @@ int main(int argc, char** argv) {
     test_ubisoft_idle_prefix_stop(home);
     test_wine_sdl_link(home);
     test_steamwebhelper_update(home);
+    test_x86_64_app_own_webhelper(home);
     test_steam_shortcuts();
     test_d3dmetal_runtime_choice(home);
     test_cs2_d3dmetal_cursor(home);
