@@ -20,21 +20,27 @@ trap cleanup EXIT
   echo "MetalSharp Steam CEF directory not found: $CEF_ROOT" >&2
   exit 1
 }
-command -v unzstd >/dev/null || {
-  echo "unzstd not found; install zstd first." >&2
-  exit 1
-}
-
-mkdir -p "${ARCHIVE%/*}"
-curl --fail --location --retry 3 --retry-delay 1 \
-  --silent --show-error -o "$DOWNLOAD" "$URL"
-mv -f "$DOWNLOAD" "$ARCHIVE"
+# MetalSharp Wine runs Steam's own webhelper; only a runtime still from the bundles needs the wrapper.
+own=0
+[ ! -f "$MS_HOME/runtime/wine/.metalsharp-x86_64-app" ] || own=1
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/metalsharp-steam-fix.XXXXXX")"
-tar --use-compress-program=unzstd -xf "$ARCHIVE" -C "$tmp"
+if [ "$own" = 0 ]; then
+  command -v unzstd >/dev/null || {
+    echo "unzstd not found; install zstd first." >&2
+    exit 1
+  }
 
-wrapper="$tmp/steam/steamwebhelper.exe"
-printf '%s  %s\n' "$WRAPPER_SHA" "$wrapper" | shasum -a 256 -c - >/dev/null
+  mkdir -p "${ARCHIVE%/*}"
+  curl --fail --location --retry 3 --retry-delay 1 \
+    --silent --show-error -o "$DOWNLOAD" "$URL"
+  mv -f "$DOWNLOAD" "$ARCHIVE"
+
+  tar --use-compress-program=unzstd -xf "$ARCHIVE" -C "$tmp"
+
+  wrapper="$tmp/steam/steamwebhelper.exe"
+  printf '%s  %s\n' "$WRAPPER_SHA" "$wrapper" | shasum -a 256 -c - >/dev/null
+fi
 
 count=0
 for cef_dir in "$CEF_ROOT"/cef.*; do
@@ -45,9 +51,18 @@ for cef_dir in "$CEF_ROOT"/cef.*; do
   marker="$cef_dir/.ms_wrapper_deployed"
 
   [ -e "$original" ] || [ -e "$real" ] || continue
+  count=$((count + 1))
 
   original_size=0
   [ -f "$original" ] && original_size=$(wc -c < "$original" | tr -d '[:space:]')
+
+  if [ "$own" = 1 ]; then
+    if [ "$original_size" -le "$MAX" ] && [ -f "$real" ]; then
+      mv -f "$real" "$original"
+      rm -f "$marker"
+    fi
+    continue
+  fi
 
   # A full-size steamwebhelper.exe is Steam's own, freshly installed by a
   # client update: it always becomes steamwebhelper_real.exe, never deleted.
@@ -64,8 +79,6 @@ for cef_dir in "$CEF_ROOT"/cef.*; do
     echo "No original Steam webhelper was available in $cef_dir" >&2
     exit 1
   }
-
-  count=$((count + 1))
 done
 
 [ "$count" -gt 0 ] || {
@@ -109,6 +122,7 @@ for manifest in "$PACKAGE_DIR"/*.installed; do
     want_size=${fields%%;*}
     want_crc=${fields##*;}
     real="$CEF_ROOT/$cef_name/steamwebhelper_real.exe"
+    [ "$own" = 0 ] || real="$CEF_ROOT/$cef_name/steamwebhelper.exe"
     [ -f "$CEF_ROOT/$cef_name/steamwebhelper.exe" ] || continue
     read -r have_crc have_size _ < <(cksum -o 3 "$real" 2>/dev/null || echo "0 0")
     [ "$have_crc" = "$want_crc" ] && [ "$have_size" = "$want_size" ] && continue
@@ -137,4 +151,8 @@ for manifest in "$PACKAGE_DIR"/*.installed; do
 done
 [ "$stale" = 0 ] || exit 1
 
-echo "Deployed MetalSharp Steam webhelper wrapper to $count CEF directories."
+if [ "$own" = 1 ]; then
+  echo "Steam runs its own webhelper in $count CEF directories."
+else
+  echo "Deployed MetalSharp Steam webhelper wrapper to $count CEF directories."
+fi
