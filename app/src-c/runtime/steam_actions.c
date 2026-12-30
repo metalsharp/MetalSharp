@@ -3762,7 +3762,7 @@ static char* spawn_wine_for_pipeline(const char* home, const char* pipeline, uns
                        ? steam_helper_app_path()
                        : NULL;
     /* FEX uses Steam's original webhelper without CEF compatibility flags.
-     * x86_64 retains the flags and compatibility wrapper. */
+     * x86_64 keeps the flags (#776). */
     bool plain_client = ms_wine_is_fex() && id == 0 && is_steam_client_executable(first);
     if (plain_client) {
         static const char* const cef_flags[] = {"-no-cef-sandbox", "-cef-single-process", "-noverifyfiles",
@@ -4648,8 +4648,10 @@ done:
     return cached;
 }
 
-/* MetalSharp Wine (the fex build) runs Steam's own webhelper: Steam's UI does not load through the
- * wrapper there. Where a wrapper was deployed, Steam's webhelper goes back to steamwebhelper.exe. */
+static bool refresh_stale_steamwebhelpers(const char* home, const char* steam_dir);
+
+/* MetalSharp Wine runs Steam's own webhelper: its kernelbase adds the CEF arguments the wrapper added.
+ * Where a wrapper was deployed, Steam's webhelper goes back to steamwebhelper.exe. */
 static void restore_steam_webhelpers(const char* steam_dir) {
     char* cef_root = steam_dir ? join(steam_dir, "bin/cef") : NULL;
     DIR* dir = cef_root ? opendir(cef_root) : NULL;
@@ -4687,7 +4689,8 @@ static void restore_steam_webhelpers(const char* steam_dir) {
  * replaced (what Fix Steam does). */
 static void deploy_steamwebhelper_wrapper(const char* home, const char* steam_dir, bool refresh) {
     char* wrapper;
-    if (ms_wine_is_fex()) {
+    if (ms_wine_metalsharp_launch_model()) {
+        (void)refresh_stale_steamwebhelpers(home, steam_dir);
         restore_steam_webhelpers(steam_dir);
         return;
     }
@@ -4982,8 +4985,8 @@ static bool refresh_stale_steamwebhelpers(const char* home, const char* steam_di
 }
 
 static void ensure_steam_launch_ready(const char* home, const char* steam_dir) {
-    if (ms_wine_is_fex()) {
-        restore_steam_webhelpers(steam_dir);
+    if (ms_wine_metalsharp_launch_model()) {
+        deploy_steamwebhelper_wrapper(home, steam_dir, false);
         return;
     }
     char* cef_root = steam_dir ? join(steam_dir, "bin/cef") : NULL;
@@ -5033,7 +5036,7 @@ static bool steamwebhelper_wrappers_ready(const char* steam_dir) {
         free(cef_root);
         return false;
     }
-    if (ms_wine_is_fex()) {  /* no wrapper there (restore_steam_webhelpers) */
+    if (ms_wine_metalsharp_launch_model()) {  /* no wrapper there (restore_steam_webhelpers) */
         closedir(dir);
         free(cef_root);
         return true;

@@ -2316,18 +2316,15 @@ static bool fex_stage_support_assets(const char* home) {
 }
 
 static bool fex_stage_scripts_tools(const char* home) {
-    char contents[PATH_MAX], share[PATH_MAX];
     /* MetalSharp.app/Contents/Resources, also when MetalSharp Wine was downloaded into downloads/. */
     char* resources = ms_app_resources_path("configs");
     char* slash = resources ? strrchr(resources, '/') : NULL;
-    bool ok = slash && ms_wine_app_contents(home, contents, sizeof(contents)) &&
-              snprintf(share, sizeof(share), "%s/share/metalsharp", contents) < (int)sizeof(share);
+    bool ok = slash != NULL;
     if (ok) {
         *slash = '\0';
         ok = fex_stage_tree(resources, "configs", home, "scripts/tools/configs") &&
              fex_stage_tree(resources, "scripts/tools/native", home, "scripts/tools/native") &&
-             fex_stage_tree(resources, "scripts/tools/updater", home, "scripts/tools/updater") &&
-             fex_stage_tree(share, "tools/cef", home, "scripts/tools/cef");
+             fex_stage_tree(resources, "scripts/tools/updater", home, "scripts/tools/updater");
     }
     free(resources);
     return ok;

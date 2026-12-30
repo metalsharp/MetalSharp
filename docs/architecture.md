@@ -191,7 +191,7 @@ Wine Steam owns the account, downloads and sessions. MetalSharp owns the route, 
 
 - `POST /steam/launch` starts Wine Steam. `POST /steam/launch-game` starts a game.
 - A game normally starts through the Steam client with its route in `launch.env`. A few games start directly, with Steam running for the Steam API (`fex_direct_launch_game`).
-- On the x86_64 runtime, Steam's `steamwebhelper.exe` is replaced by MetalSharp's wrapper; the original is kept as `steamwebhelper_real.exe` (marker `.ms_wrapper_deployed`).
+- Steam runs its own `steamwebhelper.exe`; MetalSharp Wine's kernelbase adds the CEF arguments it needs. Only an x86_64 runtime still from the bundles replaces it with MetalSharp's wrapper and keeps the original as `steamwebhelper_real.exe` (marker `.ms_wrapper_deployed`).
 - macOS Steam is separate: `POST /steam/mac-launch`, `/steam/mac-launch-game`, `/steam/mac-stop`.
 - SteamCMD installs: `/steamcmd/*`.
 
