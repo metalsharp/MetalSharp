@@ -292,9 +292,8 @@ impl SharpPreview {
         body: gpui::Div,
     ) -> gpui::Stateful<gpui::Div> {
         let banner = match art {
-            Some(art) => crate::artwork::art_img(art)
+            Some(art) => crate::artwork::art_img(art, ObjectFit::Cover)
                 .size_full()
-                .object_fit(ObjectFit::Cover)
                 .into_any_element(),
             None => div()
                 .size_full()

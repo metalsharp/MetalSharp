@@ -878,20 +878,7 @@ done:
     return out;
 }
 
-typedef struct {
-    const ms_store_game* game;
-    const char* executable;
-} epic_launcher_game_process;
-
-static bool epic_launcher_match_game(pid_t pid, pid_t group, const char* command, void* context) {
-    const epic_launcher_game_process* target = context;
-    (void)group;
-    return ms_store_command_runs(command, target->executable) &&
-           (ms_store_command_in_windows_dir(command, target->game->windows_path) ||
-            ms_store_contains_ci(command, target->game->path) || ms_store_process_cwd_within(pid, target->game->path));
-}
-
-void ms_epic_launcher_register_running_games(const char* home) {
+void ms_epic_launcher_index_games(const char* home, ms_game_index* index) {
     epic_launcher_game* games = NULL;
     size_t count;
     char* launcher = epic_launcher_executable(home);
@@ -902,13 +889,9 @@ void ms_epic_launcher_register_running_games(const char* home) {
     count = epic_launcher_scan(home, &games);
     for (size_t i = 0; i < count; i++) {
         char* executable = NULL;
-        pid_t pid = 0;
-        if (ms_store_game_executable(home, &EPIC_LAUNCHER_PROVIDER, &games[i].game, &executable) >= 0 && executable) {
-            epic_launcher_game_process target = {&games[i].game, executable};
-            (void)ms_store_wine_processes(home, epic_launcher_match_game, &target, 0, &pid, NULL);
-            if (pid > 1)
-                ms_process_register_game_executable(epic_launcher_appid(games[i].game.id), pid, executable);
-        }
+        const ms_store_game* game = &games[i].game;
+        if (ms_store_game_executable(home, &EPIC_LAUNCHER_PROVIDER, game, &executable) >= 0 && executable)
+            ms_game_index_add(index, epic_launcher_appid(game->id), game->path, game->windows_path, executable);
         free(executable);
     }
     free(games);

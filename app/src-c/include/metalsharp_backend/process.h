@@ -6,6 +6,15 @@
 #include <sys/types.h>
 char* ms_process_launch_auto_json(const char*, const char*, size_t, int*);
 char* ms_process_running_json(const char*);
+/* Store discovery records install metadata only, never process identity. */
+typedef struct ms_game_index ms_game_index;
+void ms_game_index_add(ms_game_index* index, unsigned appid, const char* path, const char* windows_path,
+                       const char* executable);
+void ms_game_index_invalidate(void);
+void ms_ubisoft_index_games(const char* home, ms_game_index* index);
+void ms_rockstar_index_games(const char* home, ms_game_index* index);
+void ms_battlenet_index_games(const char* home, ms_game_index* index);
+void ms_epic_launcher_index_games(const char* home, ms_game_index* index);
 char* ms_process_kill_json(const char*, const char*, size_t, int*);
 char* ms_process_force_quit_json(const char*, int*);
 char* ms_process_force_kill_json(const char*, int*);

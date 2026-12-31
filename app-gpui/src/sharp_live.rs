@@ -142,6 +142,7 @@ pub(super) struct SharpLive {
     pub active: bool,
     pub loaded: bool,
     polling: bool,
+    background: bool,
     tick: u64,
     in_flight: HashSet<&'static str>,
 }
@@ -177,6 +178,12 @@ impl SharpPreview {
         self.state.notice.clear();
         if let Some(cache) = crate::artwork::cache(cx) {
             cx.observe(&cache, |_, _, cx| cx.notify()).detach();
+        }
+    }
+
+    pub fn set_foreground(&mut self, active: bool) {
+        if let Some(live) = &mut self.live {
+            live.background = !active;
         }
     }
 
@@ -223,9 +230,17 @@ impl SharpPreview {
                         live.oauth = None;
                         this.finish_oauth(result, cx);
                     }
+                    let live = this.live.as_ref().unwrap();
+                    let slow = live.background && tick % 120 != 0;
+                    let check_gj = !slow || !live.gj_running.is_empty();
+                    let check_sharp = !slow || !live.sharp_running.is_empty();
                     if tick % 3 == 0 {
-                        this.refresh_gamejolt_running(cx);
-                        this.refresh_sharp_running(cx);
+                        if check_gj {
+                            this.refresh_gamejolt_running(cx);
+                        }
+                        if check_sharp {
+                            this.refresh_sharp_running(cx);
+                        }
                     }
                     if tick % 4 == 0 {
                         let live = this.live.as_ref().unwrap();
@@ -1403,6 +1418,11 @@ impl SharpPreview {
                     |this, r, cx| {
                         if r.as_ref().is_some_and(is_ok) {
                             this.live_mut().gj_storage = r;
+                            if let Some(live) = crate::live::Live::get(cx) {
+                                crate::mini_browser::set_gamejolt_download_dir(
+                                    crate::host_actions::gamejolt_download_dir(&live.home()),
+                                );
+                            }
                             this.sync_gamejolt(true, cx);
                         } else {
                             toast::error(

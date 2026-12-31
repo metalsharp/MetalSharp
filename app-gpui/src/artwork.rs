@@ -23,7 +23,7 @@ use std::{
     io::Cursor,
     path::{Path, PathBuf},
     sync::{Condvar, Mutex, OnceLock},
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -219,12 +219,89 @@ struct Fetched {
     animated: bool,
 }
 
-/// Artwork image with a stable element id. GPUI only advances the frames of
-/// an animated GIF/WebP when the `img` has an id to keep its frame state in.
-pub fn art_img(path: PathBuf) -> gpui::Stateful<gpui::Img> {
-    let id = gpui::SharedString::from(format!("art:{}", path.display()));
-    use gpui::InteractiveElement;
-    gpui::img(path).id(id)
+struct Playback {
+    frame: usize,
+    // Dropping the element's state cancels its timer.
+    _timer: gpui::Task<()>,
+}
+
+impl Playback {
+    fn start(image: &gpui::RenderImage, cx: &mut Context<Self>) -> Self {
+        // Covers with the same cadence should wake together, not turn a grid
+        // of slow GIFs into a continuous stream of unrelated redraws.
+        static EPOCH: OnceLock<Instant> = OnceLock::new();
+        let epoch = *EPOCH.get_or_init(Instant::now);
+        let mut cycle = Duration::ZERO;
+        let ends: Vec<_> = (0..image.frame_count())
+            .map(|i| {
+                cycle += Duration::from(image.delay(i)).max(Duration::from_millis(16));
+                cycle
+            })
+            .collect();
+        let position = move || {
+            let phase = epoch.elapsed().as_nanos() % cycle.as_nanos();
+            let frame = ends.partition_point(|end| end.as_nanos() <= phase);
+            (frame, ends[frame] - Duration::from_nanos(phase as u64))
+        };
+        let (frame, mut delay) = position();
+        let timer = cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(delay).await;
+                let (next, wait) = position();
+                delay = wait;
+                if this
+                    .update(cx, |state, cx| {
+                        if state.frame != next {
+                            state.frame = next;
+                            cx.notify();
+                        }
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        });
+        Playback {
+            frame,
+            _timer: timer,
+        }
+    }
+}
+
+/// GPUI's stateful Img requests every display refresh even when the frame
+/// hasn't changed. Keep its asset cache and atlas, but wake at image delays.
+pub fn art_img(path: PathBuf, fit: gpui::ObjectFit) -> impl gpui::IntoElement + gpui::Styled {
+    gpui::canvas(
+        move |bounds, window, cx| {
+            if !bounds.intersects(&window.content_mask().bounds) {
+                return None;
+            }
+            let image = window
+                .use_asset::<gpui::ImgResourceLoader>(&path.into(), cx)?
+                .ok()?;
+            let frame = if image.frame_count() > 1
+                && !crate::motion::reduced()
+                && (window.is_window_active() || crate::vr_panel::is_panel(window))
+            {
+                window
+                    .use_keyed_state(("art-playback", image.id.0), cx, |_, cx| {
+                        Playback::start(&image, cx)
+                    })
+                    .read(cx)
+                    .frame
+            } else {
+                0
+            };
+            Some((image, frame))
+        },
+        move |bounds, image, window, _| {
+            if let Some((image, frame)) = image {
+                let rect = fit.get_bounds(bounds, image.size(frame));
+                let _ = window.paint_image(rect, Default::default(), image, frame, false);
+            }
+        },
+    )
 }
 
 impl ArtCache {
@@ -314,7 +391,6 @@ impl ArtCache {
                 }
                 None if entry.full == full && now.saturating_sub(entry.fetched) < MISS_TTL_SECS => {
                     self.states.insert(key, ArtState::Missing);
-                    cx.notify();
                     return;
                 }
                 _ => {}
@@ -428,6 +504,9 @@ impl ArtCache {
         }
         self.jobs.remove(&key);
         let now = unix_now();
+        let changed = fetched.as_ref().is_some_and(|art| {
+            !matches!(self.states.get(&key), Some(ArtState::Ready(path)) if path == &art.path)
+        });
         match fetched {
             Some(fetched) => {
                 let previous = self.index.entries.get(&key).and_then(|e| e.file.clone());
@@ -472,7 +551,9 @@ impl ArtCache {
             }
         }
         self.schedule_save(cx);
-        cx.notify();
+        if changed {
+            cx.notify();
+        }
     }
 
     /// Remove a cache file this module owns; local originals are left alone.
@@ -572,6 +653,7 @@ struct Job {
 
 #[derive(Default)]
 struct Queues {
+    paused: bool,
     urgent: VecDeque<Job>,
     background: VecDeque<Job>,
 }
@@ -588,44 +670,58 @@ impl Pool {
             Priority::Urgent => queues.urgent.push_back(job),
             Priority::Background => queues.background.push_back(job),
         }
-        drop(queues);
-        self.ready.notify_one();
+        if !queues.paused {
+            self.ready.notify_one();
+        }
     }
 
     fn next(&self) -> Job {
         let mut queues = self.queues.lock().unwrap();
         loop {
-            if let Some(job) = queues.urgent.pop_front() {
-                return job;
-            }
-            if let Some(job) = queues.background.pop_front() {
-                return job;
+            if !queues.paused {
+                if let Some(job) = queues
+                    .urgent
+                    .pop_front()
+                    .or_else(|| queues.background.pop_front())
+                {
+                    return job;
+                }
             }
             queues = self.ready.wait(queues).unwrap();
         }
     }
 }
 
+static POOL: std::sync::LazyLock<Pool> = std::sync::LazyLock::new(|| Pool {
+    queues: Mutex::new(Queues::default()),
+    ready: Condvar::new(),
+});
+
+/// Let current fetches finish, but don't start new ones behind a game.
+pub fn set_paused(paused: bool) {
+    let mut queues = POOL.queues.lock().unwrap();
+    queues.paused = paused;
+    if !paused && (!queues.urgent.is_empty() || !queues.background.is_empty()) {
+        POOL.ready.notify_all();
+    }
+}
+
 fn pool() -> &'static Pool {
-    static POOL: OnceLock<&'static Pool> = OnceLock::new();
-    POOL.get_or_init(|| {
-        let pool: &'static Pool = Box::leak(Box::new(Pool {
-            queues: Mutex::new(Queues::default()),
-            ready: Condvar::new(),
-        }));
+    static WORKERS: std::sync::LazyLock<()> = std::sync::LazyLock::new(|| {
         for n in 0..FETCH_WORKERS {
             let _ = std::thread::Builder::new()
                 .name(format!("metalsharp-artwork-{n}"))
                 .spawn(move || {
                     loop {
-                        let job = pool.next();
+                        let job = POOL.next();
                         let result = fetch_first(&job);
                         let _ = job.reply.send(result);
                     }
                 });
         }
-        pool
-    })
+    });
+    std::sync::LazyLock::force(&WORKERS);
+    &POOL
 }
 
 pub(crate) fn http_agent() -> &'static ureq::Agent {

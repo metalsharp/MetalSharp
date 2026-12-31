@@ -16,7 +16,6 @@ char* ms_epic_launcher_stop_json(const char* home, int* status);
 char* ms_epic_launcher_launch_game_json(const char* home, const char* body, size_t body_length, int* status);
 char* ms_epic_launcher_save_pipeline_json(const char* home, const char* body, size_t body_length, int* status);
 char* ms_epic_launcher_save_executable_json(const char* home, const char* body, size_t body_length, int* status);
-void ms_epic_launcher_register_running_games(const char* home);
 /* The library's appid of a launcher game's AppName (bottles/epiclauncher_<appid>, GET /game/running). */
 unsigned ms_epic_launcher_appid(const char* id);
 /* The launcher's link that starts app: catalog is "<namespace>:<item>" (its manifest's), or empty. */

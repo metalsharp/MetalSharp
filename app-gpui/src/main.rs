@@ -1,6 +1,7 @@
 #[macro_use]
 mod i18n;
 
+mod activity;
 mod app_menu;
 mod artwork;
 mod backend;

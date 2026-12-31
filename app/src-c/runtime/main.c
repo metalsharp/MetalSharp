@@ -10,6 +10,7 @@
 #include "metalsharp_backend/wine_runtime.h"
 
 #include <errno.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,6 +22,8 @@
 extern char** environ;
 
 static volatile sig_atomic_t stop_requested = 0;
+static int stop_pipe[2];
+static pid_t server_pid;
 
 static bool inherited_runtime_variable(const char* name, size_t name_length) {
     static const char* const prefixes[] = {"WINE",   "PROTON_", "STEAM_COMPAT_", "DXVK_",
@@ -68,8 +71,16 @@ static void sanitize_inherited_runtime_environment(void) {
 
 static void request_stop(int signal_number) {
     (void)signal_number;
+    int saved_errno = errno;
     stop_requested = 1;
     ms_process_request_background_shutdown();
+    /* A worker may get the signal instead of the server thread. Never wake
+     * the parent from a forked child that hasn't reached exec yet. */
+    if (getpid() == server_pid) {
+        while (write(stop_pipe[1], "q", 1) < 0 && errno == EINTR) {
+        }
+    }
+    errno = saved_errno;
 }
 
 static void sleep_half_second(void) {
@@ -99,6 +110,12 @@ int main(void) {
         sigset_t unblocked;
         sigemptyset(&unblocked);
         (void)sigprocmask(SIG_SETMASK, &unblocked, NULL);
+    }
+    server_pid = getpid();
+    if (pipe(stop_pipe) < 0 || fcntl(stop_pipe[0], F_SETFD, FD_CLOEXEC) < 0 ||
+        fcntl(stop_pipe[1], F_SETFD, FD_CLOEXEC) < 0 || fcntl(stop_pipe[1], F_SETFL, O_NONBLOCK) < 0) {
+        perror("backend shutdown pipe");
+        return EXIT_FAILURE;
     }
     (void)signal(SIGINT, request_stop);
     (void)signal(SIGTERM, request_stop);
@@ -143,7 +160,7 @@ int main(void) {
         ms_rosetta_after_macos_upgrade_async(context.metalsharp_home);
 
     for (attempt = 1; attempt <= 30 && !stop_requested; ++attempt) {
-        if (ms_http_serve_unix(socket_path, &stop_requested, ms_backend_handle, &context,
+        if (ms_http_serve_unix(socket_path, stop_pipe[0], ms_backend_handle, &context,
                                token_mode == 1 ? client_token : NULL) == 0)
             break;
         if (attempt == 30) {

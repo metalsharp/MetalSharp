@@ -98,26 +98,22 @@ impl MetalSharpApp {
     }
 
     /// Owned Steam games without a local install, sorted by name.
-    pub(super) fn uninstalled_games(&self) -> Vec<LibGame> {
+    pub(super) fn uninstalled_games(&self) -> Vec<&LibGame> {
         let query = self.search_query.trim().to_lowercase();
-        let mut games: Vec<LibGame> = self
+        let mut games: Vec<_> = self
             .live
             .library
             .iter()
             .filter(|g| !g.installed && g.page() == LibraryPage::Steam && g.appid != 0)
             .filter(|g| !self.is_hidden(g))
             .filter(|g| query.is_empty() || g.name.to_lowercase().contains(&query))
-            .cloned()
             .collect();
-        games.sort_by_key(|g| g.name.to_lowercase());
+        games.sort_by_cached_key(|g| g.name.to_lowercase());
         games
     }
 
     pub(super) fn show_uninstalled(&mut self, cx: &mut Context<Self>) {
         self.collection_view = CollectionView::Uninstalled;
-        for game in self.uninstalled_games() {
-            self.request_art(&game, cx);
-        }
         self.poll_steamcmd_installs(cx);
         cx.notify();
     }
@@ -482,7 +478,7 @@ impl MetalSharpApp {
     }
 
     pub(super) fn render_uninstalled_card(
-        &mut self,
+        &self,
         game: &LibGame,
         index: usize,
         card_width: f32,
@@ -569,10 +565,9 @@ impl MetalSharpApp {
             .bg(rgb(crate::page_palette::tc(0x242729)))
             .shadow_lg()
             .child(match art {
-                Some(art) => crate::artwork::art_img(art)
+                Some(art) => crate::artwork::art_img(art, ObjectFit::Cover)
                     .w_full()
                     .h_full()
-                    .object_fit(ObjectFit::Cover)
                     .opacity(if running { 1.0 } else { 0.72 })
                     .into_any_element(),
                 None => div()

@@ -74,7 +74,7 @@ pub fn spinner(id: impl Into<ElementId>, size: f32, color: u32, reduced: bool) -
         .size(px(size))
         .flex_none()
         .text_color(rgb(color));
-    if reduced {
+    if reduced || self::reduced() {
         return mark.into_any_element();
     }
     mark.with_animation(id, Animation::new(SPIN).repeat(), |mark, t| {
@@ -108,7 +108,7 @@ pub const SWEEP: Duration = Duration::from_millis(1700);
 /// (a game is starting, something installs). The bar must be `relative`. Low Performance Mode shows none.
 pub fn sweep(id: impl Into<ElementId>, color: gpui::Hsla, reduced: bool) -> AnyElement {
     use gpui::{ParentElement as _, div, linear_color_stop, linear_gradient, relative};
-    if reduced {
+    if reduced || self::reduced() {
         return div().into_any_element();
     }
     const WIDTH: f32 = 0.24;

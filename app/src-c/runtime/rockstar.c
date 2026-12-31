@@ -659,20 +659,7 @@ done:
     return out;
 }
 
-typedef struct {
-    const ms_store_game* game;
-    const char* client;
-} rockstar_game_process;
-
-static bool rockstar_match_game(pid_t pid, pid_t group, const char* command, void* context) {
-    const rockstar_game_process* target = context;
-    (void)group;
-    return ms_store_command_runs(command, target->client) &&
-           (ms_store_command_in_windows_dir(command, target->game->windows_path) ||
-            ms_store_contains_ci(command, target->game->path) || ms_store_process_cwd_within(pid, target->game->path));
-}
-
-void ms_rockstar_register_running_games(const char* home) {
+void ms_rockstar_index_games(const char* home, ms_game_index* index) {
     ms_store_game* games = NULL;
     size_t count;
     char* launcher = rockstar_launcher(home);
@@ -684,19 +671,13 @@ void ms_rockstar_register_running_games(const char* home) {
     for (size_t i = 0; i < count; i++) {
         char* executable = NULL;
         char* client;
-        pid_t pid = 0;
         if (ms_store_game_executable(home, &ROCKSTAR_PROVIDER, &games[i], &executable) < 0 || !executable) {
             free(executable);
             continue;
         }
         client = rockstar_client_executable(&games[i], executable);
-        if (client) {
-            rockstar_game_process target = {&games[i], client};
-            (void)ms_store_wine_processes(home, rockstar_match_game, &target, 0, &pid, NULL);
-            if (pid > 1)
-                /* With its executable: once the game exits, no other Wine program stands in for it. */
-                ms_process_register_game_executable(rockstar_appid(games[i].id), pid, client);
-        }
+        if (client)
+            ms_game_index_add(index, rockstar_appid(games[i].id), games[i].path, games[i].windows_path, client);
         free(client);
         free(executable);
     }

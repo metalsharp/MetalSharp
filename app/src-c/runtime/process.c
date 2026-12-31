@@ -4,16 +4,14 @@
 #endif
 #endif
 #include "metalsharp_backend/process.h"
-#include "metalsharp_backend/battlenet.h"
-#include "metalsharp_backend/epic_launcher.h"
 #include "metalsharp_backend/game_tuning.h"
 #include "metalsharp_backend/json.h"
 #include "metalsharp_backend/json_writer.h"
 #include "metalsharp_backend/launch_log.h"
-#include "metalsharp_backend/rockstar.h"
 #include "metalsharp_backend/steam_actions.h"
-#include "metalsharp_backend/ubisoft.h"
+#include "metalsharp_backend/store_launcher.h"
 #include "metalsharp_backend/subprocess.h"
+#include "metalsharp_backend/ubisoft.h"
 #include "metalsharp_backend/wine_runtime.h"
 #include <ctype.h>
 #include <dirent.h>
@@ -33,6 +31,7 @@
 #include <netinet/in.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
+#include <sys/sysctl.h>
 #endif
 #include <fcntl.h>
 #include <sys/wait.h>
@@ -162,7 +161,7 @@ static bool process_is_wine_helper(const char* command) {
 }
 
 static bool wine_game_process_owned(pid_t pid, const char* command, const char* prefix, const char* runtime) {
-    return command && !process_is_steam(command) && !process_is_wine_helper(command) && contains_ci(command, ".exe") &&
+    return command && contains_ci(command, ".exe") && !process_is_steam(command) && !process_is_wine_helper(command) &&
            (strstr(command, prefix) != NULL || strstr(command, runtime) != NULL ||
             process_executable_within(pid, runtime));
 }
@@ -197,6 +196,88 @@ static __thread process_table_run g_process_table_runs[2];
 /* how to close last table opened on this thread. -1 = real ps pipe, pclose it. else its the shared
  * run exit status, we return it so caller still see when ps itself failed */
 static __thread int g_process_table_status = -1;
+
+#ifdef __APPLE__
+/* KERN_PROCARGS2 starts with argc, the executable path and padding. Only
+ * consume argc strings: anything following argv is not part of the command. */
+static char* game_command(char* buffer, size_t length) {
+    int argc;
+    if (length <= sizeof(argc))
+        return NULL;
+    memcpy(&argc, buffer, sizeof(argc));
+    char* end = buffer + length;
+    char* arg = memchr(buffer + sizeof(argc), 0, length - sizeof(argc));
+    if (!arg || argc <= 0)
+        return NULL;
+    while (arg < end && !*arg)
+        arg++;
+    char* command = arg;
+    while (argc-- > 0) {
+        char* nul = memchr(arg, 0, (size_t)(end - arg));
+        if (!nul)
+            return NULL;
+        if (!argc)
+            break;
+        *nul = ' ';
+        arg = nul + 1;
+    }
+    if (!strcasestr(command, ".exe"))
+        return NULL;
+    /* One record per process, even when an argument contains a newline. */
+    for (char* p = command; *p; p++)
+        if (*p == '\n' || *p == '\r')
+            *p = ' ';
+    return command;
+}
+
+/* The game probes all match Windows executables. Build just those rows for
+ * this user, never reuse them across requests. Leave stop/kill scans live. */
+static void snapshot_game_commands(process_table_run* run) {
+    int size = proc_listpids(PROC_UID_ONLY, getuid(), NULL, 0);
+    if (size <= 0 || size > INT_MAX - 64 * (int)sizeof(pid_t))
+        return;
+    size += 64 * sizeof(pid_t);
+    pid_t* pids = malloc(size);
+    if (!pids)
+        return;
+    int bytes = proc_listpids(PROC_UID_ONLY, getuid(), pids, size);
+    if (bytes <= 0 || bytes >= size) {
+        free(pids);
+        return;
+    }
+    char* buffer = malloc(ARG_MAX);
+    FILE* rows = buffer ? open_memstream(&run->text, &run->length) : NULL;
+    if (rows) {
+        bool readable = false;
+        pid_t self = getpid();
+        /* libproc lists newest first; prefer the oldest match as ps does. */
+        for (size_t i = bytes / sizeof(pid_t); i > 0; i--) {
+            pid_t pid = pids[i - 1];
+            if (pid <= 1 || pid == self)
+                continue;
+            int mib[] = {CTL_KERN, KERN_PROCARGS2, pid};
+            size_t length = ARG_MAX;
+            if (sysctl(mib, 3, buffer, &length, NULL, 0) != 0)
+                continue;
+            readable = true;
+            char* command = game_command(buffer, length);
+            if (command && fprintf(rows, "%d %s\n", pid, command) < 0) {
+                readable = false;
+                break;
+            }
+        }
+        if (fclose(rows) == 0 && readable) {
+            strcpy(run->columns, "pid=,command=");
+        } else {
+            /* Fall back to the shared ps snapshot if enumeration failed. */
+            free(run->text);
+            *run = (process_table_run){0};
+        }
+    }
+    free(buffer);
+    free(pids);
+}
+#endif
 
 FILE* ms_process_table_open(const char* columns) {
     static char empty[] = "\n";
@@ -675,6 +756,115 @@ bool ms_process_wine_program_running(const char* home) {
     return running;
 }
 
+typedef struct indexed_game {
+    unsigned appid;
+    char* path;
+    char* windows_path; /* Ubisoft requires a matching working directory instead. */
+    char* executable;
+    bool matched;
+    struct indexed_game* next;
+} indexed_game;
+
+struct ms_game_index {
+    char* home;
+    unsigned long long expires;
+    indexed_game* games;
+};
+
+static ms_game_index store_index;
+static pthread_mutex_t index_mutex = PTHREAD_MUTEX_INITIALIZER;
+
+static void free_indexed_game(indexed_game* game) {
+    free(game->path);
+    free(game->windows_path);
+    free(game->executable);
+    free(game);
+}
+
+void ms_game_index_add(ms_game_index* index, unsigned appid, const char* path, const char* windows_path,
+                       const char* executable) {
+    indexed_game* game = calloc(1, sizeof(*game));
+    if (!game)
+        return;
+    game->appid = appid;
+    game->path = strdup(path);
+    game->windows_path = windows_path ? strdup(windows_path) : NULL;
+    game->executable = strdup(executable);
+    if (!game->path || (windows_path && !game->windows_path) || !game->executable) {
+        free_indexed_game(game);
+        return;
+    }
+    game->next = index->games;
+    index->games = game;
+}
+
+void ms_game_index_invalidate(void) {
+    pthread_mutex_lock(&index_mutex);
+    store_index.expires = 0;
+    pthread_mutex_unlock(&index_mutex);
+}
+
+/* Reconcile external installs even when no library client is connected (packed apps).
+ * Never cache a PID: the same executable may move to a new Wine process on handoff. */
+static void register_store_games(const char* home) {
+    char runtime[PATH_MAX], line[8192];
+    if (!ms_wine_process_root(home, runtime, sizeof(runtime)))
+        return;
+    FILE* pipe = ms_process_table_open("pid=,command=");
+    if (!pipe)
+        return;
+    pthread_mutex_lock(&index_mutex);
+    bool loaded = false;
+    while (fgets(line, sizeof(line), pipe)) {
+        long pid;
+        int offset = 0;
+        if (!contains_ci(line, ".exe") || sscanf(line, "%ld %n", &pid, &offset) != 1 || pid <= 1 || pid > INT_MAX ||
+            pid == getpid() || !process_executable_within((pid_t)pid, runtime))
+            continue;
+        if (!loaded) {
+            unsigned long long now = process_monotonic_millis();
+            if (!store_index.home || strcmp(store_index.home, home) || now >= store_index.expires) {
+                while (store_index.games) {
+                    indexed_game* game = store_index.games;
+                    store_index.games = game->next;
+                    free_indexed_game(game);
+                }
+                free(store_index.home);
+                store_index.home = strdup(home);
+                ms_ubisoft_index_games(home, &store_index);
+                ms_rockstar_index_games(home, &store_index);
+                ms_battlenet_index_games(home, &store_index);
+                ms_epic_launcher_index_games(home, &store_index);
+                store_index.expires = now + 60000;
+            }
+            if (!store_index.games)
+                break;
+            for (indexed_game* game = store_index.games; game; game = game->next)
+                game->matched = false;
+            loaded = true;
+        }
+        char* command = line + offset;
+        command[strcspn(command, "\n")] = '\0';
+        for (indexed_game* game = store_index.games; game; game = game->next) {
+            if (game->matched)
+                continue;
+            bool matches = game->windows_path
+                               ? ms_store_command_runs(command, game->executable) &&
+                                     (ms_store_command_in_windows_dir(command, game->windows_path) ||
+                                      ms_store_contains_ci(command, game->path) ||
+                                      ms_store_process_cwd_within((pid_t)pid, game->path))
+                               : ms_ubisoft_match_game((pid_t)pid, command, game->executable, game->path);
+            if (matches) {
+                game->matched = true;
+                ms_process_register_game_executable(game->appid, (pid_t)pid,
+                                                    game->windows_path ? game->executable : NULL);
+            }
+        }
+    }
+    pthread_mutex_unlock(&index_mutex);
+    ms_process_table_close(pipe);
+}
+
 char* ms_process_running_json(const char* home) {
     running_game* g;
     ms_json_writer w;
@@ -683,14 +873,14 @@ char* ms_process_running_json(const char* home) {
     pid_t odyssey_pid = 0;
     wine_process_list wine_processes;
     ms_process_table_snapshot(true);
+#ifdef __APPLE__
+    snapshot_game_commands(&g_process_table_runs[0]);
+#endif
     wine_processes = find_non_steam_wine_executables(home);
     pid_t eve_pid = ms_steam_eve_process_pid(home);
     pid_t marvel_rivals_pid = ms_steam_marvel_rivals_process_pid(home);
     pid_t baldurs_gate_3_pid = ms_steam_baldurs_gate_3_process_pid(home);
-    ms_ubisoft_register_running_games(home);
-    ms_rockstar_register_running_games(home);
-    ms_battlenet_register_running_games(home);
-    ms_epic_launcher_register_running_games(home);
+    register_store_games(home);
     if (eve_pid > 0)
         ms_process_register_game(8500, eve_pid);
     if (marvel_rivals_pid > 0)
