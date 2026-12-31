@@ -3748,6 +3748,18 @@ int main(int argc, char** argv) {
         char error[96];
         ms_json* library =
             library_json ? ms_json_parse(library_json, strlen(library_json), error, sizeof(error)) : NULL;
+        const ms_json* roots = library ? ms_json_object_get(library, "watch_roots") : NULL;
+        bool watching_external = false;
+        for (size_t i = 0; roots && i < ms_json_array_length(roots); i++) {
+            char* root = NULL;
+            if (ms_json_as_string(ms_json_array_get(roots, i), &root)) {
+                char* manifest = join(root, "appmanifest_812140.acf");
+                watching_external |= manifest && access(manifest, F_OK) == 0;
+                free(manifest);
+                free(root);
+            }
+        }
+        assert(watching_external);
         const ms_json* games = library ? ms_json_object_get(library, "games") : NULL;
         bool detected_route = false;
         for (size_t i = 0; games && i < ms_json_array_length(games); i++) {

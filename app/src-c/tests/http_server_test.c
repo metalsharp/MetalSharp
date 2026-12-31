@@ -116,7 +116,7 @@ static void session_authentication_test(void) {
     pid_t child = fork();
     assert(child >= 0);
     if (child == 0)
-        _exit(ms_http_serve_unix(path, NULL, authenticated_handler, NULL, captured) == 0 ? 0 : 1);
+        _exit(ms_http_serve_unix(path, -1, authenticated_handler, NULL, captured) == 0 ? 0 : 1);
     close(wait_for_server(path));
     exchange(path, "GET /forbidden HTTP/1.1\r\nHost: localhost\r\n\r\n", 401, false);
     // CORS-simple writes and even incomplete bodies are rejected before dispatch/read.
@@ -174,7 +174,7 @@ static void socket_lifecycle_test(void) {
     pid_t child = fork();
     assert(child >= 0);
     if (child == 0)
-        _exit(ms_http_serve_unix(path, NULL, handler, NULL, NULL) == 0 ? 0 : 1);
+        _exit(ms_http_serve_unix(path, -1, handler, NULL, NULL) == 0 ? 0 : 1);
     fd = wait_for_server(path);
     assert(stat(path, &info) == 0 && S_ISSOCK(info.st_mode) && (info.st_mode & 0777) == 0600);
     assert(ms_local_socket_peer_is_owner(fd));
@@ -212,7 +212,7 @@ int main(void) {
     assert(child >= 0);
     if (child == 0) {
         signal(SIGPIPE, SIG_DFL);
-        _exit(ms_http_serve_unix(path, NULL, handler, NULL, NULL) == 0 ? 0 : 1);
+        _exit(ms_http_serve_unix(path, -1, handler, NULL, NULL) == 0 ? 0 : 1);
     }
 
     fd = wait_for_server(path);
@@ -261,6 +261,22 @@ int main(void) {
     remove_socket_home(path);
     session_authentication_test();
     socket_lifecycle_test();
+    /* Shutdown must wake an idle listener without another client connecting. */
+    int stop[2];
+    assert(pipe(stop) == 0);
+    new_socket_path(path, sizeof(path));
+    child = fork();
+    assert(child >= 0);
+    if (child == 0) {
+        alarm(3);
+        _exit(ms_http_serve_unix(path, stop[0], handler, NULL, NULL) == 0 ? 0 : 1);
+    }
+    close(wait_for_server(path));
+    assert(write(stop[1], "q", 1) == 1);
+    assert(waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    close(stop[0]);
+    close(stop[1]);
+    remove_socket_home(path);
     puts("http server disconnect, session authentication and socket lifecycle tests passed");
     return 0;
 }

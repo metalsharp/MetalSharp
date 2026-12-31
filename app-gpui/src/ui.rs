@@ -1493,10 +1493,12 @@ impl Render for MetalSharpApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Dark and Light are black and white UIs: the fixed colors painted this frame follow the theme
         crate::page_palette::set_tone(self.theme.tone());
-        crate::motion::set_reduced(self.low_performance);
         self.ensure_inputs(cx);
         // The window in the VR headset (vr_panel.rs): the same app, without what AppKit adds to the Mac's
         let headset = crate::vr_panel::begin_drawing(window);
+        crate::motion::set_reduced(
+            self.low_performance || (!headset && !window.is_window_active()),
+        );
         crate::pad::begin(window);
         // Liquid Glass: the desktop shows through the window, blurred, under the translucent page.
         // Liquid Glass: AppKit's glass under GPUI's view (liquid_glass.rs, glass/MSGlass.swift), which GPUI leaves
@@ -1566,8 +1568,11 @@ impl Render for MetalSharpApp {
         } else if self.live.migration {
             self.render_migration(cx).into_any_element()
         } else if !self.show_setup {
-            self.render_library(window.viewport_size(), cx)
-                .into_any_element()
+            let library = self.render_library(window.viewport_size(), cx);
+            if self.sidebar_slide.is_some() {
+                window.request_animation_frame();
+            }
+            library.into_any_element()
         } else {
             let asset = |name: &str| asset_path(name);
             div()
@@ -2826,23 +2831,6 @@ impl MetalSharpApp {
         let elapsed = Self::SIDEBAR_SLIDE.mul_f32((1.0 - remaining).clamp(0.0, 1.0));
         self.sidebar_slide = Some((std::time::Instant::now() - elapsed, opening));
         self.save_ui_state(cx);
-        cx.spawn(async move |this, cx| {
-            loop {
-                cx.background_executor()
-                    .timer(std::time::Duration::from_millis(8))
-                    .await;
-                let sliding = this
-                    .update(cx, |this, cx| {
-                        cx.notify();
-                        this.sidebar_slide.is_some()
-                    })
-                    .unwrap_or(false);
-                if !sliding {
-                    break;
-                }
-            }
-        })
-        .detach();
         cx.notify();
     }
 
@@ -4386,22 +4374,25 @@ impl MetalSharpApp {
                                 .shadow_lg()
                         })
                         .child(match card_art {
-                            Some(art) => crate::artwork::art_img(art)
-                                .w_full()
-                                .h_full()
-                                .object_fit(ObjectFit::Cover)
-                                .when(angle != 0, |image| {
-                                    image
-                                        .relative()
-                                        .w(relative(1.4))
-                                        .h(relative(630.0 / 486.0))
-                                        .left(px(-card_width * 0.2))
-                                        .top(
-                                            px(-(card_height - layout.scaled(52.0)) * 72.0 / 486.0),
-                                        )
-                                        .object_fit(ObjectFit::Contain)
-                                })
-                                .into_any_element(),
+                            Some(art) => crate::artwork::art_img(
+                                art,
+                                if angle != 0 {
+                                    ObjectFit::Contain
+                                } else {
+                                    ObjectFit::Cover
+                                },
+                            )
+                            .w_full()
+                            .h_full()
+                            .when(angle != 0, |image| {
+                                image
+                                    .relative()
+                                    .w(relative(1.4))
+                                    .h(relative(630.0 / 486.0))
+                                    .left(px(-card_width * 0.2))
+                                    .top(px(-(card_height - layout.scaled(52.0)) * 72.0 / 486.0))
+                            })
+                            .into_any_element(),
                             None => div()
                                 .size_full()
                                 .flex()
@@ -4743,12 +4734,11 @@ impl MetalSharpApp {
             .children(hero_art.clone().filter(|_| !glass).map(|art| {
                 // a new game's art fades in over the page
                 crate::motion::fade(
-                    crate::artwork::art_img(art)
+                    crate::artwork::art_img(art, ObjectFit::Cover)
                         .absolute()
                         .top(px(0.0))
                         .left(px(0.0))
-                        .size_full()
-                        .object_fit(ObjectFit::Cover),
+                        .size_full(),
                     ("hero-art-in", self.selected_game),
                     self.low_performance,
                 )
@@ -4963,13 +4953,13 @@ impl MetalSharpApp {
 
     fn matching_games(&self) -> Vec<usize> {
         let query = self.search_query.trim().to_lowercase();
+        if query.is_empty() {
+            return (0..self.games.len()).collect();
+        }
         self.games
             .iter()
             .enumerate()
             .filter_map(|(index, game)| {
-                if query.is_empty() {
-                    return Some(index);
-                }
                 let developer = if game.page() == LibraryPage::Steam {
                     "MetalSharp library"
                 } else {
@@ -5878,20 +5868,51 @@ impl MetalSharpApp {
                 + (layout.collection_columns - 1) as f32
                     * layout.collection_gap))
             .mx_auto();
-        let matches = self.matching_games();
+        let shown = Some((self.page, self.collection_view));
+        if self.collection_scroll_for != shown {
+            self.collection_scroll_for = shown;
+            self.collection_scroll
+                .set_offset(gpui::point(px(0.0), px(0.0)));
+        }
         let uninstalled_view =
             self.live.enabled && self.collection_view == CollectionView::Uninstalled;
+        let matches = if uninstalled_view {
+            Vec::new()
+        } else {
+            self.matching_games()
+        };
         let uninstalled = if uninstalled_view {
             self.uninstalled_games()
         } else {
             Vec::new()
         };
-        for (index, game) in uninstalled.iter().enumerate() {
-            // Artwork resolves once per game; repeat requests are no-ops.
+
+        // The last child is the grid, after the variable-height heading. Keep a
+        // spare row on each side for scrolling and gamepad focus. Padding keeps
+        // the thumb and scroll extent independent of which rows are mounted.
+        let scroll = &self.collection_scroll;
+        let heading = scroll
+            .bounds_for_item(scroll.children_count().saturating_sub(1))
+            .map_or(0.0, |grid| f32::from(grid.top() - scroll.bounds().top()));
+        let stride = card_width * 1.36 + layout.collection_gap;
+        let columns = layout.collection_columns;
+        let rows = (matches.len() + uninstalled.len()).div_ceil(columns);
+        let height = f32::from(viewport.height);
+        let top = (-f32::from(scroll.offset().y) - heading)
+            .clamp(0.0, (rows as f32 * stride - height).max(0.0));
+        let first = (top / stride).floor() as usize;
+        let start = first.saturating_sub(1);
+        let end = (1 + ((top + height) / stride).ceil() as usize).min(rows);
+        grid = grid
+            .pt(px(start as f32 * stride))
+            .pb(px((rows - end) as f32 * stride));
+        let skip = start * columns;
+        let take = (end - start) * columns;
+        for (index, game) in uninstalled.iter().enumerate().skip(skip).take(take) {
             self.request_art(game, cx);
             grid = grid.child(self.render_uninstalled_card(game, index, card_width, cx));
         }
-        for index in matches.iter().copied().filter(|_| !uninstalled_view) {
+        for index in matches.iter().copied().skip(skip).take(take) {
             let game = self.games[index].clone();
             let running = self.is_running(game.appid);
             let launching = self.is_loading(game.appid);
@@ -5918,6 +5939,7 @@ impl MetalSharpApp {
             grid = grid.child(
                 div()
                     .id(("collection-card", index))
+                    .debug_selector(move || format!("collection-card-{index}"))
                     .relative()
                     .w(px(card_width))
                     .h(px(card_width * 1.36))
@@ -5929,10 +5951,9 @@ impl MetalSharpApp {
                     .bg(rgb(crate::page_palette::tc(0x242729)))
                     .shadow_lg()
                     .child(match art {
-                        Some(art) => crate::artwork::art_img(art)
+                        Some(art) => crate::artwork::art_img(art, ObjectFit::Cover)
                             .w_full()
                             .h_full()
-                            .object_fit(ObjectFit::Cover)
                             .into_any_element(),
                         None => div()
                             .size_full()
@@ -6117,12 +6138,6 @@ impl MetalSharpApp {
             matches.len()
         };
 
-        let shown = Some((self.page, self.collection_view));
-        if self.collection_scroll_for != shown {
-            self.collection_scroll_for = shown;
-            self.collection_scroll
-                .set_offset(gpui::point(px(0.0), px(0.0)));
-        }
         // The page scrolls under the header, and its bar starts below it.
         let header = self.page_top_inset;
         let scroller = div()
@@ -7913,6 +7928,8 @@ mod tests {
         let thumb = cx.debug_bounds(THUMB).expect("a long page has a bar");
         assert!(header > 0.0 && f32::from(thumb.top()) >= header);
         assert_eq!(offset(cx), 0.0);
+        assert!(cx.debug_bounds("collection-card-0").is_some());
+        assert!(cx.debug_bounds("collection-card-79").is_none());
 
         let from = thumb.center();
         let to = gpui::point(from.x, from.y + gpui::px(150.0));
@@ -7926,6 +7943,21 @@ mod tests {
         assert!(offset(cx) > 300.0, "dragged to {}", offset(cx));
         let moved = cx.debug_bounds(THUMB).expect("still a long page").top() - thumb.top();
         assert!((f32::from(moved) - 150.0).abs() < 4.0, "moved {moved:?}");
+
+        view.update(cx, |app, cx| {
+            let bottom = app.collection_scroll.max_offset().height;
+            app.collection_scroll
+                .set_offset(gpui::point(gpui::px(0.), -bottom));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let last = cx
+            .debug_bounds("collection-card-79")
+            .expect("last row mounted");
+        assert!(f32::from(last.top()) < 800.0 && f32::from(last.bottom()) > header);
+        // GPUI retains debug bounds from older frames. The card's last recorded
+        // position must not have followed the scroll far outside the viewport.
+        assert!(f32::from(cx.debug_bounds("collection-card-0").unwrap().bottom()) > -800.0);
 
         view.update(cx, |app, cx| {
             app.page = super::LibraryPage::Gog;

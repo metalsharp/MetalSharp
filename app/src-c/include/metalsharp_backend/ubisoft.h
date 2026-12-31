@@ -12,7 +12,7 @@ char* ms_ubisoft_stop_json(const char* home, int* status);
 char* ms_ubisoft_launch_game_json(const char* home, const char* body, size_t body_length, int* status);
 char* ms_ubisoft_save_pipeline_json(const char* home, const char* body, size_t body_length, int* status);
 char* ms_ubisoft_save_executable_json(const char* home, const char* body, size_t body_length, int* status);
-void ms_ubisoft_register_running_games(const char* home);
+bool ms_ubisoft_match_game(pid_t pid, const char* command, const char* executable, const char* path);
 /* The library's appid of a Ubisoft game id (bottles/ubisoft_<appid>, GET /game/running). */
 unsigned ms_ubisoft_appid(const char* id);
 

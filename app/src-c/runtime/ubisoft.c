@@ -1374,41 +1374,19 @@ static bool game_process_command_matches(const char* command, const char* execut
     return false;
 }
 
-static pid_t ubisoft_detect_installed_game_pid(const char* home, const ubisoft_game* game, const char* executable) {
-    char runtime[PATH_MAX], line[4096];
-    FILE* pipe;
-    pid_t result = 0;
-    (void)ms_wine_process_root(home, runtime, sizeof(runtime));
-    pipe = ms_process_table_open("pid=,command=");
-    if (!pipe)
-        return 0;
-    while (fgets(line, sizeof(line), pipe)) {
-        long raw_pid = 0;
-        int command_offset = 0;
-        if (sscanf(line, "%ld %n", &raw_pid, &command_offset) != 1 || raw_pid <= 1 || raw_pid > INT_MAX ||
-            command_offset <= 0)
-            continue;
-        if (game_process_command_matches(line + command_offset, executable) &&
-            ubisoft_process_executable_within((pid_t)raw_pid, runtime) &&
-            ubisoft_process_cwd_within((pid_t)raw_pid, game->path)) {
-            result = (pid_t)raw_pid;
-            break;
-        }
-    }
-    ms_process_table_close(pipe);
-    return result;
+bool ms_ubisoft_match_game(pid_t pid, const char* command, const char* executable, const char* path) {
+    return game_process_command_matches(command, executable) && ubisoft_process_cwd_within(pid, path);
 }
 
-void ms_ubisoft_register_running_games(const char* home) {
+void ms_ubisoft_index_games(const char* home, ms_game_index* index) {
     ubisoft_game games[256];
     size_t count = scan_registry_games(home, games, sizeof(games) / sizeof(games[0]));
     for (size_t i = 0; i < count; i++) {
         char* executable = NULL;
         off_t executable_size = 0;
         ubisoft_find_game_executable(games[i].path, 0, &executable, &executable_size);
-        pid_t pid = executable ? ubisoft_detect_installed_game_pid(home, &games[i], executable) : 0;
-        if (pid > 1)
-            ms_process_register_game(ubisoft_appid(games[i].id), pid);
+        if (executable)
+            ms_game_index_add(index, ubisoft_appid(games[i].id), games[i].path, NULL, executable);
         free(executable);
     }
 }

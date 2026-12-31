@@ -1,6 +1,7 @@
 //! Production behaviour for the app's shell (`ui.rs`): startup, setup, the library's loads and launches,
 //! Steam, streaming and updates, against the backend and the host.
 use super::*;
+use crate::activity::{Activity, EXITED, GRID, LIBRARY};
 use crate::library_model::{self, LibGame};
 use crate::live::{self, Live, error_text, is_ok};
 use crate::toast;
@@ -193,6 +194,7 @@ pub(super) struct LiveState {
     pub hidden_games: HashSet<String>,
     /// The games marked as favorites in their settings (by `hide_key`): first on their pages.
     pub favorite_games: HashSet<String>,
+    activity: Activity,
     watch_in_flight: bool,
     health_started: bool,
     steamapps_signature: Option<Vec<(String, u64)>>,
@@ -475,6 +477,7 @@ impl Default for LiveState {
             card_order: HashMap::new(),
             hidden_games: HashSet::new(),
             favorite_games: HashSet::new(),
+            activity: Activity::default(),
             watch_in_flight: false,
             health_started: false,
             steamapps_signature: None,
@@ -547,11 +550,20 @@ impl MetalSharpApp {
             app.observers
                 .push(cx.observe(&cache, |_, _, cx| cx.notify()));
         }
-        // Window focus reloads the library.
+        app.live.activity.foreground = window.is_window_active();
+        crate::artwork::set_paused(!app.live.activity.foreground);
         cx.observe_window_activation(window, |this, window, cx| {
-            if window.is_window_active() && this.live.health_started {
+            let active = window.is_window_active();
+            this.live.activity.foreground = active;
+            // Re-evaluate visible artwork timers when the window loses or regains focus.
+            cx.notify();
+            crate::artwork::set_paused(!active);
+            if let Some(sharp) = &this.sharp_preview {
+                sharp.update(cx, |sharp, _| sharp.set_foreground(active));
+            }
+            if active && this.live.health_started {
+                this.live.activity.pending |= EXITED;
                 this.live.steamapps_reload_at = Some(Instant::now() + MS(500));
-                let _ = cx;
             }
         })
         .detach();
@@ -956,10 +968,8 @@ impl MetalSharpApp {
 
     fn start_tick_loop(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
-            let mut tick: u64 = 0;
             loop {
                 cx.background_executor().timer(MS(500)).await;
-                tick += 1;
                 let alive = this.update(cx, |this, cx| {
                     if crate::lifecycle::quit_requested() {
                         if let Some(live) = Live::get(cx) {
@@ -968,7 +978,7 @@ impl MetalSharpApp {
                         cx.quit();
                         return;
                     }
-                    this.on_tick(tick, cx);
+                    this.on_tick(cx);
                 });
                 if alive.is_err() {
                     break;
@@ -978,7 +988,7 @@ impl MetalSharpApp {
         .detach();
     }
 
-    fn on_tick(&mut self, tick: u64, cx: &mut Context<Self>) {
+    fn on_tick(&mut self, cx: &mut Context<Self>) {
         if !self.live.enabled
             || self.live.booting
             || self.live.boot_error.is_some()
@@ -997,16 +1007,24 @@ impl MetalSharpApp {
         let library_mounted = !self.show_setup
             && !self.live.migration
             && matches!(self.active_tab, LibraryTab::Play | LibraryTab::Collection);
-        // LibraryView: /game/running every 2 s while mounted.
-        if library_mounted && tick % 4 == 0 {
+        self.live.activity.advance();
+        let tick = self.live.activity.tick;
+        let running = !self.live.running.is_empty();
+        let launching = self.live.launching.is_some() || self.live.loading.is_some();
+        let discord = self.discord_presence && crate::discord::available();
+        if (library_mounted
+            || discord
+            || running
+            || launching
+            || tick <= self.live.activity.fast_until)
+            && self.live.activity.games_due(launching, running)
+            && !self.live.running_poll_in_flight
+        {
+            self.live.activity.pending &= !EXITED;
             self.refresh_running_games(cx);
         }
-        if self.discord_presence && crate::discord::available() {
-            // The pages refresh what runs only while they show; Discord's game also ends behind another page.
+        if discord {
             if tick % 10 == 0 {
-                if !library_mounted {
-                    self.refresh_running_games(cx);
-                }
                 if let Some(sharp) = self.sharp_preview.clone()
                     && !self.live.deck_running.is_empty()
                 {
@@ -1020,11 +1038,14 @@ impl MetalSharpApp {
         if !self.live.health_started {
             return;
         }
-        if tick % 10 == 0 {
+        let installing = self.live.steam_pending.is_some()
+            || self.live.ubisoft_installing
+            || self.live.rockstar.installing
+            || self.live.battlenet.installing
+            || self.live.epiclauncher.installing;
+        let playing = running || !self.live.deck_running.is_empty();
+        if self.live.activity.status_due(installing, playing) {
             self.refresh_steam_status(cx);
-        }
-        if tick % 30 == 0 {
-            self.watch_steamapps(cx);
         }
         if tick % 240 == 0 {
             self.health_check(cx);
@@ -1032,20 +1053,35 @@ impl MetalSharpApp {
         if tick % 1800 == 0 {
             self.check_for_updates(cx);
         }
-        // main-process steamapps fs.watch equivalent (2 s debounce + 2.5 s renderer debounce).
-        if tick % 4 == 0 {
-            self.poll_disk_signatures(cx);
+        // Keep the dirty bits until the window returns or the in-flight scan finishes.
+        // Install progress, hotkeys and process exits above never wait on visibility.
+        if !self.live.activity.foreground && !installing && !self.live.steamcmd_polling {
+            return;
+        }
+        if self.live.activity.reconcile_due() {
+            self.watch_steamapps(cx);
+            self.live.activity.pending |= GRID;
+        }
+        if self.live.activity.disk_due.is_none_or(|due| tick >= due) {
+            self.live.activity.disk_due = None;
+            if self.live.activity.pending & GRID != 0 && !self.live.disk_poll_in_flight {
+                self.live.activity.pending &= !GRID;
+                self.poll_disk_signatures(cx);
+            }
+            if self.live.activity.pending & LIBRARY != 0 {
+                self.live.activity.pending &= !LIBRARY;
+                self.live.steamapps_reload_at = Some(Instant::now());
+            }
         }
         if let Some(due) = self.live.steamapps_reload_at {
-            if Instant::now() >= due {
+            if Instant::now() >= due && !self.live.library_in_flight {
                 self.live.steamapps_reload_at = None;
                 self.load_library(false, cx);
             }
         }
     }
 
-    /// checks if steamapps or grid art changed on disk. both scans was on UI thread every
-    /// 2 s, stutters when steam is downloading. now they run in background, here only compare
+    /// Reconcile a grid event or an occasional fallback scan off the UI thread.
     fn poll_disk_signatures(&mut self, cx: &mut Context<Self>) {
         if self.live.disk_poll_in_flight {
             return;
@@ -1117,12 +1153,6 @@ impl MetalSharpApp {
 
     /// Electron `handleGameJoltDownload` + main `organizeGameJoltDownload`.
     fn pump_gamejolt_downloads(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = Live::get(cx) {
-            // Follow storage changes made while the browser is open.
-            crate::mini_browser::set_gamejolt_download_dir(
-                crate::host_actions::gamejolt_download_dir(&live.home()),
-            );
-        }
         use crate::mini_browser::GameJoltDownloadEvent as E;
         for event in crate::mini_browser::take_gamejolt_download_events() {
             match event {
@@ -1308,7 +1338,6 @@ impl MetalSharpApp {
                     let flag =
                         |key: &str| status.get(key).and_then(Value::as_bool).unwrap_or(false);
                     let live = &mut this.live;
-                    // Polled every 5 s: only redraw when something changed.
                     if set(&mut live.wine_steam_installed, flag("installed"))
                         | set(&mut live.wine_steam_running, flag("running"))
                         | set(&mut live.mac_steam_installed, flag("mac_installed"))
@@ -1328,10 +1357,14 @@ impl MetalSharpApp {
             |this, status, cx| {
                 if let Some(status) = status {
                     let flag = |key: &str| status.get(key).and_then(Value::as_bool) == Some(true);
+                    let installing = flag("installing");
+                    if this.live.ubisoft_installing && !installing {
+                        this.live.activity.pending |= LIBRARY;
+                    }
                     if this.live.apply_ubisoft_status(
                         flag("installed"),
                         flag("running"),
-                        flag("installing"),
+                        installing,
                     ) {
                         cx.notify();
                     }
@@ -1452,17 +1485,15 @@ impl MetalSharpApp {
             "/steam/watch-steamapps",
             None,
             MS(30_000),
-            |this, result, cx| {
+            |this, result, _| {
                 this.live.watch_in_flight = false;
                 let changed = result
                     .as_ref()
                     .and_then(|r| r.get("new_appids"))
                     .and_then(Value::as_array)
                     .is_some_and(|ids| !ids.is_empty());
-                // Ubisoft installs have no watcher in the backend; the renderer
-                // relied on focus refreshes. Keep Connect installs syncing too.
                 if changed || this.live.ubisoft_running {
-                    this.load_library(false, cx);
+                    this.live.activity.pending |= LIBRARY;
                 }
             },
         );
@@ -1529,6 +1560,9 @@ impl MetalSharpApp {
                 let again = this
                     .update(cx, |this, cx| {
                         if let Some(steam_games) = library_model::parse_library(steam.as_ref()) {
+                            if let Some(reply) = &steam {
+                                this.live.activity.watch(&live.home(), reply);
+                            }
                             let ubisoft_games =
                                 library_model::parse_library(ubisoft.as_ref()).unwrap_or_default();
                             let mut games =
@@ -1636,7 +1670,9 @@ impl MetalSharpApp {
 
     /// Whether the game is hidden from its pages now: hidden in its settings, and Settings is not showing hidden games.
     pub(super) fn is_hidden(&self, game: &LibGame) -> bool {
-        !self.show_hidden_games && self.live.hidden_games.contains(&game.hide_key())
+        !self.show_hidden_games
+            && !self.live.hidden_games.is_empty()
+            && self.live.hidden_games.contains(&game.hide_key())
     }
 
     /// Game Settings > Presentation > Hide from library.
@@ -1755,8 +1791,8 @@ impl MetalSharpApp {
         if !matches.is_empty() && !matches.contains(&self.selected_game) {
             self.selected_game = matches[0];
         }
-        for game in self.games.clone() {
-            self.request_art(&game, cx);
+        for game in &self.games {
+            self.request_art(game, cx);
         }
         // Ubisoft icon extraction retry (LibraryView: 1.5 s × 12).
         let pending = self
@@ -2213,11 +2249,12 @@ impl MetalSharpApp {
                     .keys()
                     .any(|appid| !next.contains_key(appid));
                 if next != this.live.running {
+                    this.live.activity.monitor(&next);
                     this.live.running = next;
                     cx.notify();
                 }
                 if stopped {
-                    this.load_library(false, cx);
+                    this.live.activity.pending |= LIBRARY;
                 }
             },
         );
@@ -2241,6 +2278,7 @@ impl MetalSharpApp {
                     return;
                 }
                 this.live.running.remove(&game.appid);
+                this.live.activity.monitor(&this.live.running);
                 toast::success(cx, t!("Stopped {0}", game.name));
                 this.load_library(false, cx);
                 cx.notify();
@@ -2339,7 +2377,9 @@ impl MetalSharpApp {
                     if let Some(pid) = result.get("pid").and_then(Value::as_u64).filter(|p| *p > 0)
                     {
                         this.live.running.insert(game.appid, pid);
+                        this.live.activity.monitor(&this.live.running);
                     }
+                    this.live.activity.handoff();
                     let now = SystemTime::now()
                         .duration_since(SystemTime::UNIX_EPOCH)
                         .map(|d| d.as_millis() as i64)

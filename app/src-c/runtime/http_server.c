@@ -15,7 +15,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
-#include <time.h>
 #include <unistd.h>
 
 static char* copy_range(const char* start, size_t length) {
@@ -365,26 +364,24 @@ static void send_response(int fd, const ms_http_response* response) {
     }
 }
 
-/* Serve requests on a listening socket until stop_flag becomes non-zero. */
-static int serve_listener(int server_fd, volatile sig_atomic_t* stop_flag, ms_http_handler handler, void* context,
-                          const char* token) {
-    /* A timeout-free blocking accept is not reliably interrupted by signal()
-     * on every supported macOS libc configuration. Polling the listening fd
-     * keeps SIGTERM deterministic without a signal-handler socket write. */
+static int serve_listener(int server_fd, int stop_fd, ms_http_handler handler, void* context, const char* token) {
+    struct pollfd fds[] = {{server_fd, POLLIN, 0}, {stop_fd, POLLIN, 0}};
     if (fcntl(server_fd, F_SETFL, O_NONBLOCK) < 0)
         return -1;
-    while (stop_flag == NULL || !*stop_flag) {
-        int client_fd = accept(server_fd, NULL, NULL);
-        if (client_fd < 0) {
+    for (;;) {
+        if (poll(fds, 2, -1) < 0) {
             if (errno == EINTR)
                 continue;
-            if (errno == EAGAIN || errno == EWOULDBLOCK) {
-                /* Sleep until a client connects instead of waking every 10 ms; the timeout still
-                 * rechecks stop_flag. */
-                struct pollfd ready = {server_fd, POLLIN, 0};
-                (void)poll(&ready, 1, 200);
+            return -1;
+        }
+        if (fds[1].revents)
+            return 0;
+        if (!(fds[0].revents & POLLIN))
+            return -1;
+        int client_fd = accept(server_fd, NULL, NULL);
+        if (client_fd < 0) {
+            if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)
                 continue;
-            }
             return -1;
         }
         if (fcntl(client_fd, F_SETFD, FD_CLOEXEC) < 0) {
@@ -434,11 +431,10 @@ static int serve_listener(int server_fd, volatile sig_atomic_t* stop_flag, ms_ht
         }
         close(client_fd);
     }
-    return 0;
 }
 
-int ms_http_serve_unix(const char* socket_path, volatile sig_atomic_t* stop_flag, ms_http_handler handler,
-                       void* context, const char* token) {
+int ms_http_serve_unix(const char* socket_path, int stop_fd, ms_http_handler handler, void* context,
+                       const char* token) {
     int server_fd, result;
     if (token != NULL && strlen(token) != 64) {
         errno = EINVAL;
@@ -447,7 +443,7 @@ int ms_http_serve_unix(const char* socket_path, volatile sig_atomic_t* stop_flag
     server_fd = ms_local_socket_listen(socket_path, 16);
     if (server_fd < 0)
         return -1;
-    result = serve_listener(server_fd, stop_flag, handler, context, token);
+    result = serve_listener(server_fd, stop_fd, handler, context, token);
     ms_local_socket_close(socket_path, server_fd);
     return result;
 }

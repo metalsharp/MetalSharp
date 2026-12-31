@@ -14,6 +14,14 @@ fn main() {
         build_glass();
         build_vr_panel();
         build_pad();
+        println!("cargo:rerun-if-changed=src/activity.m");
+        cc::Build::new()
+            .file("src/activity.m")
+            .flag("-fobjc-arc")
+            .flag("-fblocks")
+            .compile("ms_activity");
+        println!("cargo:rustc-link-lib=framework=CoreServices");
+        println!("cargo:rustc-link-lib=framework=Foundation");
     }
     if !macos || std::env::var_os("CARGO_FEATURE_SPARKLE").is_none() {
         return;

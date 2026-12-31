@@ -595,105 +595,117 @@ static bool game_seen(const steam_game* games, size_t count, unsigned appid) {
     return false;
 }
 
+static void collect_steam_manifest(const char* steamapps, const char* filename, bool wine_library, steam_game** games,
+                                   size_t* count, size_t* capacity) {
+    char *manifest, *text, *id_text, *name, *install, *common, *game_dir;
+    char* end;
+    unsigned long id;
+    steam_game* existing;
+    manifest = join_path(steamapps, filename);
+    text = manifest == NULL ? NULL : read_file(manifest, NULL);
+    free(manifest);
+    if (text == NULL)
+        return;
+    id_text = acf_field(text, "appid");
+    name = acf_field(text, "name");
+    install = acf_field(text, "installdir");
+    char* state_text = acf_field(text, "StateFlags");
+    unsigned long state_flags = state_text == NULL ? 0 : strtoul(state_text, NULL, 10);
+    free(state_text);
+    id = id_text == NULL ? 0 : strtoul(id_text, &end, 10);
+    free(id_text);
+    if (id == 0 || id > 0xffffffffUL || name == NULL || install == NULL) {
+        free(text);
+        free(name);
+        free(install);
+        return;
+    }
+    common = join_path(steamapps, "common");
+    game_dir = common == NULL ? NULL : join_path(common, install);
+    free(common);
+    existing = find_game(*games, *count, (unsigned)id);
+    if (existing != NULL) {
+        /* The same appid in another Steam library: remember both installs. The native install stays the
+         * library entry by default; enabling Exclude native selects the Wine one instead. */
+        existing->fully_installed = existing->fully_installed || (state_flags & 4) != 0;
+        if (wine_library) {
+            if (!existing->wine_installed) {
+                existing->wine_installed = true;
+                if (existing->native_installed) {
+                    existing->wine_game_dir = game_dir;
+                    game_dir = NULL;
+                } else if (existing->game_dir == NULL) {
+                    existing->game_dir = game_dir;
+                    game_dir = NULL;
+                }
+            }
+        } else {
+            char* native_app = steam_native_app_bundle(game_dir);
+            if (!existing->native_installed) {
+                existing->native_installed = true;
+                if (existing->wine_installed) {
+                    existing->wine_game_dir = existing->game_dir;
+                    existing->game_dir = game_dir;
+                    game_dir = NULL;
+                }
+            }
+            if (existing->native_app_path == NULL)
+                existing->native_app_path = native_app;
+            else
+                free(native_app);
+        }
+        free(game_dir);
+        free(name);
+        free(install);
+        free(text);
+        return;
+    }
+    if (*count == *capacity) {
+        size_t next = *capacity == 0 ? 16 : *capacity * 2;
+        steam_game* p = realloc(*games, next * sizeof(*p));
+        if (p == NULL) {
+            free(game_dir);
+            free(name);
+            free(install);
+            free(text);
+            return;
+        }
+        *games = p;
+        *capacity = next;
+    }
+    (*games)[*count].appid = (unsigned)id;
+    (*games)[*count].name = name;
+    (*games)[*count].game_dir = game_dir;
+    (*games)[*count].native_app_path = wine_library ? NULL : steam_native_app_bundle(game_dir);
+    (*games)[*count].wine_game_dir = NULL;
+    (*games)[*count].native_installed = !wine_library;
+    (*games)[*count].wine_installed = wine_library;
+    (*games)[*count].installed = true;
+    (*games)[*count].fully_installed = (state_flags & 4) != 0;
+    (*games)[*count].installed_at = 0;
+    (*count)++;
+    free(install);
+    free(text);
+}
+
 static void collect_steam_games(const char* steamapps, bool wine_library, steam_game** games, size_t* count,
-                                size_t* capacity) {
+                                size_t* capacity, unsigned appid) {
+    /* A process probe or launch needs just one manifest per library. Still
+     * merge native and Wine copies, and verify the ID from the file itself. */
+    if (appid) {
+        char filename[40];
+        snprintf(filename, sizeof(filename), "appmanifest_%u.acf", appid);
+        collect_steam_manifest(steamapps, filename, wine_library, games, count, capacity);
+        return;
+    }
     DIR* dir = opendir(steamapps);
     struct dirent* entry;
     if (dir == NULL)
         return;
     while ((entry = readdir(dir)) != NULL) {
         size_t n = strlen(entry->d_name);
-        char *manifest, *text, *id_text, *name, *install, *common, *game_dir;
-        char* end;
-        unsigned long id;
-        steam_game* existing;
-        if (n < 17 || strncmp(entry->d_name, "appmanifest_", 12) != 0 || strcmp(entry->d_name + n - 4, ".acf") != 0)
-            continue;
-        manifest = join_path(steamapps, entry->d_name);
-        text = manifest == NULL ? NULL : read_file(manifest, NULL);
-        free(manifest);
-        if (text == NULL)
-            continue;
-        id_text = acf_field(text, "appid");
-        name = acf_field(text, "name");
-        install = acf_field(text, "installdir");
-        char* state_text = acf_field(text, "StateFlags");
-        unsigned long state_flags = state_text == NULL ? 0 : strtoul(state_text, NULL, 10);
-        free(state_text);
-        id = id_text == NULL ? 0 : strtoul(id_text, &end, 10);
-        free(id_text);
-        if (id == 0 || id > 0xffffffffUL || name == NULL || install == NULL) {
-            free(text);
-            free(name);
-            free(install);
-            continue;
-        }
-        common = join_path(steamapps, "common");
-        game_dir = common == NULL ? NULL : join_path(common, install);
-        free(common);
-        existing = find_game(*games, *count, (unsigned)id);
-        if (existing != NULL) {
-            /* The same appid in another Steam library: remember both installs. The native install stays the
-             * library entry by default; enabling Exclude native selects the Wine one instead. */
-            existing->fully_installed = existing->fully_installed || (state_flags & 4) != 0;
-            if (wine_library) {
-                if (!existing->wine_installed) {
-                    existing->wine_installed = true;
-                    if (existing->native_installed) {
-                        existing->wine_game_dir = game_dir;
-                        game_dir = NULL;
-                    } else if (existing->game_dir == NULL) {
-                        existing->game_dir = game_dir;
-                        game_dir = NULL;
-                    }
-                }
-            } else {
-                char* native_app = steam_native_app_bundle(game_dir);
-                if (!existing->native_installed) {
-                    existing->native_installed = true;
-                    if (existing->wine_installed) {
-                        existing->wine_game_dir = existing->game_dir;
-                        existing->game_dir = game_dir;
-                        game_dir = NULL;
-                    }
-                }
-                if (existing->native_app_path == NULL)
-                    existing->native_app_path = native_app;
-                else
-                    free(native_app);
-            }
-            free(game_dir);
-            free(name);
-            free(install);
-            free(text);
-            continue;
-        }
-        if (*count == *capacity) {
-            size_t next = *capacity == 0 ? 16 : *capacity * 2;
-            steam_game* p = realloc(*games, next * sizeof(*p));
-            if (p == NULL) {
-                free(game_dir);
-                free(name);
-                free(install);
-                free(text);
-                continue;
-            }
-            *games = p;
-            *capacity = next;
-        }
-        (*games)[*count].appid = (unsigned)id;
-        (*games)[*count].name = name;
-        (*games)[*count].game_dir = game_dir;
-        (*games)[*count].native_app_path = wine_library ? NULL : steam_native_app_bundle(game_dir);
-        (*games)[*count].wine_game_dir = NULL;
-        (*games)[*count].native_installed = !wine_library;
-        (*games)[*count].wine_installed = wine_library;
-        (*games)[*count].installed = true;
-        (*games)[*count].fully_installed = (state_flags & 4) != 0;
-        (*games)[*count].installed_at = 0;
-        (*count)++;
-        free(install);
-        free(text);
+        if (n >= 17 && !strncmp(entry->d_name, "appmanifest_", 12) && !strcmp(entry->d_name + n - 4, ".acf"))
+            collect_steam_manifest(steamapps, entry->d_name, wine_library, games, count, capacity);
     }
     closedir(dir);
 }
@@ -999,14 +1011,16 @@ static char* vdf_path_value(const char* steamapps, const char* line) {
 }
 
 static void collect_steam_library_tree(const char* steamapps, bool wine_library, steam_game** games, size_t* count,
-                                       size_t* capacity) {
+                                       size_t* capacity, unsigned appid, ms_json_writer* watch_roots) {
     char* folders_path = join_path(steamapps, "libraryfolders.vdf");
     char* folders = folders_path == NULL ? NULL : read_file(folders_path, NULL);
     const char* line;
     if (folders_path != NULL)
         free(folders_path);
 
-    collect_steam_games(steamapps, wine_library, games, count, capacity);
+    if (watch_roots)
+        ms_json_writer_string(watch_roots, steamapps);
+    collect_steam_games(steamapps, wine_library, games, count, capacity, appid);
     if (folders == NULL)
         return;
 
@@ -1017,9 +1031,12 @@ static void collect_steam_library_tree(const char* steamapps, bool wine_library,
         char* line_copy = strndup(line, line_length);
         char* library_path = line_copy == NULL ? NULL : vdf_path_value(steamapps, line_copy);
         char* library_steamapps = library_path == NULL ? NULL : join_path(library_path, "steamapps");
-        if (library_steamapps != NULL && strcmp(library_steamapps, steamapps) != 0 &&
-            access(library_steamapps, F_OK) == 0)
-            collect_steam_games(library_steamapps, wine_library, games, count, capacity);
+        if (library_steamapps != NULL && strcmp(library_steamapps, steamapps) != 0) {
+            if (watch_roots)
+                ms_json_writer_string(watch_roots, library_steamapps);
+            if (access(library_steamapps, F_OK) == 0)
+                collect_steam_games(library_steamapps, wine_library, games, count, capacity, appid);
+        }
         free(library_steamapps);
         free(library_path);
         free(line_copy);
@@ -1616,32 +1633,41 @@ static void write_library_shortcut(ms_json_writer* w, const char* home, const ms
     free(icon);
 }
 
-static char* steam_library_json(const char* metalsharp_home, bool refresh) {
+static void collect_steam_libraries(const char* metalsharp_home, steam_game** games, size_t* count, size_t* capacity,
+                                    unsigned appid, ms_json_writer* watch_roots) {
     const char* home = getenv("HOME");
+    if (home) {
+        const char* suffixes[] = {"Library/Application Support/Steam/steamapps", ".steam/steam/steamapps",
+                                  ".local/share/Steam/steamapps"};
+        for (size_t i = 0; i < sizeof(suffixes) / sizeof(suffixes[0]); ++i) {
+            char* path = join_path(home, suffixes[i]);
+            if (path) {
+                collect_steam_library_tree(path, false, games, count, capacity, appid, watch_roots);
+                free(path);
+            }
+        }
+    }
+    char* path = join_path(metalsharp_home, "prefix-steam/drive_c/Program Files (x86)/Steam/steamapps");
+    if (path) {
+        collect_steam_library_tree(path, true, games, count, capacity, appid, watch_roots);
+        free(path);
+    }
+}
+
+static char* steam_library_json(const char* metalsharp_home, bool refresh) {
     steam_game* games = NULL;
     size_t count = 0, capacity = 0, i;
-    char* path;
     char* api_key = saved_key(metalsharp_home);
     ms_json_writer w;
     char* steam_id = detected_steam_id(metalsharp_home);
     char* result;
     bool exclude_native_mac_games = ms_config_exclude_native_mac_steam_games(metalsharp_home);
-    if (home != NULL) {
-        const char* suffixes[] = {"Library/Application Support/Steam/steamapps", ".steam/steam/steamapps",
-                                  ".local/share/Steam/steamapps"};
-        for (i = 0; i < sizeof(suffixes) / sizeof(suffixes[0]); ++i) {
-            path = join_path(home, suffixes[i]);
-            if (path != NULL) {
-                collect_steam_library_tree(path, false, &games, &count, &capacity);
-                free(path);
-            }
-        }
-    }
-    path = join_path(metalsharp_home, "prefix-steam/drive_c/Program Files (x86)/Steam/steamapps");
-    if (path != NULL) {
-        collect_steam_library_tree(path, true, &games, &count, &capacity);
-        free(path);
-    }
+    ms_json_writer_init(&w);
+    ms_json_writer_object_begin(&w);
+    ms_json_writer_key(&w, "watch_roots");
+    ms_json_writer_array_begin(&w);
+    collect_steam_libraries(metalsharp_home, &games, &count, &capacity, 0, &w);
+    ms_json_writer_array_end(&w);
     if (api_key && steam_id)
         (void)load_owned_games(metalsharp_home, api_key, steam_id, refresh, &games, &count, &capacity);
     /* Materialize the TOML-selected route for installed games on first
@@ -1665,8 +1691,6 @@ static char* steam_library_json(const char* metalsharp_home, bool refresh) {
     stamp_install_times(metalsharp_home, games, count, (long long)time(NULL));
     ms_steam_shortcut* shortcuts = NULL;
     size_t shortcut_count = ms_steam_shortcuts_load(metalsharp_home, &shortcuts);
-    ms_json_writer_init(&w);
-    ms_json_writer_object_begin(&w);
     ms_json_writer_key(&w, "ok");
     ms_json_writer_bool(&w, true);
     size_t visible_count = shortcut_count;
@@ -1734,29 +1758,11 @@ char* ms_steam_library_refresh_json(const char* metalsharp_home) {
 }
 
 char* ms_steam_game_dir(const char* metalsharp_home, unsigned appid) {
-    const char* home = getenv("HOME");
     steam_game* games = NULL;
     size_t count = 0, capacity = 0;
     char* result = NULL;
     bool exclude_native_mac_games = ms_config_exclude_native_mac_steam_games(metalsharp_home);
-    if (home != NULL) {
-        const char* suffixes[] = {"Library/Application Support/Steam/steamapps", ".steam/steam/steamapps",
-                                  ".local/share/Steam/steamapps"};
-        for (size_t i = 0; i < sizeof(suffixes) / sizeof(suffixes[0]); i++) {
-            char* path = join_path(home, suffixes[i]);
-            if (path) {
-                collect_steam_library_tree(path, false, &games, &count, &capacity);
-                free(path);
-            }
-        }
-    }
-    {
-        char* path = join_path(metalsharp_home, "prefix-steam/drive_c/Program Files (x86)/Steam/steamapps");
-        if (path) {
-            collect_steam_library_tree(path, true, &games, &count, &capacity);
-            free(path);
-        }
-    }
+    collect_steam_libraries(metalsharp_home, &games, &count, &capacity, appid, NULL);
     for (size_t i = 0; i < count; i++) {
         const char* dir =
             game_is_native_entry(&games[i], exclude_native_mac_games) ? games[i].game_dir : windows_game_dir(&games[i]);
@@ -1778,28 +1784,10 @@ char* ms_steam_game_dir(const char* metalsharp_home, unsigned appid) {
 }
 
 char* ms_steam_native_app_path(const char* metalsharp_home, unsigned appid) {
-    const char* home = getenv("HOME");
     steam_game* games = NULL;
     size_t count = 0, capacity = 0;
     char* result = NULL;
-    if (home != NULL) {
-        const char* suffixes[] = {"Library/Application Support/Steam/steamapps", ".steam/steam/steamapps",
-                                  ".local/share/Steam/steamapps"};
-        for (size_t i = 0; i < sizeof(suffixes) / sizeof(suffixes[0]); i++) {
-            char* path = join_path(home, suffixes[i]);
-            if (path) {
-                collect_steam_library_tree(path, false, &games, &count, &capacity);
-                free(path);
-            }
-        }
-    }
-    {
-        char* path = join_path(metalsharp_home, "prefix-steam/drive_c/Program Files (x86)/Steam/steamapps");
-        if (path) {
-            collect_steam_library_tree(path, true, &games, &count, &capacity);
-            free(path);
-        }
-    }
+    collect_steam_libraries(metalsharp_home, &games, &count, &capacity, appid, NULL);
     for (size_t i = 0; i < count; i++) {
         if (games[i].appid == appid && games[i].native_app_path) {
             result = strdup(games[i].native_app_path);
@@ -1959,47 +1947,37 @@ const char* ms_steam_detect_graphics_pipeline(const char* game_dir) {
     return graphics_pipeline_id(pipeline);
 }
 
+static int compare_appids(const void* a, const void* b) {
+    unsigned x = *(const unsigned*)a, y = *(const unsigned*)b;
+    return (x > y) - (x < y);
+}
+
 char* ms_steam_watch_json(const char* metalsharp_home) {
     char* cache = join_path(metalsharp_home, "cache/steam_appids.cache");
     char* old = cache == NULL ? NULL : read_file(cache, NULL);
-    unsigned old_ids[1024];
-    size_t old_count = 0, i;
+    ms_json* saved = old ? ms_json_parse(old, strlen(old), NULL, 0) : NULL;
+    const ms_json* ids = saved ? ms_json_object_get(saved, "appids") : NULL;
+    size_t old_count = ids ? ms_json_array_length(ids) : 0, i;
+    unsigned* old_ids = old_count ? calloc(old_count, sizeof(*old_ids)) : NULL;
     steam_game* games = NULL;
     size_t count = 0, capacity = 0;
     ms_json_writer w;
     char* result;
-    const char* home = getenv("HOME");
-    if (old != NULL) {
-        char* p = strstr(old, "\"appids\"");
-        p = p == NULL ? old : strchr(p, '[');
-        if (p == NULL)
-            p = old;
-        while (*p != '\0' && old_count < 1024) {
-            while (*p != '\0' && !isdigit((unsigned char)*p))
-                p++;
-            if (*p == '\0')
-                break;
-            old_ids[old_count++] = (unsigned)strtoul(p, &p, 10);
-        }
+    if (old_count && !old_ids) {
+        ms_json_free(saved);
+        free(old);
+        free(cache);
+        return NULL;
     }
-    if (home != NULL) {
-        const char* suffixes[] = {"Library/Application Support/Steam/steamapps", ".steam/steam/steamapps",
-                                  ".local/share/Steam/steamapps"};
-        for (i = 0; i < sizeof(suffixes) / sizeof(suffixes[0]); ++i) {
-            char* path = join_path(home, suffixes[i]);
-            if (path != NULL) {
-                collect_steam_library_tree(path, false, &games, &count, &capacity);
-                free(path);
-            }
-        }
+    for (i = 0; i < old_count; i++) {
+        long long value;
+        if (ms_json_as_i64(ms_json_array_get(ids, i), &value) && value > 0 && value <= UINT_MAX)
+            old_ids[i] = (unsigned)value;
     }
-    {
-        char* path = join_path(metalsharp_home, "prefix-steam/drive_c/Program Files (x86)/Steam/steamapps");
-        if (path != NULL) {
-            collect_steam_library_tree(path, true, &games, &count, &capacity);
-            free(path);
-        }
-    }
+    ms_json_free(saved);
+    if (old_count > 1)
+        qsort(old_ids, old_count, sizeof(*old_ids), compare_appids);
+    collect_steam_libraries(metalsharp_home, &games, &count, &capacity, 0, NULL);
     /* Non-Steam games added in Wine Steam count as library changes too. */
     {
         ms_steam_shortcut* shortcuts = NULL;
@@ -2021,28 +1999,32 @@ char* ms_steam_watch_json(const char* metalsharp_home) {
     ms_json_writer_bool(&w, true);
     ms_json_writer_key(&w, "new_appids");
     ms_json_writer_array_begin(&w);
-    for (i = 0; i < count; ++i) {
-        size_t j;
-        bool found = false;
-        for (j = 0; j < old_count; ++j)
-            if (old_ids[j] == games[i].appid)
-                found = true;
-        if (!found)
-            ms_json_writer_u64(&w, games[i].appid);
+    unsigned* current = count ? malloc(count * sizeof(*current)) : NULL;
+    if (count && !current) {
+        ms_json_writer_dispose(&w);
+        result = NULL;
+        goto cleanup;
     }
-    for (i = 0; i < old_count; ++i) {
-        size_t j;
-        bool found = false;
-        for (j = 0; j < count; ++j)
-            if (old_ids[i] == games[j].appid)
-                found = true;
-        if (!found)
-            ms_json_writer_u64(&w, old_ids[i]);
+    for (i = 0; i < count; i++)
+        current[i] = games[i].appid;
+    if (count > 1)
+        qsort(current, count, sizeof(*current), compare_appids);
+    bool changed = false;
+    size_t before = 0, after = 0;
+    while (before < old_count || after < count) {
+        if (before < old_count && after < count && old_ids[before] == current[after]) {
+            before++;
+            after++;
+            continue;
+        }
+        changed = true;
+        bool removed = after == count || (before < old_count && old_ids[before] < current[after]);
+        ms_json_writer_u64(&w, removed ? old_ids[before++] : current[after++]);
     }
     ms_json_writer_array_end(&w);
     ms_json_writer_object_end(&w);
     result = ms_json_writer_take(&w);
-    if (cache != NULL) {
+    if (cache && (changed || !old)) {
         FILE* f;
         char* parent = join_path(metalsharp_home, "cache");
         (void)mkdir_p(parent == NULL ? metalsharp_home : parent);
@@ -2051,11 +2033,14 @@ char* ms_steam_watch_json(const char* metalsharp_home) {
         if (f != NULL) {
             fputs("{\"version\":1,\"appids\":[", f);
             for (i = 0; i < count; i++)
-                fprintf(f, "%s%u", i ? "," : "", games[i].appid);
+                fprintf(f, "%s%u", i ? "," : "", current[i]);
             fputs("]}", f);
             fclose(f);
         }
     }
+cleanup:
+    free(current);
+    free(old_ids);
     free(cache);
     free(old);
     for (i = 0; i < count; i++) {

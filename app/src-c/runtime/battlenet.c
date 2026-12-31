@@ -939,20 +939,7 @@ done:
     return out;
 }
 
-typedef struct {
-    const ms_store_game* game;
-    const char* executable;
-} battlenet_game_process;
-
-static bool battlenet_match_game(pid_t pid, pid_t group, const char* command, void* context) {
-    const battlenet_game_process* target = context;
-    (void)group;
-    return ms_store_command_runs(command, target->executable) &&
-           (ms_store_command_in_windows_dir(command, target->game->windows_path) ||
-            ms_store_contains_ci(command, target->game->path) || ms_store_process_cwd_within(pid, target->game->path));
-}
-
-void ms_battlenet_register_running_games(const char* home) {
+void ms_battlenet_index_games(const char* home, ms_game_index* index) {
     ms_store_game* games = NULL;
     size_t count;
     char* launcher = battlenet_launcher(home);
@@ -962,14 +949,8 @@ void ms_battlenet_register_running_games(const char* home) {
     count = battlenet_scan_games(home, &games);
     for (size_t i = 0; i < count; i++) {
         char* executable = NULL;
-        pid_t pid = 0;
-        if (ms_store_game_executable(home, &BATTLENET_PROVIDER, &games[i], &executable) >= 0 && executable) {
-            battlenet_game_process target = {&games[i], executable};
-            (void)ms_store_wine_processes(home, battlenet_match_game, &target, 0, &pid, NULL);
-            if (pid > 1)
-                /* With its executable: once the game exits, Battle.net does not stand in for it. */
-                ms_process_register_game_executable(battlenet_appid(games[i].id), pid, executable);
-        }
+        if (ms_store_game_executable(home, &BATTLENET_PROVIDER, &games[i], &executable) >= 0 && executable)
+            ms_game_index_add(index, battlenet_appid(games[i].id), games[i].path, games[i].windows_path, executable);
         free(executable);
     }
     free(games);

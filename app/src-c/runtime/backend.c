@@ -436,6 +436,13 @@ bool ms_backend_handle(const ms_http_request* request, ms_http_response* respons
         set_json_response(response, 405, body);
         return true;
     }
+    /* A library rescan may have discovered a new install. Also discard overrides
+     * before a launch, uninstall or executable change, even without a UI reload. */
+    if (!strcmp(request->path, "/ubisoft/library") || !strcmp(request->path, "/rockstar/library") ||
+        !strcmp(request->path, "/battlenet/library") || !strcmp(request->path, "/epiclauncher/library") ||
+        !strcmp(request->path, "/launchers/uninstall") || !strcmp(request->path, "/library-locations/set") ||
+        strstr(request->path, "/save-executable") || strstr(request->path, "/launch-game"))
+        ms_game_index_invalidate();
     /* the app's health check, every few seconds: not logged (#834) */
     if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/status") == 0) {
         body = make_json(context->version, context->metalsharp_home, context->dev_mode);

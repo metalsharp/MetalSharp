@@ -34,9 +34,9 @@ void ms_http_request_free(ms_http_request* request);
  * Returns 0 for legacy mode, 1 for authenticated mode, -1 for invalid configuration. */
 int ms_http_take_client_token(char token[65]);
 /* Serve HTTP/1.1 on an owner-only Unix socket (see local_socket.h) until
- * stop_flag becomes non-zero. Connections from other users are dropped before
- * a request is read. */
-int ms_http_serve_unix(const char* socket_path, volatile sig_atomic_t* stop_flag, ms_http_handler handler,
-                       void* context, const char* client_token);
+ * stop_fd becomes readable (-1 to serve indefinitely). Connections from other
+ * users are dropped before a request is read. */
+int ms_http_serve_unix(const char* socket_path, int stop_fd, ms_http_handler handler, void* context,
+                       const char* client_token);
 
 #endif
